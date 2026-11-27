@@ -23,7 +23,8 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
   preciso, GSAP e Lenis no movimento. Pastas: `src/pages`, `src/components`, `src/layouts`, `src/scripts`, `src/data`.
 - **API:** Python + FastAPI em `api/`, SQLite em modo WAL. Mudança no banco = nova migração numerada em
   `api/app/migracoes.py` (nunca editar uma publicada). Regra de negócio nova vai para `api/app/servicos/` (sem FastAPI,
-  recebendo o `Ator` de `servicos/base.py`); as rotas só validam a entrada e chamam o serviço. Toda regra de negócio fica na API; o Astro só protege rotas
+  recebendo o `Ator` de `servicos/base.py`); as rotas só validam a entrada e chamam o serviço. Toda mudança
+  bem-sucedida chama `registro.registrar` (histórico da conta e, se for da equipe, auditoria). Toda regra de negócio fica na API; o Astro só protege rotas
   (`src/middleware.ts`) e repassa.
 - **Cobrança:** Asaas. Hoje roda a **simulação local** (`api/app/asaas_sim`), guardada em `api/orbita-dev-asaas-sim.json`.
 - **Rodar:** pelo `.claude/launch.json`, iniciar **"api"** e **"site-com-api"** (o "site" sozinho é modo
@@ -31,7 +32,7 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
   reiniciar o "api".
 - **Conta de teste:** `fetch` em `/auth/cadastro` e `/auth/codigo` (o `codigo_dev` vem na resposta no
   desenvolvimento); `POST /billing/assinatura` com Pix e `POST /billing/assinatura/simular-pagamento`.
-- **Testes da API** (152 passando): em `api/`,
+- **Testes da API** (157 passando): em `api/`,
   `.venv/Scripts/python -m pytest -q -p no:cacheprovider --basetemp="$TEMP/orbita-pt-$RANDOM$RANDOM" -W ignore`
   (sempre um `basetemp` novo; reaproveitar dá erro no Windows).
 - **Testes do site:** `npm run test:site`.
@@ -83,9 +84,9 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
 
 **Próximo passo:** preparar o app atual para a equipe, na ordem de `docs/preparacao-suporte-admin.md`, seção 11.
 Feito: passos 1 (migrações numeradas e WAL), 2 (cobrança em `api/app/servicos/assinaturas.py`, com `Ator`) e 3
-(conta e plugin em `servicos/contas.py` e `servicos/plugin.py`; conta pode ser suspensa; `ultima_atividade`).
-Próximo: passo 4 (histórico da conta e serviço de auditoria); depois fila de e-mail e rotinas, reembolso como pedido,
-origens e cookies. Depois, o login da equipe (`docs/admin.md`, seção 9).
+(conta e plugin em `servicos/contas.py` e `servicos/plugin.py`; conta pode ser suspensa; `ultima_atividade`) e 4
+(`servicos/registro.py`: histórico da conta e auditoria só de inserção, com cadeia de hashes). Próximo: passo 5 (fila
+de e-mail e rotinas agendadas); depois reembolso como pedido, origens e cookies. Depois, o login da equipe (`docs/admin.md`, seção 9).
 
 **Pendências que dependem de terceiros ou de decisão**
 - Sandbox do Asaas (item 29) e o resto do item 37; cartão por página ou tokenização do Asaas (S3).

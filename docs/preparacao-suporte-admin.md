@@ -185,6 +185,10 @@ Cada passo é um commit testado; nenhum muda o que o cliente vê, exceto o 6.
    número de perguntas). Migração 2 (`situacao`, `suspensa_em`, `suspensa_motivo`, `ultima_atividade`). Conta suspensa
    não entra, perde as sessões e o plugin recebe 403. Testes em `tests/test_servicos_contas.py`.
 4. `historico_conta` e o serviço de auditoria (ainda sem a equipe gravar nada).
+   **Feito em 27/11/2026:** `servicos/registro.py` e migração 3. Toda mudança de assinatura e de conta grava quem fez
+   (cliente, equipe ou sistema); a ação da equipe vai também para `auditoria`, com motivo obrigatório (conferido antes
+   da mudança), gatilhos no banco que recusam editar e apagar (só depois de 5 anos) e cadeia de hashes
+   (`conferir_auditoria` aponta a linha alterada). Testes em `tests/test_registro.py`.
 5. Fila de e-mail e o processo de rotinas (começando pela limpeza do S12).
 6. Reembolso como pedido (muda o Portal e o pop-up).
 7. Origens, cookies e `equipe_logada`; só então o login da equipe (admin.md, seção 9, passo 1).

@@ -17,6 +17,7 @@ from app.asaas.client import AsaasClient, AsaasError
 from app.db import Banco
 from app.documentos import normalizar_documento
 from app.servicos.base import Ator, ErroDeNegocio
+from app.servicos.registro import registrar
 
 # Item 25 da rodada de testes (25/11/2026): três planos. As especificações de cada um serão definidas depois.
 PLANOS = {
@@ -154,13 +155,15 @@ def nota(banco: Banco, usuario_id: str) -> dict | None:
 # ---------- Mudanças ----------
 def mudar_status(banco: Banco, subscription_id: str, novo: str, pago_em: str | None = None, ator: Ator | None = None) -> None:
     """Efeito de um evento do Asaas (ator = sistema). Cancelado e reembolsado não voltam por evento atrasado."""
-    a = banco.um("SELECT status_acesso FROM assinaturas WHERE subscription_id = ?", subscription_id)
+    a = banco.um("SELECT usuario_id, status_acesso FROM assinaturas WHERE subscription_id = ?", subscription_id)
     if not a or a["status_acesso"] in STATUS_FINAIS:
         return
     banco.executar(
         "UPDATE assinaturas SET status_acesso = ?, primeira_paga_em = COALESCE(primeira_paga_em, ?), atualizado_em = datetime('now') WHERE subscription_id = ?",
         novo, pago_em, subscription_id,
     )
+    if a["status_acesso"] != novo:
+        registrar(banco, ator or Ator.sistema("asaas"), a["usuario_id"], "situacao_da_assinatura", {"de": a["status_acesso"], "para": novo})
 
 
 def assinar(
@@ -214,6 +217,7 @@ def assinar(
             "INSERT OR REPLACE INTO assinaturas (usuario_id, subscription_id, plano, forma, status_acesso, criada_em, final_cartao) VALUES (?, ?, ?, ?, 'pendente', ?, ?)",
             usuario_id, sub["id"], plano, forma, hoje.isoformat(), cartao["numero"][-4:] if cartao else None,
         )
+        registrar(banco, ator, usuario_id, "assinou", {"plano": plano, "forma": forma})
         # O webhook é quem libera. Se o pagamento já veio confirmado na resposta (cartão), aplica a mesma regra
         # na hora, de forma idempotente: o evento que chegar depois não muda nada.
         for cob in asaas.cobrancas_da_assinatura(sub["id"]):
@@ -238,6 +242,7 @@ def salvar_nota(banco: Banco, asaas: AsaasClient, ator: Ator, usuario_id: str, *
     except AsaasError as e:
         raise erro_asaas(e)
     banco.executar("UPDATE assinantes SET nome = ?, cpf_cnpj = ?, endereco = ? WHERE usuario_id = ?", nome, doc, endereco, usuario_id)
+    registrar(banco, ator, usuario_id, "dados_da_nota")  # sem o CPF/CNPJ no histórico
     return {"nome": nome, "cpf_cnpj": doc, "endereco": endereco}
 
 
@@ -257,6 +262,7 @@ def trocar_plano(banco: Banco, asaas: AsaasClient, ator: Ator, usuario_id: str, 
         except AsaasError as e:
             raise erro_asaas(e)
         banco.executar("UPDATE assinaturas SET plano = ?, atualizado_em = datetime('now') WHERE usuario_id = ?", plano, usuario_id)
+        registrar(banco, ator, usuario_id, "trocou_plano", {"de": a["plano"], "para": plano})
         return resumo(banco, asaas, usuario_id)
 
 
@@ -272,6 +278,7 @@ def trocar_forma(banco: Banco, asaas: AsaasClient, ator: Ator, usuario_id: str, 
         except AsaasError as e:
             raise erro_asaas(e)
         banco.executar("UPDATE assinaturas SET forma = ?, atualizado_em = datetime('now') WHERE usuario_id = ?", forma, usuario_id)
+        registrar(banco, ator, usuario_id, "trocou_forma", {"de": a["forma"], "para": forma})
         return resumo(banco, asaas, usuario_id)
 
 
@@ -302,6 +309,7 @@ def cancelar(banco: Banco, asaas: AsaasClient, ator: Ator, usuario_id: str) -> d
                 )
         except AsaasError as e:
             raise erro_asaas(e)
+        registrar(banco, ator, usuario_id, "cancelou")
         return resumo(banco, asaas, usuario_id)
 
 
@@ -316,6 +324,7 @@ def reativar(banco: Banco, asaas: AsaasClient, ator: Ator, usuario_id: str) -> d
         except AsaasError as e:
             raise erro_asaas(e)
         banco.executar("UPDATE assinaturas SET cancelada_em = NULL, acesso_ate = NULL, atualizado_em = datetime('now') WHERE usuario_id = ?", usuario_id)
+        registrar(banco, ator, usuario_id, "reativou")
         return resumo(banco, asaas, usuario_id)
 
 
@@ -351,6 +360,7 @@ def reembolsar(banco: Banco, asaas: AsaasClient, ator: Ator, usuario_id: str, *,
             "INSERT INTO reembolso_feedback (usuario_id, motivo, melhorar, uso_plugin) VALUES (?, ?, ?, ?)",
             usuario_id, motivo, melhorar or None, uso,
         )
+        registrar(banco, ator, usuario_id, "reembolso", {"cobrancas": [c["id"] for c in pagas], "motivo": motivo})
         return {"usuario_id": usuario_id, "status_acesso": "reembolsado", "cobrancas_estornadas": [c["id"] for c in pagas]}
 
 

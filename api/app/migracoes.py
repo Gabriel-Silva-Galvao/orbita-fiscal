@@ -47,6 +47,13 @@ def _v1_esquema_inicial(con: sqlite3.Connection) -> None:
     _acrescentar(con, "desafios", {"usuario_id": "TEXT"})
 
 
+def _v3_historico_e_auditoria(con: sqlite3.Connection) -> None:
+    from app.servicos.registro import ESQUEMA_V3
+
+    for comando in ESQUEMA_V3:
+        con.execute(comando)
+
+
 MIGRACOES: list[tuple[int, str, Passo]] = [
     (1, "Esquema inicial de 27/11/2026", _v1_esquema_inicial),
     (
@@ -57,6 +64,7 @@ MIGRACOES: list[tuple[int, str, Passo]] = [
         "ALTER TABLE usuarios ADD COLUMN suspensa_motivo TEXT;"
         "ALTER TABLE usuarios ADD COLUMN ultima_atividade REAL",
     ),
+    (3, "Histórico da conta e auditoria só de inserção (passo 4 da preparação)", _v3_historico_e_auditoria),
 ]
 
 

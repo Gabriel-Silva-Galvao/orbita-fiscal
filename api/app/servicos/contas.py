@@ -9,6 +9,7 @@ import time
 
 from app.db import Banco
 from app.servicos.base import Ator, ErroDeNegocio
+from app.servicos.registro import registrar
 
 ATIVIDADE_PASSO = 60  # grava a última atividade no máximo uma vez por minuto por conta (não pesa no banco)
 MOTIVO_MIN, MOTIVO_MAX = 3, 300
@@ -38,6 +39,7 @@ def suspender(banco: Banco, ator: Ator, usuario_id: str, motivo: str | None) -> 
     (Se a suspensão também cancela a cobrança no Asaas está em aberto: preparacao-suporte-admin.md, seção 12.)"""
     if ator.tipo == "cliente":
         raise ErroDeNegocio(403, "sem_permissao", "Só a equipe da Órbita suspende contas.")
+    ator.pode_agir_sobre(usuario_id)
     m = _motivo(motivo)
     if not banco.executar(
         "UPDATE usuarios SET situacao = 'suspensa', suspensa_em = datetime('now'), suspensa_motivo = ? WHERE id = ? AND situacao = 'ativa'",
@@ -46,6 +48,7 @@ def suspender(banco: Banco, ator: Ator, usuario_id: str, motivo: str | None) -> 
         if not situacao(banco, usuario_id):
             raise ErroDeNegocio(404, "conta_inexistente", "Conta não encontrada.")
         raise ErroDeNegocio(409, "ja_suspensa", "Esta conta já está suspensa.")
+    registrar(banco, ator, usuario_id, "suspendeu_conta", {"motivo": m})
     encerrar_sessoes(banco, ator, usuario_id)
     return {"usuario_id": usuario_id, "situacao": "suspensa", "motivo": m}
 
@@ -53,11 +56,13 @@ def suspender(banco: Banco, ator: Ator, usuario_id: str, motivo: str | None) -> 
 def reativar(banco: Banco, ator: Ator, usuario_id: str, motivo: str | None) -> dict:
     if ator.tipo == "cliente":
         raise ErroDeNegocio(403, "sem_permissao", "Só a equipe da Órbita reativa contas.")
-    _motivo(motivo)
+    ator.pode_agir_sobre(usuario_id)
+    m = _motivo(motivo)
     if not banco.executar(
         "UPDATE usuarios SET situacao = 'ativa', suspensa_em = NULL, suspensa_motivo = NULL WHERE id = ? AND situacao = 'suspensa'", usuario_id
     ):
         raise ErroDeNegocio(409, "nao_suspensa", "Esta conta não está suspensa.")
+    registrar(banco, ator, usuario_id, "reativou_conta", {"motivo": m})
     return {"usuario_id": usuario_id, "situacao": "ativa"}
 
 
@@ -65,8 +70,12 @@ def encerrar_sessoes(banco: Banco, ator: Ator, usuario_id: str, manter_sessao_id
     """Encerra todas as sessões da conta (ou todas menos a atual). Devolve quantas saíram."""
     ator.pode_agir_sobre(usuario_id)
     if manter_sessao_id:
-        return banco.executar("DELETE FROM sessoes WHERE usuario_id = ? AND id <> ?", usuario_id, manter_sessao_id)
-    return banco.executar("DELETE FROM sessoes WHERE usuario_id = ?", usuario_id)
+        n = banco.executar("DELETE FROM sessoes WHERE usuario_id = ? AND id <> ?", usuario_id, manter_sessao_id)
+    else:
+        n = banco.executar("DELETE FROM sessoes WHERE usuario_id = ?", usuario_id)
+    if n:
+        registrar(banco, ator, usuario_id, "encerrou_sessoes", {"quantas": n})
+    return n
 
 
 def encerrar_sessao(banco: Banco, ator: Ator, usuario_id: str, sessao_id: str) -> None:
@@ -74,6 +83,7 @@ def encerrar_sessao(banco: Banco, ator: Ator, usuario_id: str, sessao_id: str) -
     ator.pode_agir_sobre(usuario_id)
     if not banco.executar("DELETE FROM sessoes WHERE id = ? AND usuario_id = ?", sessao_id, usuario_id):
         raise ErroDeNegocio(404, "nao_achada", "Essa sessão já foi encerrada.")
+    registrar(banco, ator, usuario_id, "encerrou_sessoes", {"quantas": 1})
 
 
 def trocar_nome(banco: Banco, ator: Ator, usuario_id: str, nome: str) -> str:
@@ -82,6 +92,7 @@ def trocar_nome(banco: Banco, ator: Ator, usuario_id: str, nome: str) -> str:
     if not 2 <= len(nome) <= 120:
         raise ErroDeNegocio(422, "nome_invalido", "Escreva um nome entre 2 e 120 caracteres.")
     banco.executar("UPDATE usuarios SET nome = ? WHERE id = ?", nome, usuario_id)
+    registrar(banco, ator, usuario_id, "trocou_nome")
     return nome
 
 
@@ -95,3 +106,4 @@ def excluir(banco: Banco, ator: Ator, usuario_id: str, email: str) -> None:
     banco.executar("DELETE FROM desafios WHERE email = ?", email)
     banco.executar("DELETE FROM preferencias WHERE usuario_id = ?", usuario_id)
     banco.executar("DELETE FROM usuarios WHERE id = ?", usuario_id)
+    registrar(banco, ator, usuario_id, "excluiu_conta")  # o histórico fica, sem dados pessoais, pelo prazo de guarda

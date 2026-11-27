@@ -11,7 +11,7 @@ from app.db import Banco
 TABELAS = {
     "usuarios", "desafios", "sessoes", "preferencias", "assinantes", "assinaturas", "operacoes_cobranca",
     "eventos_webhook", "reembolso_feedback", "plugin_conexoes", "plugin_uso_ia", "plugin_downloads_feitos",
-    "downloads", "alertas", "migracoes",
+    "downloads", "alertas", "migracoes", "historico_conta", "auditoria",
 }
 
 
@@ -21,7 +21,7 @@ def tabelas(con) -> set[str]:
 
 def test_banco_novo_recebe_o_esquema_inteiro(tmp_path):
     con = Banco(str(tmp_path / "novo.db")).con
-    assert migracoes.aplicar(con) == [1, 2]
+    assert migracoes.aplicar(con) == [n for n, _, _ in migracoes.MIGRACOES]
     assert TABELAS <= tabelas(con)
     assert migracoes.versao_atual(con) == migracoes.MIGRACOES[-1][0]
     assert migracoes.aplicar(con) == []  # rodar de novo não faz nada
@@ -49,7 +49,7 @@ def test_banco_antigo_ganha_as_colunas_sem_perder_dados(tmp_path):
     )
     velho.close()
     con = Banco(caminho).con
-    assert migracoes.aplicar(con) == [1, 2]
+    assert migracoes.aplicar(con) == [n for n, _, _ in migracoes.MIGRACOES]
     assert {"criada_em", "cancelada_em", "reembolso_em"} <= migracoes._colunas(con, "assinaturas")
     assert {"id", "ultimo_uso", "aparelho"} <= migracoes._colunas(con, "sessoes")
     assert "endereco" in migracoes._colunas(con, "assinantes")

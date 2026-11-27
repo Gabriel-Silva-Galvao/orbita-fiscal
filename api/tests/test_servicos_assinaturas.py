@@ -43,7 +43,7 @@ def test_reserva_por_conta_vale_entre_cliente_e_equipe(api):
     _, banco, asaas = preparar(api)
     with servico.uma_operacao_por_vez(banco, "u1"):  # o cliente está no meio de uma operação
         with pytest.raises(ErroDeNegocio) as e:
-            servico.trocar_forma(banco, asaas, Ator("equipe", "e1", papel="financeiro"), "u1", "boleto")
+            servico.trocar_forma(banco, asaas, Ator("equipe", "e1", papel="financeiro", motivo="pedido do cliente"), "u1", "boleto")
     assert e.value.status == 409 and e.value.codigo == "em_andamento"
 
 

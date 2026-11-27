@@ -30,9 +30,12 @@ class Ator:
         return Ator("sistema", origem)
 
     def pode_agir_sobre(self, usuario_id: str) -> None:
-        """O cliente só mexe na própria conta. A checagem de papel da equipe acontece na rota da equipe (passo 7)."""
+        """O cliente só mexe na própria conta; a equipe precisa de um motivo (vai para a auditoria). Conferido antes de
+        qualquer mudança, para nada acontecer sem registro. A checagem de papel acontece na rota da equipe (passo 7)."""
         if self.tipo == "cliente" and self.id != usuario_id:
             raise ErroDeNegocio(403, "outra_conta", "Esta ação é só sobre a sua própria conta.")
+        if self.tipo == "equipe" and len(" ".join((self.motivo or "").split())) < 3:
+            raise ErroDeNegocio(422, "motivo_obrigatorio", "Ações da equipe precisam de um motivo.")
 
 
 class ErroDeNegocio(Exception):
