@@ -50,6 +50,7 @@ from pydantic import BaseModel, Field
 
 from app.config import get_settings
 from app.correio import avisar_troca_de_email, enviar_codigo
+from app.servicos import emails
 from app.servicos import contas
 from app.servicos.base import Ator, ErroDeNegocio
 
@@ -306,6 +307,7 @@ def criar_router(enviar: Callable[[str, str], None] | None = None) -> APIRouter:
         )
         cookie(resp, COOKIE_DESAFIO, token, CODIGO_VALIDADE)
         (enviar or enviar_codigo)(email, codigo)
+        emails.registrar_codigo(banco(req), email, finalidade)  # passo 5: fica anotado que saiu, sem o código
         corpo = {"enviado_para": email, "validade_segundos": CODIGO_VALIDADE}
         if get_settings().auth_codigo_na_resposta:
             corpo["codigo_dev"] = codigo
@@ -514,7 +516,7 @@ def criar_router(enviar: Callable[[str, str], None] | None = None) -> APIRouter:
         # ARES-SEC-017 / ARES-QA-012: como na troca de senha, as outras sessões caem; e o endereço antigo é avisado,
         # para o dono perceber se não foi ele.
         b.executar("DELETE FROM sessoes WHERE usuario_id=? AND id<>?", s["id"], s["sessao_id"])
-        avisar_troca_de_email(s["email"], d["email"])
+        avisar_troca_de_email(s["email"], d["email"], b)
         return {"ok": True, "trocou": "email", "email": d["email"]}
 
     @r.get("/preferencias")

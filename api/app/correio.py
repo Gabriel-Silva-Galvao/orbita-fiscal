@@ -67,6 +67,8 @@ def enviar(msg: EmailMessage) -> bool:
         return False
 
 
+_ENVIAR_ORIGINAL = enviar
+
 AVISO_EMAIL = """Olá,
 
 O e-mail de acesso da sua conta na Órbita acabou de ser trocado para {novo}.
@@ -78,11 +80,17 @@ Equipe Órbita
 """
 
 
-def avisar_troca_de_email(antigo: str, novo: str) -> None:
+def avisar_troca_de_email(antigo: str, novo: str, banco=None) -> None:
     """ARES-SEC-017: depois da troca, avisa o endereço ANTIGO. Sem SMTP (desenvolvimento), o aviso fica no log."""
     s = get_settings()
     msg = texto_simples(antigo, "O e-mail da sua conta na Órbita foi trocado", AVISO_EMAIL.format(novo=novo, suporte=s.contato_email),
                         responder_para=s.contato_email)
+    if banco is not None:  # passo 5: pela fila, com nova tentativa
+        from app.servicos import emails
+
+        if not emails.enviar_agora(banco, msg, "aviso_troca_email"):
+            log.warning("Aviso de troca de e-mail para %r na fila (SMTP_HOST vazio ou falha no envio)", antigo)
+        return
     if not enviar(msg):
         log.warning("Aviso de troca de e-mail para %r (novo: %r) não enviado: SMTP_HOST vazio ou falha no envio", antigo, novo)
 

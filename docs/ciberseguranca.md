@@ -154,7 +154,7 @@ Os riscos S1 a S17 estão detalhados em [backend-e-seguranca.md](backend-e-segur
 | SEC-009 | Contato empresarial (em parte corrigido: confirmação sem texto digitado e limite por destino, ver 5.1) | Baixo | Falta: IP real atrás do proxy (`--proxy-headers` e `--forwarded-allow-ips` no uvicorn) e CAPTCHA. | Com o proxy |
 | CAND-04 | Reembolso aceito depois de cancelar | — | Hoje uma assinatura cancelada dentro dos 7 dias ainda pode pedir reembolso. Pode ser o certo pelo CDC, art. 49. **Decisão pendente** (4.2). | Com o jurídico |
 | S10, S11 | CPF/CNPJ legível; SQLite | Médio | Disco e backups criptografados; PostgreSQL ao crescer. | Infra |
-| S12 | Sessões e desafios vencidos ficam no banco | Baixo | Rotina diária de limpeza. | Infra |
+| S12 | Sessões e desafios vencidos (**corrigido** em 30/11/2026: rotina diária de limpeza, ver 5.1) | ~~Baixo~~ | Falta: agendar `python -m app.rotinas` a cada minuto no servidor. | Com a hospedagem |
 | S16 | Dependências | Baixo | `pip-audit` e `npm audit` mensais. | Rotina |
 
 ## 4.1 Correção do S18: assinatura em dobro (feita em 26/11/2026)
@@ -245,6 +245,7 @@ Cada correção tem um commit próprio e um teste de regressão que falha no có
 | ARES-DEP-001 e ARES-DEP-002 (risco S16) | Informativa | fastapi 0.115.6 trazia a starlette 0.41.3, com 8 CVEs (nenhum alcançável pelo código, mas vulnerável); o pytest 8.3.4 (1 CVE) estava no `requirements.txt` de produção. | fastapi 0.162.5 e starlette 1.10.0, agora fixada explicitamente; pytest 9.2.0 em `requirements-dev.txt`, separado do de produção. Versões com pelo menos duas semanas de publicação. | `pip-audit` do ambiente: 9 alertas antes, "No known vulnerabilities found" depois; os 128 testes passam nas versões novas |
 | ARES-SEC-009 (parte) | Precisava validar | O formulário de contato aceita qualquer e-mail e mandava a ele uma confirmação com o nome e a empresa digitados (texto de um estranho assinado pela Órbita); o limite era só por IP, que muda fácil. | A confirmação não repete nada do que foi digitado; limite de 5 mensagens por hora também por endereço de destino (mesmo `Limitador` da SEC-016). **Pendente:** IP real atrás do proxy e CAPTCHA, que dependem da produção. | `test_contato.py::test_confirmacao_nao_repete_o_texto_de_quem_escreveu`, `test_limite_por_destino_mesmo_mudando_de_ip` |
 | Risco S8 (parte da ARES-QA-004) | Média (no doc. do projeto) | CSRF por subdomínio: `SameSite=Lax` e o CORS fechado barram o ataque comum, mas um subdomínio comprometido do mesmo site ainda conseguiria mandar um POST com o cookie. | Middleware `ConfereOrigem`: pedido que muda estado (POST, PUT, PATCH, DELETE) com `Origin` diferente do `SITE_URL` recebe 403 `origem_recusada`; sem `Origin` (webhook, servidor MCP) segue como antes; o preflight do CORS continua funcionando. | `test_limites.py::test_pedido_de_outra_origem_que_muda_estado_e_recusado` |
+| Risco S12 e ficha F-17 (passo 5 da preparação, 30/11/2026) | Baixa | Sessões e desafios vencidos ficavam no banco para sempre; a nova fila de e-mail guardaria mensagens com dados pessoais. | `python -m app.rotinas` (trava no banco, cada rotina idempotente): limpeza diária de sessões, desafios, contagens de online e e-mails antigos. Na fila, o código do 2FA nunca é gravado e o corpo some quando o e-mail sai ou é desistido. | `test_rotinas.py` (6 testes) |
 
 ## 6. Plano de testes de segurança
 
@@ -311,7 +312,7 @@ A fase de segurança aberta em 26/11/2026 (item 50) termina aqui. O que ela entr
 | S5 e SEC-009: limite por IP e CAPTCHA | Em observação | Com o proxy de produção |
 | S7: CSP de scripts e cabeçalhos nas páginas estáticas | Em observação | Com o proxy de produção |
 | QA-008, S9 e CAND-04: upgrade, 409 do cadastro, reembolso depois de cancelar | Em observação | Decisões da seção 4.2 |
-| S10 a S12 e S16: criptografia de disco, backups, limpeza, auditoria de dependências | Em observação | Infraestrutura e rotina |
+| S10, S11 e S16: criptografia de disco, backups, auditoria de dependências | Em observação | Infraestrutura e rotina |
 | Varredura OWASP ZAP, `pip-audit` e `npm audit` | — | Antes de publicar |
 | Telas da equipe (F-01 a F-06, F-12 a F-14) | Futuras | Ao construir suporte e admin |
 

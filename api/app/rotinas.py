@@ -1,0 +1,102 @@
+"""Rotinas agendadas (preparação para suporte e admin, passo 5, 30/11/2026).
+
+Rodar a cada minuto pelo agendador do servidor (cron, systemd timer ou o Agendador de Tarefas do Windows):
+
+    python -m app.rotinas
+
+Cada execução pega uma trava no banco (duas ao mesmo tempo nunca rodam), vê quais rotinas já passaram do intervalo e
+roda só essas. Toda rotina pode rodar de novo sem repetir efeito. As que dependem de partes ainda não construídas
+(reembolsos vencidos, chamados, resumo do suporte) entram quando essas partes existirem (preparacao, seção 6).
+"""
+from __future__ import annotations
+
+import logging
+import os
+import time
+from typing import Callable
+
+from app.db import Banco
+from app.servicos import emails
+
+log = logging.getLogger("orbita.rotinas")
+
+ONLINE_JANELA = 5 * 60  # quem teve atividade nos últimos 5 minutos conta como online
+GUARDA_DIAS = 90  # contagens de online e e-mails enviados
+GUARDA_AUDITORIA_ANOS = 5
+TRAVA_SEGUNDOS = 10 * 60  # se uma execução morrer, a trava vence sozinha
+
+
+def contar_online(banco: Banco, agora: float) -> dict:
+    momento = int(agora // ONLINE_JANELA * ONLINE_JANELA)
+    n = banco.um("SELECT COUNT(*) AS n FROM usuarios WHERE ultima_atividade >= ?", agora - ONLINE_JANELA)["n"]
+    banco.executar("INSERT OR REPLACE INTO online_contagens (momento, quantos) VALUES (?, ?)", momento, n)
+    return {"online": n}
+
+
+def limpeza(banco: Banco, agora: float) -> dict:
+    corte = agora - GUARDA_DIAS * 86400
+    feito = {
+        "sessoes": banco.executar("DELETE FROM sessoes WHERE expira < ?", agora),
+        "desafios": banco.executar("DELETE FROM desafios WHERE expira < ?", agora),
+        "online": banco.executar("DELETE FROM online_contagens WHERE momento < ?", corte),
+        "emails": banco.executar("DELETE FROM emails_saida WHERE situacao <> 'pendente' AND criado_em < ?", corte),
+        # Os gatilhos da auditoria só deixam apagar linhas com mais de 5 anos (registro.py).
+        "auditoria": banco.executar(
+            "DELETE FROM auditoria WHERE quando < datetime(?, 'unixepoch', ?)", agora, f"-{GUARDA_AUDITORIA_ANOS} years"
+        ),
+    }
+    return feito
+
+
+# nome -> (intervalo em segundos, função)
+ROTINAS: dict[str, tuple[int, Callable[[Banco, float], dict]]] = {
+    "emails": (60, lambda b, agora: emails.enviar_pendentes(b, agora=agora)),
+    "online": (5 * 60, contar_online),
+    "limpeza": (24 * 3600, limpeza),
+}
+
+
+def _pegar_trava(banco: Banco, dono: str, agora: float) -> bool:
+    banco.executar("INSERT OR IGNORE INTO rotinas_trava (id, dono, ate) VALUES (1, '', 0)")
+    return banco.executar(
+        "UPDATE rotinas_trava SET dono=?, ate=? WHERE id=1 AND ate < ?", dono, agora + TRAVA_SEGUNDOS, agora
+    ) == 1
+
+
+def _soltar_trava(banco: Banco, dono: str) -> None:
+    banco.executar("UPDATE rotinas_trava SET ate=0 WHERE id=1 AND dono=?", dono)
+
+
+def rodar(banco: Banco, agora: float | None = None, forcar: bool = False) -> dict:
+    """Roda as rotinas vencidas. Devolve o que cada uma fez, ou {"ocupado": True} se outra execução tem a trava."""
+    agora = agora or time.time()
+    dono = f"{os.getpid()}-{agora}"
+    if not _pegar_trava(banco, dono, agora):
+        return {"ocupado": True}
+    feito: dict = {}
+    try:
+        ultimas = {r["nome"]: r["ultima"] for r in banco.todos("SELECT nome, ultima FROM rotinas_execucao")}
+        for nome, (intervalo, funcao) in ROTINAS.items():
+            if not forcar and agora - ultimas.get(nome, 0) < intervalo:
+                continue
+            try:
+                feito[nome] = funcao(banco, agora)
+            except Exception as e:  # uma rotina com erro não impede as outras
+                log.exception("Rotina %s falhou", nome)
+                feito[nome] = {"erro": type(e).__name__}
+                continue
+            banco.executar("INSERT OR REPLACE INTO rotinas_execucao (nome, ultima) VALUES (?, ?)", nome, agora)
+    finally:
+        _soltar_trava(banco, dono)
+    return feito
+
+
+if __name__ == "__main__":
+    from app import migracoes
+    from app.config import get_settings
+
+    logging.basicConfig(level=logging.INFO)
+    b = Banco(get_settings().database_path)
+    with b.trava:
+        migracoes.aplicar(b.con)
+    print(rodar(b))

@@ -12,7 +12,7 @@ from tests.test_billing import assinar
 def caixa(monkeypatch):
     recebidos: dict[str, str] = {}
     monkeypatch.setattr(auth, "enviar_codigo", lambda email, codigo: recebidos.__setitem__(email, codigo))
-    monkeypatch.setattr(auth, "avisar_troca_de_email", lambda antigo, novo: recebidos.__setitem__(f"aviso:{antigo}", novo), raising=False)
+    monkeypatch.setattr(auth, "avisar_troca_de_email", lambda antigo, novo, banco=None: recebidos.__setitem__(f"aviso:{antigo}", novo), raising=False)
     return recebidos
 
 

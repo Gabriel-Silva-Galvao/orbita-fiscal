@@ -65,6 +65,17 @@ MIGRACOES: list[tuple[int, str, Passo]] = [
         "ALTER TABLE usuarios ADD COLUMN ultima_atividade REAL",
     ),
     (3, "Histórico da conta e auditoria só de inserção (passo 4 da preparação)", _v3_historico_e_auditoria),
+    (
+        4,
+        "Fila de e-mail e rotinas agendadas (passo 5 da preparação)",
+        "CREATE TABLE emails_saida (id INTEGER PRIMARY KEY AUTOINCREMENT, tipo TEXT NOT NULL, destino TEXT NOT NULL,"
+        " assunto TEXT, mensagem BLOB, situacao TEXT NOT NULL, tentativas INTEGER NOT NULL DEFAULT 0,"
+        " proxima_tentativa REAL, ultimo_erro TEXT, criado_em REAL NOT NULL, enviado_em REAL);"
+        "CREATE INDEX emails_saida_fila ON emails_saida (situacao, proxima_tentativa);"
+        "CREATE TABLE rotinas_execucao (nome TEXT PRIMARY KEY, ultima REAL NOT NULL);"
+        "CREATE TABLE rotinas_trava (id INTEGER PRIMARY KEY CHECK (id = 1), dono TEXT NOT NULL, ate REAL NOT NULL);"
+        "CREATE TABLE online_contagens (momento INTEGER PRIMARY KEY, quantos INTEGER NOT NULL)",
+    ),
 ]
 
 

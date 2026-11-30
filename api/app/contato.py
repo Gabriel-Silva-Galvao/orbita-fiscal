@@ -17,6 +17,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app import correio
+from app.servicos import emails
 from app.config import get_settings
 
 ESQUEMA = """
@@ -48,6 +49,11 @@ class Mensagem(BaseModel):
     usuarios: str | None = Field(default=None, max_length=40)
     mensagem: str = Field(max_length=4000)
     site: str | None = Field(default=None, max_length=200)  # isca para robôs
+
+
+def _enviar_teste():
+    """Se os testes trocaram correio.enviar, usa a troca mesmo sem SMTP (senão a fila decide)."""
+    return None if correio.enviar is correio._ENVIAR_ORIGINAL else correio.enviar
 
 
 def criar_router() -> APIRouter:
@@ -86,11 +92,13 @@ def criar_router() -> APIRouter:
         contato_id = banco.um("SELECT last_insert_rowid() AS id")["id"]
         s = get_settings()
         corpo = f"Nome: {nome}\nEmpresa: {empresa}\nE-mail: {email}\nUsuários: {dados.usuarios or 'não informado'}\n\n{msg}\n"
-        enviado = correio.enviar(
-            correio.texto_simples(s.contato_email, f"Plano empresarial: {empresa}", corpo, responder_para=email)
+        # Passo 5 da preparação: pela fila; se não sair agora, a rotina tenta de novo.
+        enviado = emails.enviar_agora(
+            banco, correio.texto_simples(s.contato_email, f"Plano empresarial: {empresa}", corpo, responder_para=email),
+            "contato_empresarial", enviar=_enviar_teste(),
         )
         if enviado:
-            correio.enviar(
+            emails.enviar_agora(banco, 
                 correio.texto_simples(
                     email,
                     "Recebemos sua mensagem · Órbita",
@@ -99,7 +107,8 @@ def criar_router() -> APIRouter:
                     "Olá,\n\nRecebemos sua mensagem sobre os planos empresariais da Órbita. "
                     "Uma pessoa da equipe responde por este e-mail.\n\n"
                     "Se você não escreveu para a Órbita, pode ignorar esta mensagem.\n\nEquipe Órbita\n",
-                )
+                ),
+                "contato_confirmacao", enviar=_enviar_teste(),
             )
         if enviado:
             banco.executar("UPDATE contatos SET enviado = 1 WHERE id = ?", contato_id)

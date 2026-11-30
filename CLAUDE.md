@@ -3,7 +3,7 @@
 Este arquivo é lido automaticamente no começo de toda conversa sobre o projeto. Ele diz o que é a Órbita, como
 trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seção "Manter este arquivo").
 
-Última atualização: 27/11/2026 (commit `c711188`).
+Última atualização: 30/11/2026 (passo 5 da preparação).
 
 ---
 
@@ -32,7 +32,7 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
   reiniciar o "api".
 - **Conta de teste:** `fetch` em `/auth/cadastro` e `/auth/codigo` (o `codigo_dev` vem na resposta no
   desenvolvimento); `POST /billing/assinatura` com Pix e `POST /billing/assinatura/simular-pagamento`.
-- **Testes da API** (157 passando): em `api/`,
+- **Testes da API** (163 passando): em `api/`,
   `.venv/Scripts/python -m pytest -q -p no:cacheprovider --basetemp="$TEMP/orbita-pt-$RANDOM$RANDOM" -W ignore`
   (sempre um `basetemp` novo; reaproveitar dá erro no Windows).
 - **Testes do site:** `npm run test:site`.
@@ -74,7 +74,9 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
   suporte, conta e segurança.
 - Plugin: download de demonstração, status ativo/inativo, contagem de perguntas por IA e downloads; cada reembolso
   grava a foto de uso do plugin.
-- Segurança: fase encerrada em 27/11/2026 (`docs/ciberseguranca.md`, seção 8). 63 fichas no registro.
+- Segurança: fase encerrada em 27/11/2026 (`docs/ciberseguranca.md`, seção 8). 64 fichas no registro.
+- Rotinas: `python -m app.rotinas` (em `api/`) roda fila de e-mail, contagem de online e limpeza; em produção,
+  agendar a cada minuto.
 
 **Planejado, não construído**
 - Suporte e administração: planos em `docs/suporte.md` e `docs/admin.md`; estrutura das telas para discussão em
@@ -85,8 +87,8 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
 **Próximo passo:** preparar o app atual para a equipe, na ordem de `docs/preparacao-suporte-admin.md`, seção 11.
 Feito: passos 1 (migrações numeradas e WAL), 2 (cobrança em `api/app/servicos/assinaturas.py`, com `Ator`) e 3
 (conta e plugin em `servicos/contas.py` e `servicos/plugin.py`; conta pode ser suspensa; `ultima_atividade`) e 4
-(`servicos/registro.py`: histórico da conta e auditoria só de inserção, com cadeia de hashes). Próximo: passo 5 (fila
-de e-mail e rotinas agendadas); depois reembolso como pedido, origens e cookies. Depois, o login da equipe (`docs/admin.md`, seção 9).
+(`servicos/registro.py`: histórico da conta e auditoria só de inserção, com cadeia de hashes) e 5 (fila de e-mail em
+`servicos/emails.py` e rotinas em `python -m app.rotinas`). Próximo: passo 6 (reembolso como pedido); depois origens e cookies. Depois, o login da equipe (`docs/admin.md`, seção 9).
 
 **Pendências que dependem de terceiros ou de decisão**
 - Sandbox do Asaas (item 29) e o resto do item 37; cartão por página ou tokenização do Asaas (S3).

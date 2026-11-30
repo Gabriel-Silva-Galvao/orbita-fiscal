@@ -190,6 +190,12 @@ Cada passo é um commit testado; nenhum muda o que o cliente vê, exceto o 6.
    da mudança), gatilhos no banco que recusam editar e apagar (só depois de 5 anos) e cadeia de hashes
    (`conferir_auditoria` aponta a linha alterada). Testes em `tests/test_registro.py`.
 5. Fila de e-mail e o processo de rotinas (começando pela limpeza do S12).
+   **Feito em 30/11/2026:** migração 4 (`emails_saida`, `rotinas_execucao`, `rotinas_trava`, `online_contagens`);
+   `servicos/emails.py` (`enviar_agora` grava e tenta na hora; `enviar_pendentes` repete até 5 vezes com espera de
+   1, 5, 15 e 60 min; código do 2FA só anotado, sem o código); `app/rotinas.py` (`python -m app.rotinas`, a cada
+   minuto pelo agendador: e-mails a cada minuto, online a cada 5 min, limpeza diária). Contato e aviso de troca de
+   e-mail já passam pela fila. As rotinas de reembolso, chamados e resumo entram com essas partes. Testes em
+   `tests/test_rotinas.py`.
 6. Reembolso como pedido (muda o Portal e o pop-up).
 7. Origens, cookies e `equipe_logada`; só então o login da equipe (admin.md, seção 9, passo 1).
 
