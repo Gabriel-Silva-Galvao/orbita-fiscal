@@ -92,7 +92,9 @@ de e-mail e rotinas agendadas); depois reembolso como pedido, origens e cookies.
 - Sandbox do Asaas (item 29) e o resto do item 37; cartão por página ou tokenização do Asaas (S3).
 - Decisões da seção 4.2 de `docs/ciberseguranca.md`: cobrança do upgrade, 409 do cadastro, reembolso depois de
   cancelar, proxy de produção.
-- Domínio, hospedagem, SMTP, revisão jurídica dos textos, item 28 (avaliações reais).
+- Domínio, hospedagem, SMTP, item 28 (avaliações reais).
+- Revisão jurídica: enviar `docs/revisao-juridica.docx` ao advogado; itens 3, 4 e 7 de `docs/revisao-oficial.md` esperam
+  o plugin publicado no Claude.
 - Por último: a animação do átomo.
 
 ## 6. Onde está cada coisa
@@ -105,6 +107,8 @@ de e-mail e rotinas agendadas); depois reembolso como pedido, origens e cookies.
 | `docs/seguranca/registro.json` e `painel.html` | Registro único de vulnerabilidades e o painel interativo |
 | `docs/backend-e-seguranca.md` | Rotas da API e riscos S1 a S18 |
 | `docs/suporte.md`, `docs/admin.md`, `docs/suporte-e-admin.md` | Planos do suporte e da administração |
+| `docs/revisao-oficial.md` | Pedidos de revisão dos textos do site: o que mudou e o que fica para rever depois |
+| `docs/revisao-juridica.docx` | Word para o advogado: Termos, Privacidade, Reembolso na íntegra, frases com efeito jurídico, decisões e exemplos |
 | `docs/preparacao-suporte-admin.md` | O que muda no app atual (API e site) antes de construir suporte e admin |
 | `docs/guia-de-uso.html` | Guia interativo de uso e testes (republicado a cada commit) |
 | `docs/etapas.json` e `docs/progresso.html` | Etapas do painel de progresso |

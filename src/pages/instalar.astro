@@ -424,7 +424,7 @@ const testQuestion =
   const blocos = Array.from(root.querySelectorAll<HTMLElement>('[data-ia-bloco]'));
   // O Claude continua na chave antiga: o Portal lê esse progresso (passosInstalacao).
   const chave = (ia: string) => (ia === 'claude' ? 'of-demo-instalacao' : `of-demo-instalacao-${ia}`);
-  const ajuda: Record<string, string> = { '1': 'instalar', '2': 'nao-aparece', '3': 'conectar', '4': 'conectar' };
+  const ajuda: Record<string, string> = { '1': 'instalar', '2': 'instalar', '3': 'conectar', '4': 'conectar' };
 
   function pintar(bloco: HTMLElement) {
     const ia = bloco.dataset.iaBloco!;

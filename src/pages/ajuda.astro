@@ -2,7 +2,7 @@
 /**
  * Ajuda (briefing, Página 6): seis artigos curtos, sem busca (só entra com mais de dez),
  * um canal de contato com prazo dito com honestidade e o link de volta à página de origem.
- * Cada artigo tem endereço próprio (#instalar, #conectar, #nao-aparece, #cobranca,
+ * Cada artigo tem endereço próprio (#instalar, #conectar, #cobranca,
  * #reembolso, #privacidade), que abre o artigo direto: Instalar manda a pessoa ao passo certo.
  */
 import Base from '../layouts/Base.astro';
@@ -53,18 +53,6 @@ import { contact } from '../data/site';
             </div>
           </details>
 
-          <details id="nao-aparece">
-            <summary>O plugin não aparece no Claude</summary>
-            <div class="faq-a a">
-              <ul>
-                <li><strong>Seu plano do Claude aceita plugins?</strong> Alguns planos não permitem instalar plugins<Pending kind="confirmar" />. Confira nas configurações do Claude.</li>
-                <li><strong>O envio terminou?</strong> Envie o arquivo de novo e espere a confirmação do Claude.</li>
-                <li><strong>O arquivo é o mais recente?</strong> Baixe outra vez no <a href="/conta/plugin">Portal</a>; o link de download vale por 15 minutos.</li>
-              </ul>
-              <p>Se nada disso resolver, <a href="#contato">fale com a equipe</a> e conte o que aparece na sua tela.</p>
-            </div>
-          </details>
-
           <details id="cobranca">
             <summary>Como funciona a cobrança?</summary>
             <div class="faq-a a">
@@ -85,8 +73,7 @@ import { contact } from '../data/site';
           <details id="privacidade">
             <summary>O que acontece com meus dados e minhas consultas?</summary>
             <div class="faq-a a">
-              <p>Tratamos os dados da conta e da cobrança conforme a LGPD. Se as consultas são guardadas, por quanto tempo e se treinam algum modelo será informado antes do lançamento<Pending kind="definir" />.</p>
-              <p>Você pode pedir acesso, correção ou exclusão dos seus dados a qualquer momento. Detalhes na <a href="/privacidade">Política de privacidade</a>.</p>
+              <p>Confira os <a href="/termos">Termos de uso</a> e a <a href="/privacidade">Política de privacidade</a>.</p>
             </div>
           </details>
           </Faq>
@@ -161,4 +148,4 @@ import { contact } from '../data/site';
   }
 </style>
 
-<!-- O endereço abre o artigo certo (#nao-aparece, #conectar…): quem abre é o componente Faq. -->
+<!-- O endereço abre o artigo certo (#instalar, #conectar…): quem abre é o componente Faq. -->
