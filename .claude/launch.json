@@ -10,6 +10,13 @@
       "port": 8000
     },
     {
+      "name": "api-equipe",
+      "runtimeExecutable": "api/.venv/Scripts/python.exe",
+      "runtimeArgs": ["-m", "uvicorn", "app.equipe.main:create_equipe_app", "--factory", "--app-dir", "api", "--port", "8001"],
+      "env": { "ORBITA_ENV": "development", "DATABASE_PATH": "api/orbita-dev.db", "SITE_URL": "http://localhost:4321", "SUPORTE_URL": "http://localhost:4322", "ADMIN_URL": "http://localhost:4323" },
+      "port": 8001
+    },
+    {
       "name": "site-com-api",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],

@@ -26,8 +26,8 @@ discussão está em `/equipe` (só no `astro dev`). Nada disto está construído
 - **Cookie `__Host-`:** só vale no próprio subdomínio, sempre `Secure`, sem `Domain` e com `Path=/`. A sessão do admin
   não vai para o suporte nem para o site, e vice-versa. `SameSite=Strict` nas duas áreas.
 - **Login próprio em cada área.** Quem é Admin e quer usar o suporte entra lá também (mesma conta, sessão separada).
-- **API:** as rotas da equipe ficam num serviço separado do da API do cliente (`api-equipe` ou rotas `/equipe` só
-  aceitas pelo host dos subdomínios). O CORS de cada área aceita só a própria origem.
+- **API:** as rotas da equipe ficam num serviço separado do da API do cliente (`api/app/equipe/`, processo próprio;
+  decidido em 30/11/2026). O CORS de cada área aceita só a própria origem.
 - **Fora do Google e dos buscadores:** `robots.txt` com `Disallow: /`, `X-Robots-Tag: noindex` e nenhum link a partir do
   site.
 - **Cabeçalhos:** CSP restrita (só scripts da própria origem, sem terceiros, sem fontes externas), `frame-ancestors
@@ -139,5 +139,6 @@ Por e-mail, na hora:
 
 - O domínio definitivo (os nomes `admin.` e `suporte.` dependem dele).
 - Lista de IPs ou VPN na frente do `admin.`.
-- Se a API da equipe roda num processo separado ou na mesma API com rotas presas ao host.
+- ~~Se a API da equipe roda num processo separado ou na mesma API com rotas presas ao host.~~ **Decidido em
+  30/11/2026: processo separado**, por segurança (`api/app/equipe/`, porta 8001 no desenvolvimento).
 - Quais números do Painel o Suporte também vê (sem nomes).

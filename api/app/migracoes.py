@@ -86,6 +86,17 @@ MIGRACOES: list[tuple[int, str, Passo]] = [
         "CREATE UNIQUE INDEX pedidos_reembolso_um_aberto ON pedidos_reembolso (usuario_id) WHERE situacao = 'em_analise';"
         "CREATE INDEX pedidos_reembolso_prazo ON pedidos_reembolso (situacao, prazo)",
     ),
+    (
+        6,
+        "Equipe e sessões por área (passo 7 da preparação; o login vem depois)",
+        "CREATE TABLE equipe (id TEXT PRIMARY KEY, nome TEXT NOT NULL, email TEXT NOT NULL UNIQUE,"
+        " papel TEXT NOT NULL CHECK (papel IN ('suporte','financeiro','admin')), senha_hash TEXT, totp_segredo TEXT,"
+        " criado_em TEXT NOT NULL DEFAULT (datetime('now')), removido_em TEXT);"
+        "CREATE TABLE equipe_sessoes (token_hash TEXT PRIMARY KEY, equipe_id TEXT NOT NULL REFERENCES equipe(id),"
+        " area TEXT NOT NULL CHECK (area IN ('suporte','admin')), criada_em REAL NOT NULL, ultimo_uso REAL NOT NULL,"
+        " ip TEXT, aparelho TEXT, reauth_ate REAL);"
+        "CREATE INDEX equipe_sessoes_pessoa ON equipe_sessoes (equipe_id)",
+    ),
 ]
 
 

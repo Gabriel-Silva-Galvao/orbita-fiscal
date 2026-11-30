@@ -3,7 +3,7 @@
 Este arquivo é lido automaticamente no começo de toda conversa sobre o projeto. Ele diz o que é a Órbita, como
 trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seção "Manter este arquivo").
 
-Última atualização: 30/11/2026 (passo 6 da preparação).
+Última atualização: 30/11/2026 (passo 7: preparação concluída).
 
 ---
 
@@ -29,10 +29,10 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
 - **Cobrança:** Asaas. Hoje roda a **simulação local** (`api/app/asaas_sim`), guardada em `api/orbita-dev-asaas-sim.json`.
 - **Rodar:** pelo `.claude/launch.json`, iniciar **"api"** e **"site-com-api"** (o "site" sozinho é modo
   demonstração, sem API). Site em http://localhost:4321, API em http://localhost:8000. Depois de mexer na API,
-  reiniciar o "api".
+  reiniciar o "api". A API da equipe é outro processo: **"api-equipe"** (porta 8001, origens 4322 e 4323).
 - **Conta de teste:** `fetch` em `/auth/cadastro` e `/auth/codigo` (o `codigo_dev` vem na resposta no
   desenvolvimento); `POST /billing/assinatura` com Pix e `POST /billing/assinatura/simular-pagamento`.
-- **Testes da API** (169 passando): em `api/`,
+- **Testes da API** (179 passando): em `api/`,
   `.venv/Scripts/python -m pytest -q -p no:cacheprovider --basetemp="$TEMP/orbita-pt-$RANDOM$RANDOM" -W ignore`
   (sempre um `basetemp` novo; reaproveitar dá erro no Windows).
 - **Testes do site:** `npm run test:site`.
@@ -83,14 +83,14 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
 - Suporte e administração: planos em `docs/suporte.md` e `docs/admin.md`; estrutura das telas para discussão em
   `/equipe` (só no `astro dev`, 404 em produção). Decisões: subdomínios `admin.` e `suporte.`, app autenticador
   para a equipe, sem "entrar como o cliente", auditoria por 5 anos, chamados próprios pelo Portal e por e-mail,
-  reembolso aprovado pela equipe.
+  reembolso aprovado pela equipe, API da equipe em processo separado (30/11/2026).
 
-**Próximo passo:** preparar o app atual para a equipe, na ordem de `docs/preparacao-suporte-admin.md`, seção 11.
-Feito: passos 1 (migrações numeradas e WAL), 2 (cobrança em `api/app/servicos/assinaturas.py`, com `Ator`) e 3
+**Próximo passo:** o login da equipe (`docs/admin.md`, seção 9, passo 1). A preparação do app atual
+(`docs/preparacao-suporte-admin.md`, seção 11) está concluída, passos 1 (migrações numeradas e WAL), 2 (cobrança em `api/app/servicos/assinaturas.py`, com `Ator`) e 3
 (conta e plugin em `servicos/contas.py` e `servicos/plugin.py`; conta pode ser suspensa; `ultima_atividade`) e 4
 (`servicos/registro.py`: histórico da conta e auditoria só de inserção, com cadeia de hashes) e 5 (fila de e-mail em
 `servicos/emails.py` e rotinas em `python -m app.rotinas`) e 6 (reembolso como pedido: `decidir_reembolso`,
-`aprovar_vencidos`). Próximo: passo 7 (origens, cookies e `equipe_logada`). Depois, o login da equipe (`docs/admin.md`, seção 9).
+`aprovar_vencidos`) e 7 (API da equipe em processo separado, `api/app/equipe/`, com sessão por área e papel).
 
 **Pendências que dependem de terceiros ou de decisão**
 - Sandbox do Asaas (item 29) e o resto do item 37; cartão por página ou tokenização do Asaas (S3).

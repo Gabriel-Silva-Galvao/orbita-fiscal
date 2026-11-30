@@ -1,0 +1,99 @@
+"""Middlewares de segurança HTTP usados pela API do cliente e pela API da equipe (processos separados)."""
+from __future__ import annotations
+
+
+class LimiteDeCorpo:
+    """Recusa com 413 o pedido cujo corpo passa do limite, pelo Content-Length ou contando o que chega aos pedaços."""
+
+    def __init__(self, app, maximo: int):
+        self.app, self.maximo = app, maximo
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        for nome, valor in scope.get("headers", []):
+            if nome == b"content-length" and valor.isdigit() and int(valor) > self.maximo:
+                return await self._recusar(send)
+        recebido = 0
+
+        async def receber():
+            nonlocal recebido
+            msg = await receive()
+            if msg["type"] == "http.request":
+                recebido += len(msg.get("body", b""))
+                if recebido > self.maximo:
+                    raise _CorpoGrande()
+            return msg
+
+        try:
+            await self.app(scope, receber, send)
+        except _CorpoGrande:
+            await self._recusar(send)
+
+    @staticmethod
+    async def _recusar(send):
+        corpo = b'{"codigo":"pedido_grande","descricao":"O pedido passou do tamanho permitido."}'
+        await send({"type": "http.response.start", "status": 413,
+                    "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(corpo)).encode())]})
+        await send({"type": "http.response.body", "body": corpo})
+
+
+class _CorpoGrande(Exception):
+    pass
+
+
+class ConfereOrigem:
+    """Risco S8 (CSRF): SameSite=Lax e o CORS fechado barram o ataque comum, mas um subdomínio comprometido do mesmo site
+    ainda conseguiria mandar um POST com o cookie. Pedido que muda estado (POST, PUT, PATCH, DELETE) vindo de navegador
+    traz o cabeçalho Origin; se ele não for o do site (SITE_URL), a API recusa com 403. Sem Origin (webhook do Asaas,
+    servidor MCP, chamadas de servidor), segue como antes."""
+
+    MUDAM_ESTADO = {"POST", "PUT", "PATCH", "DELETE"}
+
+    def __init__(self, app, permitidas: set[str]):
+        self.app, self.permitidas = app, {o.rstrip("/").lower() for o in permitidas}
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["method"] in self.MUDAM_ESTADO:
+            origem = next((v.decode("latin-1") for n, v in scope.get("headers", []) if n == b"origin"), None)
+            if origem is not None and origem.rstrip("/").lower() not in self.permitidas:
+                corpo = b'{"codigo":"origem_recusada","descricao":"Pedido de outro site recusado."}'
+                await send({"type": "http.response.start", "status": 403,
+                            "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(corpo)).encode())]})
+                await send({"type": "http.response.body", "body": corpo})
+                return
+        await self.app(scope, receive, send)
+
+
+class CabecalhosDeSeguranca:
+    """ARES-QA-004 (S7): cabeçalhos de segurança em toda resposta da API. A API só devolve JSON, então a CSP proíbe tudo;
+    a exceção é a documentação de desenvolvimento (/docs e /redoc carregam o Swagger de um CDN). HSTS só com HTTPS."""
+
+    BASE = [
+        (b"x-content-type-options", b"nosniff"),
+        (b"x-frame-options", b"DENY"),
+        (b"referrer-policy", b"strict-origin-when-cross-origin"),
+    ]
+    CSP = (b"content-security-policy", b"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+    HSTS = (b"strict-transport-security", b"max-age=31536000; includeSubDomains")
+    DOCS = ("/docs", "/redoc")
+
+    def __init__(self, app, hsts: bool):
+        self.app, self.hsts = app, hsts
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        extras = list(self.BASE)
+        if not scope.get("path", "").startswith(self.DOCS):
+            extras.append(self.CSP)
+        if self.hsts:
+            extras.append(self.HSTS)
+
+        async def enviar(msg):
+            if msg["type"] == "http.response.start":
+                ja = {n.lower() for n, _ in msg.get("headers", [])}
+                msg["headers"] = list(msg.get("headers", [])) + [(n, v) for n, v in extras if n not in ja]
+            await send(msg)
+
+        await self.app(scope, receive, enviar)

@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     # Item 40: segredo que o servidor MCP da Órbita manda no cabeçalho X-Orbita-Servidor ao avisar que o plugin
     # de um assinante fez uma pergunta (POST /plugin/uso). Vazio = rota desligada. Mínimo de 32 caracteres.
     plugin_servidor_token: str = ""
+    # Passo 7 da preparação: a API da equipe (processo separado) só aceita estas duas origens.
+    suporte_url: str = "http://localhost:4322"
+    admin_url: str = "http://localhost:4323"
 
 
 # Valores de exemplo que estão no repositório: em produção, nenhum deles pode ser usado.
@@ -83,6 +86,26 @@ def problemas_de_producao(s: "Settings") -> list[str]:
             erros.append("PLUGIN_SERVIDOR_TOKEN tem menos de 32 caracteres: gere um segredo maior.")
         if s.auth_codigo_na_resposta:
             erros.append("AUTH_CODIGO_NA_RESPOSTA=true fora da simulação: o código do 2FA não pode ir na resposta.")
+    return erros
+
+
+def problemas_da_equipe(s: "Settings") -> list[str]:
+    """Configuração perigosa da API da equipe (admin.md, seção 2). Lista vazia = pode subir."""
+    erros = []
+    from urllib.parse import urlsplit as _u
+
+    urls = {"SUPORTE_URL": s.suporte_url, "ADMIN_URL": s.admin_url}
+    nos = {k: (_u(v).scheme, (_u(v).hostname or "")) for k, v in urls.items()}
+    if s.suporte_url.rstrip("/").lower() == s.admin_url.rstrip("/").lower():
+        erros.append("SUPORTE_URL e ADMIN_URL iguais: cada área precisa do próprio endereço (e do próprio cookie).")
+    if s.site_url.rstrip("/").lower() in {u.rstrip("/").lower() for u in urls.values()}:
+        erros.append("SITE_URL igual a uma área da equipe: o site do cliente não pode ser origem da API da equipe.")
+    if s.orbita_env == "production":
+        for k, (esquema, host) in nos.items():
+            if esquema != "https":
+                erros.append(f"{k} sem https em produção: o cookie __Host- da equipe exige HTTPS.")
+            if host in ("localhost", "127.0.0.1", "::1"):
+                erros.append(f"{k} aponta para localhost em produção.")
     return erros
 
 

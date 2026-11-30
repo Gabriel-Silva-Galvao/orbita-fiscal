@@ -205,6 +205,14 @@ Cada passo é um commit testado; nenhum muda o que o cliente vê, exceto o 6.
    texto do pedido, trilha "Pedido recebido › Em análise até … › Valor devolvido", recusa com o motivo, selo e aviso em
    Início e Plugin. Testes em `tests/test_reembolso_pedido.py`. A tela da equipe para decidir vem com o login.
 7. Origens, cookies e `equipe_logada`; só então o login da equipe (admin.md, seção 9, passo 1).
+   **Feito em 30/11/2026:** a API da equipe é um **processo separado** (decisão do usuário, por segurança):
+   `api/app/equipe/main.py` (`uvicorn app.equipe.main:create_equipe_app --factory --port 8001`), só com as origens
+   `SUPORTE_URL` e `ADMIN_URL`, sem `/docs`, com `X-Robots-Tag: noindex`; a API do cliente não tem nenhuma rota
+   `/equipe`. `app/equipe/sessao.py`: área pelo `Origin`, cookie `__Host-` por área, `equipe_logada(*papeis)` (admin só
+   Admin; motivo no cabeçalho `X-Motivo`), sessão 30 min ociosa e 8 h no máximo, `exige_reautenticacao` (5 min).
+   Migração 6 (`equipe`, `equipe_sessoes`); `problemas_da_equipe` recusa subir em produção sem HTTPS ou com áreas
+   iguais. Middlewares em `app/http_seguranca.py`, usados pelas duas APIs. Testes em `tests/test_equipe_sessao.py`.
+   `EQUIPE_CHAVE_TOTP` fica para o login. **Preparação concluída.**
 
 ## 12. Para decidir
 
