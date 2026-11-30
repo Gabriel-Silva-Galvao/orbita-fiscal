@@ -6,7 +6,7 @@ Rodar a cada minuto pelo agendador do servidor (cron, systemd timer ou o Agendad
 
 Cada execução pega uma trava no banco (duas ao mesmo tempo nunca rodam), vê quais rotinas já passaram do intervalo e
 roda só essas. Toda rotina pode rodar de novo sem repetir efeito. As que dependem de partes ainda não construídas
-(reembolsos vencidos, chamados, resumo do suporte) entram quando essas partes existirem (preparacao, seção 6).
+(chamados, resumo do suporte) entram quando essas partes existirem (preparacao, seção 6).
 """
 from __future__ import annotations
 
@@ -48,11 +48,23 @@ def limpeza(banco: Banco, agora: float) -> dict:
     return feito
 
 
+def reembolsos_vencidos(banco: Banco, agora: float, asaas=None) -> dict:
+    """Passo 6: aprova os pedidos de reembolso que passaram de 2 dias úteis sem decisão."""
+    from datetime import date
+
+    from app.servicos import assinaturas
+
+    if asaas is None:
+        return {"sem_asaas": True}
+    return assinaturas.aprovar_vencidos(banco, asaas, date.fromtimestamp(agora))
+
+
 # nome -> (intervalo em segundos, função)
-ROTINAS: dict[str, tuple[int, Callable[[Banco, float], dict]]] = {
-    "emails": (60, lambda b, agora: emails.enviar_pendentes(b, agora=agora)),
-    "online": (5 * 60, contar_online),
-    "limpeza": (24 * 3600, limpeza),
+ROTINAS: dict[str, tuple[int, Callable[..., dict]]] = {
+    "emails": (60, lambda b, agora, asaas=None: emails.enviar_pendentes(b, agora=agora)),
+    "online": (5 * 60, lambda b, agora, asaas=None: contar_online(b, agora)),
+    "reembolsos": (3600, reembolsos_vencidos),
+    "limpeza": (24 * 3600, lambda b, agora, asaas=None: limpeza(b, agora)),
 }
 
 
@@ -67,7 +79,7 @@ def _soltar_trava(banco: Banco, dono: str) -> None:
     banco.executar("UPDATE rotinas_trava SET ate=0 WHERE id=1 AND dono=?", dono)
 
 
-def rodar(banco: Banco, agora: float | None = None, forcar: bool = False) -> dict:
+def rodar(banco: Banco, agora: float | None = None, forcar: bool = False, asaas=None) -> dict:
     """Roda as rotinas vencidas. Devolve o que cada uma fez, ou {"ocupado": True} se outra execução tem a trava."""
     agora = agora or time.time()
     dono = f"{os.getpid()}-{agora}"
@@ -80,7 +92,7 @@ def rodar(banco: Banco, agora: float | None = None, forcar: bool = False) -> dic
             if not forcar and agora - ultimas.get(nome, 0) < intervalo:
                 continue
             try:
-                feito[nome] = funcao(banco, agora)
+                feito[nome] = funcao(banco, agora, asaas=asaas)
             except Exception as e:  # uma rotina com erro não impede as outras
                 log.exception("Rotina %s falhou", nome)
                 feito[nome] = {"erro": type(e).__name__}
@@ -99,4 +111,7 @@ if __name__ == "__main__":
     b = Banco(get_settings().database_path)
     with b.trava:
         migracoes.aplicar(b.con)
-    print(rodar(b))
+    from app.asaas.client import AsaasClient
+
+    s = get_settings()
+    print(rodar(b, asaas=AsaasClient(s.asaas_base_url, s.asaas_api_key)))

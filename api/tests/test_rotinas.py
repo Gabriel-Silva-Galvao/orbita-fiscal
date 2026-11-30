@@ -63,7 +63,7 @@ def test_rotinas_rodam_no_intervalo_e_com_trava(api):
     _, _, banco = api
     agora = time.time()
     feito = rotinas.rodar(banco, agora=agora)
-    assert set(feito) == {"emails", "online", "limpeza"}
+    assert set(feito) == {"emails", "online", "reembolsos", "limpeza"}
     assert rotinas.rodar(banco, agora=agora + 30) == {}  # nenhuma venceu
     assert set(rotinas.rodar(banco, agora=agora + 61)) == {"emails"}
     # outra execução segurando a trava: esta não roda

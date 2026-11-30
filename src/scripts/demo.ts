@@ -9,6 +9,8 @@ export interface DemoSub {
   metodo: 'cartao' | 'pix' | 'boleto';
   final?: string;
   reembolso?: string;
+  /** Passo 6: o pedido de reembolso mais recente (em análise, aprovado ou recusado). */
+  pedido?: { situacao: 'em_analise' | 'aprovado' | 'recusado'; prazo: string; pedido_em: string; motivo?: string };
   cancelada?: string;
   nome?: string;
 }

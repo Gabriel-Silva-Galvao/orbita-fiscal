@@ -559,13 +559,15 @@ const passosInst = ['Baixar o plugin', 'Enviar o arquivo ao Claude', 'Conectar a
     $('[data-plano-nome]').textContent = `Plano ${plan.name}`;
     $('[data-plano-preco]').textContent = `${plan.price} por mês`;
     const proxima = ctx.proxima ? fmt(ctx.proxima) : '';
-    $('[data-proxima]').textContent = sub.reembolso
+    const analise = sub.pedido?.situacao === 'em_analise';
+    $('[data-proxima]').textContent = sub.reembolso || analise
       ? 'sem próxima cobrança'
       : sub.cancelada
         ? `acesso até ${proxima}`
         : `próxima cobrança em ${proxima}`;
     const [selo, tom] =
       ctx.status === 'suspenso' ? ['Suspenso', 'alerta']
+      : analise ? ['Reembolso em análise', 'alerta']
       : sub.reembolso ? ['Encerrado', 'calmo']
       : sub.cancelada ? ['Cancelamento agendado', 'calmo']
       : ['Ativo', 'ativo'];
@@ -585,6 +587,7 @@ const passosInst = ['Baixar o plugin', 'Enviar o arquivo ao Claude', 'Conectar a
       aviso.hidden = false;
     };
     if (ctx.status === 'suspenso') avisar('Pagamento em atraso: o acesso está suspenso até o pagamento ser confirmado.', true);
+    else if (analise) avisar(`Pedido de reembolso em análise. A equipe responde até ${fmt(new Date(sub.pedido!.prazo))}; enquanto isso, o acesso fica suspenso.`);
     else if (sub.reembolso) avisar(`Reembolso pedido em ${fmt(new Date(sub.reembolso))}.`);
     else if (sub.cancelada) avisar(`Assinatura cancelada. O acesso segue até ${proxima}.`);
 

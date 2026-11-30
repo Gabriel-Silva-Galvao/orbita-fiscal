@@ -31,6 +31,16 @@ FORMAS = {"cartao": "CREDIT_CARD", "pix": "PIX", "boleto": "BOLETO"}
 FORMA_DE = {v: k for k, v in FORMAS.items()}
 PRAZO_REEMBOLSO_DIAS = 7  # CDC, art. 49
 STATUS_FINAIS = {"cancelado", "reembolsado"}
+EM_ANALISE = "reembolso_em_analise"  # passo 6: acesso suspenso enquanto a equipe analisa o pedido
+TRAVADOS = STATUS_FINAIS | {EM_ANALISE}  # eventos do Asaas não mexem nestes
+PRAZO_ANALISE_DIAS_UTEIS = 2
+# Recusa só com motivo desta lista (suporte-e-admin.md, seção 8); o texto vai para o cliente.
+MOTIVOS_RECUSA = {
+    "fora_do_prazo": "O pedido foi feito depois dos 7 dias da primeira cobrança paga.",
+    "pagamento_nao_identificado": "Não encontramos pagamento confirmado para devolver.",
+    "pedido_repetido": "Já existe outro pedido de reembolso para esta assinatura.",
+    "indicio_de_fraude": "O pagamento tem indício de fraude e está sendo apurado com o meio de pagamento.",
+}
 LIBERA = {"PAYMENT_CONFIRMED", "PAYMENT_RECEIVED"}
 SUSPENDE = {"PAYMENT_OVERDUE", "PAYMENT_CHARGEBACK_REQUESTED", "PAYMENT_REPROVED_BY_RISK_ANALYSIS"}
 OPERACAO_MAX_SEGUNDOS = 120  # reserva esquecida (processo caiu no meio) deixa de valer depois disso
@@ -56,6 +66,21 @@ def tem_acesso(a: dict, hoje: date | None = None) -> bool:
     if a["status_acesso"] != "ativo":
         return False
     return not a.get("acesso_ate") or (hoje or date.today()) <= date.fromisoformat(a["acesso_ate"])
+
+
+def _sem_pedido_aberto(a: dict) -> None:
+    if a["status_acesso"] == EM_ANALISE:
+        raise ErroDeNegocio(409, "reembolso_em_analise", "Há um pedido de reembolso em análise. Aguarde a resposta da equipe.")
+
+
+def dias_uteis_depois(inicio: date, n: int) -> date:
+    """n dias úteis depois de `inicio` (sábado e domingo não contam; feriados ainda não)."""
+    d = inicio
+    while n:
+        d += timedelta(days=1)
+        if d.weekday() < 5:
+            n -= 1
+    return d
 
 
 def erro_asaas(e: AsaasError) -> ErroDeNegocio:
@@ -136,6 +161,7 @@ def resumo(banco: Banco, asaas: AsaasClient, usuario_id: str) -> dict:
         "cancelada_em": a["cancelada_em"],
         "acesso_ate": a["acesso_ate"],
         "reembolso_em": a["reembolso_em"],
+        "reembolso_pedido": pedido_de_reembolso(banco, usuario_id),
         "cobrancas": cobrancas_out,
     }
 
@@ -156,7 +182,7 @@ def nota(banco: Banco, usuario_id: str) -> dict | None:
 def mudar_status(banco: Banco, subscription_id: str, novo: str, pago_em: str | None = None, ator: Ator | None = None) -> None:
     """Efeito de um evento do Asaas (ator = sistema). Cancelado e reembolsado não voltam por evento atrasado."""
     a = banco.um("SELECT usuario_id, status_acesso FROM assinaturas WHERE subscription_id = ?", subscription_id)
-    if not a or a["status_acesso"] in STATUS_FINAIS:
+    if not a or a["status_acesso"] in TRAVADOS:
         return
     banco.executar(
         "UPDATE assinaturas SET status_acesso = ?, primeira_paga_em = COALESCE(primeira_paga_em, ?), atualizado_em = datetime('now') WHERE subscription_id = ?",
@@ -273,6 +299,7 @@ def trocar_forma(banco: Banco, asaas: AsaasClient, ator: Ator, usuario_id: str, 
         a = _assinatura(banco, usuario_id)
         if not a or a["status_acesso"] in STATUS_FINAIS:
             raise ErroDeNegocio(404, "sem_assinatura", "Não há assinatura ativa para trocar a forma de pagamento.")
+        _sem_pedido_aberto(a)
         try:
             asaas.atualizar_assinatura(a["subscription_id"], billingType=FORMAS[forma], updatePendingPayments=True)
         except AsaasError as e:
@@ -288,6 +315,7 @@ def cancelar(banco: Banco, asaas: AsaasClient, ator: Ator, usuario_id: str) -> d
         a = _assinatura(banco, usuario_id)
         if not a or a["status_acesso"] in STATUS_FINAIS:
             raise ErroDeNegocio(404, "sem_assinatura", "Não há assinatura para cancelar.")
+        _sem_pedido_aberto(a)
         if a["cancelada_em"]:
             raise ErroDeNegocio(409, "ja_cancelada", "O cancelamento já foi pedido.")
         try:
@@ -328,8 +356,30 @@ def reativar(banco: Banco, asaas: AsaasClient, ator: Ator, usuario_id: str) -> d
         return resumo(banco, asaas, usuario_id)
 
 
+def pedido_de_reembolso(banco: Banco, usuario_id: str) -> dict | None:
+    """O pedido mais recente da conta, para a trilha do Portal (sem a foto de uso nem quem decidiu)."""
+    p = banco.um(
+        "SELECT id, situacao, pedido_em, prazo, decidido_em, motivo_recusa FROM pedidos_reembolso"
+        " WHERE usuario_id = ? ORDER BY id DESC LIMIT 1",
+        usuario_id,
+    )
+    if p and p["motivo_recusa"]:
+        p["motivo_recusa_texto"] = MOTIVOS_RECUSA.get(p["motivo_recusa"], "")
+    return p
+
+
+def _avisar(banco: Banco, usuario_id: str, assunto: str, texto: str) -> None:
+    from app import correio
+    from app.servicos import emails
+
+    t = banco.um("SELECT email FROM assinantes WHERE usuario_id = ?", usuario_id)
+    if t:
+        emails.enviar_agora(banco, correio.texto_simples(t["email"], assunto, texto), "reembolso")
+
+
 def reembolsar(banco: Banco, asaas: AsaasClient, ator: Ator, usuario_id: str, *, motivo: str | None = None, melhorar: str | None = None) -> dict:
-    """Hoje estorna na hora (até o passo 6, quando o reembolso vira pedido aprovado pela equipe)."""
+    """Passo 6 (30/11/2026): cria o pedido em análise, guarda o questionário e a foto de uso e suspende o acesso.
+    Nada é estornado aqui: quem estorna é `decidir_reembolso` (equipe) ou a rotina, quando o prazo de análise vence."""
     ator.pode_agir_sobre(usuario_id)
     with uma_operacao_por_vez(banco, usuario_id):
         a = _assinatura(banco, usuario_id)
@@ -337,31 +387,110 @@ def reembolsar(banco: Banco, asaas: AsaasClient, ator: Ator, usuario_id: str, *,
             raise ErroDeNegocio(400, "nada_pago", "Ainda não há pagamento confirmado para reembolsar.")
         if a["status_acesso"] == "reembolsado":
             raise ErroDeNegocio(409, "ja_reembolsado", "O reembolso desta assinatura já foi pedido.")
+        if a["status_acesso"] == EM_ANALISE:
+            raise ErroDeNegocio(409, "reembolso_em_analise", "Seu pedido de reembolso já está em análise.")
         pago_em = date.fromisoformat(a["primeira_paga_em"])
         if (date.today() - pago_em).days > PRAZO_REEMBOLSO_DIAS:
             fim = (pago_em + timedelta(days=PRAZO_REEMBOLSO_DIAS)).strftime("%d/%m/%Y")
             raise ErroDeNegocio(400, "fora_do_prazo", f"O prazo de 7 dias para reembolso terminou em {fim}. Você ainda pode cancelar, sem multa.")
-        try:
-            pagas = [c for c in asaas.cobrancas_da_assinatura(a["subscription_id"]) if c["status"] in ("CONFIRMED", "RECEIVED")]
-            for cob in pagas:
-                asaas.estornar(cob["id"], descricao="Reembolso em até 7 dias (CDC, art. 49)")
-            asaas.cancelar_assinatura(a["subscription_id"])
-        except AsaasError as e:
-            raise erro_asaas(e)
-        banco.executar(
-            "UPDATE assinaturas SET status_acesso = 'reembolsado', reembolso_em = ?, acesso_ate = NULL, atualizado_em = datetime('now') WHERE usuario_id = ?",
-            date.today().isoformat(), usuario_id,
-        )
         from app.servicos.plugin import resumo_de_uso  # import local: evita ciclo na importação
 
         melhorar = " ".join((melhorar or "").split())
         uso = json.dumps(resumo_de_uso(banco, usuario_id), ensure_ascii=False)
-        banco.executar(
-            "INSERT INTO reembolso_feedback (usuario_id, motivo, melhorar, uso_plugin) VALUES (?, ?, ?, ?)",
-            usuario_id, motivo, melhorar or None, uso,
-        )
-        registrar(banco, ator, usuario_id, "reembolso", {"cobrancas": [c["id"] for c in pagas], "motivo": motivo})
-        return {"usuario_id": usuario_id, "status_acesso": "reembolsado", "cobrancas_estornadas": [c["id"] for c in pagas]}
+        prazo = dias_uteis_depois(date.today(), PRAZO_ANALISE_DIAS_UTEIS)
+        with banco.trava, banco.con:
+            cur = banco.con.execute(
+                "INSERT INTO reembolso_feedback (usuario_id, motivo, melhorar, uso_plugin) VALUES (?, ?, ?, ?)",
+                (usuario_id, motivo, melhorar or None, uso),
+            )
+            banco.con.execute(
+                "INSERT INTO pedidos_reembolso (usuario_id, situacao, status_anterior, prazo, feedback_id) VALUES (?, 'em_analise', ?, ?, ?)",
+                (usuario_id, a["status_acesso"], prazo.isoformat(), cur.lastrowid),
+            )
+            banco.con.execute(
+                "UPDATE assinaturas SET status_acesso = ?, atualizado_em = datetime('now') WHERE usuario_id = ?",
+                (EM_ANALISE, usuario_id),
+            )
+        registrar(banco, ator, usuario_id, "pediu_reembolso", {"motivo": motivo, "prazo": prazo.isoformat()})
+    _avisar(banco, usuario_id, "Recebemos seu pedido de reembolso · Órbita",
+            "Olá,\n\nRecebemos seu pedido de reembolso. A equipe responde até "
+            f"{prazo.strftime('%d/%m/%Y')}; se não houver resposta até lá, ele é aprovado automaticamente.\n"
+            "Enquanto o pedido está em análise, o acesso ao plugin fica suspenso.\n\nEquipe Órbita\n")
+    return {"usuario_id": usuario_id, "status_acesso": EM_ANALISE, "pedido": pedido_de_reembolso(banco, usuario_id)}
+
+
+def decidir_reembolso(banco: Banco, asaas: AsaasClient, ator: Ator, pedido_id: int, *, aprovar: bool,
+                      motivo_recusa: str | None = None) -> dict:
+    """Equipe (ou a rotina, por prazo) aprova ou recusa. Aprovar estorna as cobranças pagas e encerra a assinatura;
+    recusar exige um motivo da lista fechada e devolve o acesso como estava."""
+    if ator.tipo == "cliente":
+        raise ErroDeNegocio(403, "so_equipe", "Só a equipe decide pedidos de reembolso.")
+    p = banco.um("SELECT usuario_id FROM pedidos_reembolso WHERE id = ?", pedido_id)
+    if not p:
+        raise ErroDeNegocio(404, "pedido_inexistente", "Pedido de reembolso não encontrado.")
+    usuario_id = p["usuario_id"]
+    ator.pode_agir_sobre(usuario_id)
+    if not aprovar and motivo_recusa not in MOTIVOS_RECUSA:
+        raise ErroDeNegocio(422, "motivo_recusa", "Escolha um motivo de recusa da lista.")
+    with uma_operacao_por_vez(banco, usuario_id):
+        p = banco.um("SELECT * FROM pedidos_reembolso WHERE id = ?", pedido_id)
+        if p["situacao"] != "em_analise":
+            raise ErroDeNegocio(409, "ja_decidido", "Este pedido já foi decidido.")
+        a = _assinatura(banco, usuario_id)
+        pagas: list[dict] = []
+        if aprovar:
+            try:
+                pagas = [c for c in asaas.cobrancas_da_assinatura(a["subscription_id"]) if c["status"] in ("CONFIRMED", "RECEIVED")]
+                for cob in pagas:
+                    asaas.estornar(cob["id"], descricao="Reembolso em até 7 dias (CDC, art. 49)")
+                asaas.cancelar_assinatura(a["subscription_id"])
+            except AsaasError as e:
+                raise erro_asaas(e)  # o pedido segue em análise; a rotina tenta de novo
+        with banco.trava, banco.con:
+            banco.con.execute(
+                "UPDATE pedidos_reembolso SET situacao = ?, decidido_em = datetime('now'), decidido_por_tipo = ?,"
+                " decidido_por_id = ?, motivo_recusa = ? WHERE id = ?",
+                ("aprovado" if aprovar else "recusado", ator.tipo, ator.id, None if aprovar else motivo_recusa, pedido_id),
+            )
+            if aprovar:
+                banco.con.execute(
+                    "UPDATE assinaturas SET status_acesso = 'reembolsado', reembolso_em = ?, acesso_ate = NULL,"
+                    " atualizado_em = datetime('now') WHERE usuario_id = ?",
+                    (date.today().isoformat(), usuario_id),
+                )
+            else:
+                banco.con.execute(
+                    "UPDATE assinaturas SET status_acesso = ?, atualizado_em = datetime('now') WHERE usuario_id = ?",
+                    (p["status_anterior"], usuario_id),
+                )
+        if aprovar:
+            registrar(banco, ator, usuario_id, "reembolso_aprovado", {"pedido": pedido_id, "cobrancas": [c["id"] for c in pagas]})
+        else:
+            registrar(banco, ator, usuario_id, "reembolso_recusado", {"pedido": pedido_id, "motivo": motivo_recusa})
+    if aprovar:
+        _avisar(banco, usuario_id, "Seu reembolso foi aprovado · Órbita",
+                "Olá,\n\nSeu pedido de reembolso foi aprovado. O valor integral volta pela mesma forma de pagamento, "
+                "no prazo do seu banco ou cartão. A assinatura foi encerrada.\n\nEquipe Órbita\n")
+    else:
+        _avisar(banco, usuario_id, "Sobre seu pedido de reembolso · Órbita",
+                f"Olá,\n\nNão foi possível aprovar seu pedido de reembolso. {MOTIVOS_RECUSA[motivo_recusa]}\n"
+                "Seu acesso voltou como estava. Se quiser conversar, responda a este e-mail.\n\nEquipe Órbita\n")
+    return {"pedido": pedido_de_reembolso(banco, usuario_id), "cobrancas_estornadas": [c["id"] for c in pagas]}
+
+
+def aprovar_vencidos(banco: Banco, asaas: AsaasClient, hoje: date | None = None) -> dict:
+    """Rotina: aprova os pedidos que passaram do prazo de análise sem decisão (ator sistema, "aprovado por prazo")."""
+    hoje = hoje or date.today()
+    ids = [r["id"] for r in banco.todos(
+        "SELECT id FROM pedidos_reembolso WHERE situacao = 'em_analise' AND prazo < ? ORDER BY id", hoje.isoformat())]
+    feitos = falhas = 0
+    for i in ids:
+        try:
+            decidir_reembolso(banco, asaas, Ator.sistema("aprovado por prazo"), i, aprovar=True)
+            feitos += 1
+        except ErroDeNegocio:
+            falhas += 1
+    return {"aprovados": feitos, "falhas": falhas}
 
 
 def simular_pagamento(banco: Banco, asaas: AsaasClient, ator: Ator, usuario_id: str) -> dict:

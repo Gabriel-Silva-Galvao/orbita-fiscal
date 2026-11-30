@@ -113,10 +113,11 @@ Antes do passo 1, o app atual passa pela preparação de [preparacao-suporte-adm
 4. Admin: clientes, assinaturas e painel.
 5. Revisão de segurança dedicada e teste de invasão.
 
-## 8. Pedido de reembolso com aprovação da equipe (decidido em 27/11/2026, ainda não construído)
+## 8. Pedido de reembolso com aprovação da equipe (decidido em 27/11/2026; API e Portal prontos em 30/11/2026)
 
-Hoje o reembolso é devolvido na hora. Na nova regra, ele vira um **pedido** que a equipe aprova na tela de
-administração. Só entra no código junto com o login da equipe (seção 7, passo 1).
+Desde 30/11/2026 (passo 6 da preparação) o reembolso é um **pedido**: a API e o Portal já seguem o fluxo abaixo, e
+a aprovação automática por prazo roda na rotina. Falta a tela da equipe para aprovar ou recusar, que vem com o login
+da equipe (seção 7, passo 1); até lá, todo pedido é aprovado por prazo.
 
 **O que já existe (27/11/2026):**
 - O questionário opcional no pop-up do reembolso (motivo e "o que podemos melhorar").

@@ -197,6 +197,13 @@ Cada passo é um commit testado; nenhum muda o que o cliente vê, exceto o 6.
    e-mail já passam pela fila. As rotinas de reembolso, chamados e resumo entram com essas partes. Testes em
    `tests/test_rotinas.py`.
 6. Reembolso como pedido (muda o Portal e o pop-up).
+   **Feito em 30/11/2026:** migração 5 (`pedidos_reembolso`, um aberto por conta); `servicos/assinaturas.py`:
+   `reembolsar` cria o pedido (202, situação `reembolso_em_analise`, acesso suspenso, nada estornado),
+   `decidir_reembolso` (só equipe com motivo ou sistema; recusa só com motivo da lista; aprovar estorna e encerra),
+   `aprovar_vencidos` (rotina de hora em hora, depois de 2 dias úteis). Cancelar, trocar a forma e eventos do Asaas
+   ficam travados durante a análise. Cliente recebe e-mail no pedido e na decisão (pela fila). Portal: pop-ups com o
+   texto do pedido, trilha "Pedido recebido › Em análise até … › Valor devolvido", recusa com o motivo, selo e aviso em
+   Início e Plugin. Testes em `tests/test_reembolso_pedido.py`. A tela da equipe para decidir vem com o login.
 7. Origens, cookies e `equipe_logada`; só então o login da equipe (admin.md, seção 9, passo 1).
 
 ## 12. Para decidir

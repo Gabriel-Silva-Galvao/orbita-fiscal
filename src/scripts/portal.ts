@@ -72,6 +72,12 @@ type Resumo = {
   primeira_paga_em: string | null;
   cancelada_em: string | null;
   reembolso_em: string | null;
+  reembolso_pedido: {
+    situacao: 'em_analise' | 'aprovado' | 'recusado';
+    prazo: string;
+    pedido_em: string;
+    motivo_recusa_texto?: string;
+  } | null;
   proxima_cobranca: string | null;
   acesso_ate: string | null;
   cobrancas: Cobranca[];
@@ -123,6 +129,14 @@ async function carregar(): Promise<PortalCtx> {
     final: a.final_cartao ?? undefined,
     cancelada: dia(a.cancelada_em),
     reembolso: dia(a.reembolso_em),
+    pedido: a.reembolso_pedido
+      ? {
+          situacao: a.reembolso_pedido.situacao,
+          prazo: dia(a.reembolso_pedido.prazo)!,
+          pedido_em: a.reembolso_pedido.pedido_em.replace(' ', 'T') + 'Z',
+          motivo: a.reembolso_pedido.motivo_recusa_texto,
+        }
+      : undefined,
   };
   const s = a.status_acesso;
   const estado: Estado = s === 'pendente' ? 'pendente' : s === 'cancelado' ? 'encerrado' : 'ativo';
@@ -164,6 +178,9 @@ export function avisar(texto: string, tipo: 'erro' | 'info' = 'erro') {
  * Ações sobre a assinatura. Na demonstração, mudam o que está guardado no navegador;
  * com a API, cada uma vira a rota correspondente. Devolve true se deu certo.
  */
+/** Passo 6: há um pedido de reembolso esperando a decisão da equipe (o acesso fica suspenso). */
+export const emAnalise = (ctx: PortalCtx) => ctx.sub?.pedido?.situacao === 'em_analise';
+
 export async function agir(acao: 'cancelar' | 'reativar' | 'reembolso', corpo?: unknown): Promise<boolean> {
   if (!billing) {
     const sub = getSub();
@@ -171,7 +188,15 @@ export async function agir(acao: 'cancelar' | 'reativar' | 'reembolso', corpo?: 
     const agora = new Date().toISOString();
     if (acao === 'cancelar') sub.cancelada = agora;
     if (acao === 'reativar') delete sub.cancelada;
-    if (acao === 'reembolso') sub.reembolso = agora;
+    if (acao === 'reembolso') {
+      // Demonstração do passo 6: o pedido fica em análise (2 dias úteis), como na API.
+      const d = new Date();
+      for (let n = 2; n; ) {
+        d.setDate(d.getDate() + 1);
+        if (d.getDay() % 6) n--;
+      }
+      sub.pedido = { situacao: 'em_analise', prazo: d.toISOString(), pedido_em: agora };
+    }
     saveSub(sub);
     await recarregar();
     return true;

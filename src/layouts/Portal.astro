@@ -1170,6 +1170,7 @@ const year = new Date().getFullYear();
       ctx.estado === 'pendente' ? 'pagamento pendente'
       : ctx.estado === 'encerrado' ? 'encerrado'
       : ctx.sub?.reembolso ? 'reembolsado'
+      : ctx.sub?.pedido?.situacao === 'em_analise' ? 'reembolso em análise'
       : ctx.status === 'suspenso' ? 'suspenso'
       : ctx.sub?.cancelada ? 'cancelamento agendado'
       : ctx.estado === 'ativo' ? 'ativo' : '';

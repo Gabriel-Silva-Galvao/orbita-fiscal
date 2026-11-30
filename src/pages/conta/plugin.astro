@@ -197,10 +197,13 @@ export const prerender = false;
     const sub = ctx.sub;
     if (!sub) return;
     const proxima = ctx.proxima ? fmt(ctx.proxima) : '';
-    $('[data-acesso]').textContent = sub.reembolso ? 'Encerrado' : ctx.status === 'suspenso' ? 'Suspenso' : 'Ativo';
+    const analise = sub.pedido?.situacao === 'em_analise';
+    $('[data-acesso]').textContent = sub.reembolso ? 'Encerrado' : ctx.status === 'suspenso' || analise ? 'Suspenso' : 'Ativo';
     $('[data-acesso-nota]').textContent = sub.reembolso
       ? 'O reembolso encerrou a assinatura.'
-      : ctx.status === 'suspenso'
+      : analise
+        ? 'Pedido de reembolso em análise: o acesso fica suspenso até a resposta da equipe.'
+        : ctx.status === 'suspenso'
         ? 'Pagamento em atraso. O acesso volta quando o pagamento for confirmado.'
         : sub.cancelada
           ? `Cancelada: o acesso segue até ${proxima}.`

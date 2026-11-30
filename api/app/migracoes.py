@@ -76,6 +76,16 @@ MIGRACOES: list[tuple[int, str, Passo]] = [
         "CREATE TABLE rotinas_trava (id INTEGER PRIMARY KEY CHECK (id = 1), dono TEXT NOT NULL, ate REAL NOT NULL);"
         "CREATE TABLE online_contagens (momento INTEGER PRIMARY KEY, quantos INTEGER NOT NULL)",
     ),
+    (
+        5,
+        "Reembolso como pedido aprovado pela equipe (passo 6 da preparação)",
+        "CREATE TABLE pedidos_reembolso (id INTEGER PRIMARY KEY AUTOINCREMENT, usuario_id TEXT NOT NULL,"
+        " situacao TEXT NOT NULL, status_anterior TEXT NOT NULL, pedido_em TEXT NOT NULL DEFAULT (datetime('now')),"
+        " prazo TEXT NOT NULL, feedback_id INTEGER, decidido_em TEXT, decidido_por_tipo TEXT, decidido_por_id TEXT,"
+        " motivo_recusa TEXT);"
+        "CREATE UNIQUE INDEX pedidos_reembolso_um_aberto ON pedidos_reembolso (usuario_id) WHERE situacao = 'em_analise';"
+        "CREATE INDEX pedidos_reembolso_prazo ON pedidos_reembolso (situacao, prazo)",
+    ),
 ]
 
 

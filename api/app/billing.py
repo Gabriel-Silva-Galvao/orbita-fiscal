@@ -140,7 +140,7 @@ def criar_router() -> APIRouter:
     def reativar(u: dict = Depends(usuario_logado), banco: Banco = Depends(get_banco), asaas: AsaasClient = Depends(get_asaas)):
         return servico.reativar(banco, asaas, Ator.cliente(u["id"]), u["id"])
 
-    @router.post("/billing/assinatura/reembolso")
+    @router.post("/billing/assinatura/reembolso", status_code=202)
     def reembolsar(pedido: PedidoReembolso | None = None, u: dict = Depends(usuario_logado), banco: Banco = Depends(get_banco), asaas: AsaasClient = Depends(get_asaas)):
         return servico.reembolsar(
             banco, asaas, Ator.cliente(u["id"]), u["id"],

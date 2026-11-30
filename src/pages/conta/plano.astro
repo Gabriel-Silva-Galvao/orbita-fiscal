@@ -88,8 +88,8 @@ const upgrades = JSON.stringify(
       <p class="small mute" data-reemb-texto></p>
       <ol class="trilha small" data-reemb-trilha hidden>
         <li class="is-on">Pedido recebido <span data-reemb-data></span></li>
-        <li>Em processamento no provedor de pagamento</li>
-        <li>Valor devolvido</li>
+        <li data-reemb-etapa2>Em análise pela equipe</li>
+        <li data-reemb-etapa3>Valor devolvido pela mesma forma de pagamento</li>
       </ol>
     </div>
     <p class="small mute">Regras completas na <a href="/reembolso">Política de reembolso</a> e nos <a href="/termos#cancelamento">Termos de uso</a>.</p>
@@ -98,8 +98,10 @@ const upgrades = JSON.stringify(
   <dialog class="dlg-reemb" data-reemb-dlg1 aria-labelledby="reemb1-t">
     <h2 id="reemb1-t">Tem certeza que quer pedir o reembolso?</h2>
     <p class="small">
-      Você recebe o valor integral de volta, pela mesma forma de pagamento, e não precisa explicar o motivo.{' '}
-      <strong>A assinatura é encerrada e o acesso à Órbita termina.</strong> Sua conta continua existindo.
+      Você recebe o valor integral de volta, pela mesma forma de pagamento, e não precisa explicar o motivo. O pedido
+      passa por uma conferência da equipe de até 2 dias úteis; sem resposta nesse prazo, ele é aprovado
+      automaticamente. <strong>Enquanto isso, o acesso fica suspenso; aprovado, a assinatura é encerrada.</strong> Sua
+      conta continua existindo.
     </p>
     <!-- Questionário opcional: ajuda a melhorar e mostra uma saída para o problema antes do reembolso.
          Não é condição: o reembolso em 7 dias (CDC, art. 49) sai com ou sem resposta. -->
@@ -125,10 +127,10 @@ const upgrades = JSON.stringify(
   <dialog class="dlg-reemb" data-reemb-dlg2 aria-labelledby="reemb2-t">
     <h2 id="reemb2-t">Confirmar o pedido de reembolso</h2>
     <p class="small" data-reemb-resumo></p>
-    <p class="small mute">Depois de confirmar, não dá para desfazer. Para usar a Órbita de novo, será preciso assinar outra vez.</p>
+    <p class="small mute">Depois de confirmar, não dá para desfazer pelo Portal. Para usar a Órbita depois do reembolso, será preciso assinar outra vez.</p>
     <div class="acoes">
       <button type="button" class="btn-alt" data-reemb-cancelar>Cancelar</button>
-      <button type="button" class="btn-main" data-reemb-confirmar>Confirmar reembolso</button>
+      <button type="button" class="btn-main" data-reemb-confirmar>Confirmar pedido</button>
     </div>
   </dialog>
 </Portal>
@@ -422,14 +424,16 @@ const upgrades = JSON.stringify(
     const proxima = ctx.proxima ? fmt(ctx.proxima) : '';
     $('[data-plano]').textContent = `${plan.name}, ${plan.price} por mês`;
     $('[data-desde]').textContent = fmt(desde);
-    $('[data-proxima]').textContent = sub.cancelada || sub.reembolso ? 'Nenhuma' : proxima;
+    const pedido = sub.pedido;
+    const analise = pedido?.situacao === 'em_analise';
+    $('[data-proxima]').textContent = sub.cancelada || sub.reembolso || analise ? 'Nenhuma' : proxima;
     $('[data-forma]').textContent = forma(sub);
     faturas(ctx);
 
     // Upgrade: Bronze → Prata → Ouro. No Ouro, não há o que subir.
     const up = upgrades[sub.plano];
     const caixa = $('[data-upgrade]');
-    caixa.hidden = !up || !!sub.reembolso || !!sub.cancelada;
+    caixa.hidden = !up || !!sub.reembolso || !!sub.cancelada || analise;
     if (up) {
       $('[data-up-titulo]').textContent = `Do ${plan.name} para o ${up.nome}`;
       $('[data-up-texto]').textContent =
@@ -446,10 +450,25 @@ const upgrades = JSON.stringify(
     const ate = new Date(desde.getTime() + 7 * 86400000);
     const rTexto = $('[data-reemb-texto]');
     rTexto.replaceChildren();
-    $('[data-reemb-trilha]').hidden = !sub.reembolso;
-    if (sub.reembolso) {
-      rTexto.textContent = 'Reembolso pedido. O valor integral volta pela mesma forma de pagamento.';
-      $('[data-reemb-data]').textContent = `em ${fmt(new Date(sub.reembolso))}`;
+    // Passo 6: o pedido passa por análise (até 2 dias úteis) antes do estorno.
+    const e2 = $('[data-reemb-etapa2]');
+    const e3 = $('[data-reemb-etapa3]');
+    $('[data-reemb-trilha]').hidden = !sub.reembolso && !analise;
+    if (pedido) $('[data-reemb-data]').textContent = `em ${fmt(new Date(pedido.pedido_em))}`;
+    else if (sub.reembolso) $('[data-reemb-data]').textContent = `em ${fmt(new Date(sub.reembolso))}`;
+    if (analise) {
+      const prazo = fmt(new Date(pedido!.prazo));
+      rTexto.textContent = `Reembolso pedido. A equipe responde até ${prazo}; sem resposta, ele é aprovado automaticamente. Enquanto isso, o acesso fica suspenso.`;
+      e2.className = 'is-on';
+      e2.textContent = `Em análise pela equipe, até ${prazo}`;
+      e3.className = '';
+    } else if (sub.reembolso) {
+      rTexto.textContent = 'Reembolso aprovado. O valor integral volta pela mesma forma de pagamento, no prazo do seu banco ou cartão.';
+      e2.className = 'is-on';
+      e2.textContent = `Aprovado em ${fmt(new Date(sub.reembolso))}`;
+      e3.className = 'is-on';
+    } else if (pedido?.situacao === 'recusado') {
+      rTexto.textContent = `O pedido de reembolso não foi aprovado. ${pedido.motivo ?? ''} Seu acesso voltou como estava; se quiser conversar, fale com a equipe em Suporte.`;
     } else if (dias <= 7) {
       const link = document.createElement('button');
       link.type = 'button';
@@ -460,7 +479,7 @@ const upgrades = JSON.stringify(
         $<HTMLButtonElement>('[data-reemb-voltar]').focus();
       });
       rTexto.append('Arrependeu-se? ', link, ` até ${fmt(ate)}, com o valor integral de volta.`);
-      $('[data-reemb-resumo]').textContent = `Plano ${plan.name}: o valor pago volta integralmente, pela mesma forma usada no pagamento. A assinatura é encerrada agora.`;
+      $('[data-reemb-resumo]').textContent = `Plano ${plan.name}: o valor pago volta integralmente, pela mesma forma usada no pagamento, depois da análise da equipe (até 2 dias úteis). O acesso fica suspenso a partir de agora.`;
     } else {
       rTexto.textContent = `O prazo de reembolso terminou em ${fmt(ate)}.`;
     }
@@ -471,6 +490,8 @@ const upgrades = JSON.stringify(
     cAcoes.replaceChildren();
     if (sub.reembolso) {
       cTexto.textContent = 'Com o reembolso, a assinatura é encerrada. Não há nada a cancelar.';
+    } else if (analise) {
+      cTexto.textContent = 'Há um pedido de reembolso em análise. Aprovado, ele encerra a assinatura; não é preciso cancelar.';
     } else if (sub.cancelada) {
       cTexto.textContent = `Cancelada em ${fmt(new Date(sub.cancelada))}. O acesso segue até ${proxima} e não haverá nova cobrança.`;
       cAcoes.append(botao('Reativar a assinatura', 'btn-alt', () => agir('reativar').then(focar('[data-canc-acoes]'))));
@@ -536,7 +557,7 @@ const upgrades = JSON.stringify(
     b.textContent = 'Enviando…';
     await agir('reembolso', feedback());
     b.disabled = false;
-    b.textContent = 'Confirmar reembolso';
+    b.textContent = 'Confirmar pedido';
     dlg2.close();
     document.getElementById('canc-t')?.focus();
   });

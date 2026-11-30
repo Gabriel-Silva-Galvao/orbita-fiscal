@@ -129,9 +129,12 @@ def test_reembolso_dentro_de_7_dias(api):
     entrar(http, api[2])
     dados = assinar(http, "cartao", cartao=CARTAO).json()
     r = http.post("/billing/assinatura/reembolso")
-    assert r.status_code == 200 and r.json()["status_acesso"] == "reembolsado"
-    assert r.json()["cobrancas_estornadas"] == [dados["cobrancas"][0]["id"]]
-    assert status(http) == "reembolsado"
+    # Passo 6: vira pedido em análise; nada é estornado ainda e o acesso fica suspenso.
+    assert r.status_code == 202 and r.json()["status_acesso"] == "reembolso_em_analise"
+    assert r.json()["pedido"]["situacao"] == "em_analise"
+    a = http.get("/billing/assinatura").json()
+    assert a["tem_acesso"] is False and a["reembolso_pedido"]["situacao"] == "em_analise"
+    assert http.app.state.asaas.cobrancas_da_assinatura(dados["assinatura_id"])[0]["status"] in ("CONFIRMED", "RECEIVED")
 
 
 def test_reembolso_guarda_o_questionario_opcional(api):
@@ -139,7 +142,7 @@ def test_reembolso_guarda_o_questionario_opcional(api):
     entrar(http, api[2])
     assinar(http, "cartao", cartao=CARTAO)
     r = http.post("/billing/assinatura/reembolso", json={"motivo": "dificil", "melhorar": "  Não achei   o plugin "})
-    assert r.status_code == 200
+    assert r.status_code == 202
     f = banco.um("SELECT motivo, melhorar, uso_plugin FROM reembolso_feedback WHERE usuario_id = 'u1'")
     assert (f["motivo"], f["melhorar"]) == ("dificil", "Não achei o plugin")
     import json
@@ -265,7 +268,12 @@ def test_resumo_traz_final_do_cartao_e_reembolso(api):
     http, _, banco = api
     entrar(http, banco)
     assert assinar(http, "cartao", cartao=CARTAO).json()["final_cartao"] == "4444"
-    r = http.post("/billing/assinatura/reembolso")
+    http.post("/billing/assinatura/reembolso")
+    from app.servicos import assinaturas
+    from app.servicos.base import Ator
+
+    pid = http.get("/billing/assinatura").json()["reembolso_pedido"]["id"]
+    assinaturas.decidir_reembolso(banco, http.app.state.asaas, Ator("equipe", "e1", papel="financeiro", motivo="conferido"), pid, aprovar=True)
     a = http.get("/billing/assinatura").json()
     assert a["reembolso_em"] == date.today().isoformat() and a["tem_acesso"] is False
 
@@ -379,18 +387,35 @@ def test_reserva_esquecida_expira(api):
 
 
 def test_reembolsos_simultaneos_estornam_uma_vez_so(api, monkeypatch):
-    """Regressão CAND-01 (achado ao conferir o código do pull): dois pedidos de reembolso ao mesmo tempo passavam os
-    dois pela conferência e pediam o estorno duas vezes no Asaas. Agora um passa e o outro recebe 409 em_andamento."""
+    """Regressão CAND-01: dois pedidos ao mesmo tempo passavam os dois pela conferência. Desde o passo 6, pedir não
+    estorna; então o teste cobre as duas pontas: três pedidos simultâneos criam um pedido só, e duas aprovações
+    simultâneas estornam uma vez só."""
     import threading
     import time as _time
 
     from fastapi.testclient import TestClient
 
     from app import auth
+    from app.servicos import assinaturas
+    from app.servicos.base import ErroDeNegocio, Ator
 
     http, store, banco = api
     entrar(http, banco)
     assert assinar(http, "cartao", cartao=CARTAO).json()["status_acesso"] == "ativo"
+    barreira, resultados = threading.Barrier(3), []
+
+    def pedir():
+        c = TestClient(http.app)
+        c.cookies.set(auth.COOKIE_SESSAO, http.cookies.get(auth.COOKIE_SESSAO))
+        barreira.wait()
+        resultados.append(c.post("/billing/assinatura/reembolso").status_code)
+
+    ts = [threading.Thread(target=pedir) for _ in range(3)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert sorted(resultados) == [202, 409, 409], resultados
+    assert banco.um("SELECT COUNT(*) AS n FROM pedidos_reembolso")["n"] == 1
+
     asaas = http.app.state.asaas
     estornos, original = [], asaas.estornar
 
@@ -400,19 +425,21 @@ def test_reembolsos_simultaneos_estornam_uma_vez_so(api, monkeypatch):
         return original(cobranca_id, **kw)
 
     monkeypatch.setattr(asaas, "estornar", lento)
-    barreira, resultados = threading.Barrier(3), []
+    pid = banco.um("SELECT id FROM pedidos_reembolso")["id"]
+    barreira2, saidas = threading.Barrier(2), []
 
-    def pedir():
-        c = TestClient(http.app)
-        c.cookies.set(auth.COOKIE_SESSAO, http.cookies.get(auth.COOKIE_SESSAO))
-        barreira.wait()
-        r = c.post("/billing/assinatura/reembolso")
-        resultados.append(r.status_code if r.status_code == 200 else (r.status_code, r.json()["detail"]["codigo"]))
+    def aprovar():
+        barreira2.wait()
+        try:
+            assinaturas.decidir_reembolso(banco, asaas, Ator("equipe", "e1", papel="financeiro", motivo="conferido"), pid, aprovar=True)
+            saidas.append("ok")
+        except ErroDeNegocio as e:
+            saidas.append(e.codigo)
 
-    ts = [threading.Thread(target=pedir) for _ in range(3)]
+    ts = [threading.Thread(target=aprovar) for _ in range(2)]
     [t.start() for t in ts]
     [t.join() for t in ts]
-    assert sorted(resultados, key=str) == sorted([200, (409, "em_andamento"), (409, "em_andamento")], key=str), resultados
+    assert sorted(saidas) == ["em_andamento", "ok"], saidas
     assert len(estornos) == 1
     r = http.post("/billing/assinatura/reembolso")  # depois, a resposta de sempre
     assert r.status_code == 409 and r.json()["detail"]["codigo"] == "ja_reembolsado"
