@@ -119,7 +119,51 @@ MIGRACOES: list[tuple[int, str, Passo]] = [
         # Só uma marca: o CPF/CNPJ não é copiado para cá, a comparação é feita por JOIN em `assinantes`.
         "ALTER TABLE pedidos_reembolso ADD COLUMN revisao_manual INTEGER NOT NULL DEFAULT 0",
     ),
+    (
+        9,
+        "Plano Demo (PLAN-009)",
+        # Um Demo por conta, para sempre (histórico sem dado pessoal). `demo_marcas` guarda só o HMAC do e-mail normalizado
+        # (sobrevive à exclusão da conta); o UNIQUE de `chave` é a trava contra ativação dupla em corrida.
+        "CREATE TABLE demos ("
+        " usuario_id TEXT PRIMARY KEY, ativado_em REAL NOT NULL, termina_em REAL NOT NULL, encerrado_em REAL,"
+        " motivo_fim TEXT CHECK (motivo_fim IN ('prazo','assinou','conta_excluida','equipe')),"
+        " avisado_vespera INTEGER NOT NULL DEFAULT 0, CHECK (termina_em > ativado_em));"
+        "CREATE INDEX demos_abertos ON demos (termina_em) WHERE encerrado_em IS NULL;"
+        "CREATE TABLE demo_marcas (chave TEXT PRIMARY KEY, criada_em REAL NOT NULL, guardar_ate REAL NOT NULL)",
+    ),
+    (
+        10,
+        "Conexões do plugin e credenciais por plano (PLAN-009)",
+        # Sem IP nem user-agent (LGPD, §4.4). Sem FOREIGN KEY para `usuarios`: o histórico sobrevive à conta.
+        # O índice parcial único `plugin_aparelhos_vaga_viva` é a trava da corrida do limite de aparelhos; o
+        # `plugin_credenciais_uma_viva` garante uma credencial viva por aparelho (rotação = revoga + insere).
+        "CREATE TABLE plugin_aparelhos ("
+        " id TEXT PRIMARY KEY, usuario_id TEXT NOT NULL, vaga INTEGER NOT NULL CHECK (vaga >= 1), nome TEXT NOT NULL,"
+        " ia TEXT, conectado_em REAL NOT NULL, ultimo_uso REAL, liberado_em REAL,"
+        " motivo_liberacao TEXT CHECK (motivo_liberacao IN"
+        " ('cliente','fim_do_demo','parado','conta_excluida','reuso_de_credencial','equipe')));"
+        "CREATE UNIQUE INDEX plugin_aparelhos_vaga_viva ON plugin_aparelhos (usuario_id, vaga) WHERE liberado_em IS NULL;"
+        "CREATE INDEX plugin_aparelhos_usuario ON plugin_aparelhos (usuario_id);"
+        "CREATE TABLE plugin_credenciais ("
+        " token_hash TEXT PRIMARY KEY, aparelho_id TEXT NOT NULL REFERENCES plugin_aparelhos(id),"
+        " usuario_id TEXT NOT NULL, plano TEXT NOT NULL CHECK (plano IN ('demo','bronze','prata','ouro')),"
+        " emitida_em REAL NOT NULL, expira_em REAL NOT NULL, revogada_em REAL,"
+        " motivo_revogacao TEXT CHECK (motivo_revogacao IN"
+        " ('rotacao','cliente','fim_do_demo','parado','conta_excluida','reuso','equipe')),"
+        " CHECK (expira_em > emitida_em));"
+        "CREATE UNIQUE INDEX plugin_credenciais_uma_viva ON plugin_credenciais (aparelho_id) WHERE revogada_em IS NULL;"
+        "CREATE INDEX plugin_credenciais_usuario ON plugin_credenciais (usuario_id);"
+        "CREATE TABLE plugin_liberacoes (id INTEGER PRIMARY KEY AUTOINCREMENT, usuario_id TEXT NOT NULL, quando REAL NOT NULL);"
+        "CREATE INDEX plugin_liberacoes_janela ON plugin_liberacoes (usuario_id, quando)",
+    ),
 ]
+
+# Reversão manual (nunca roda na subida nem pela API). Só existe para as migrações do PLAN-009; as anteriores não
+# têm reversão e `reverter` recusa descer abaixo da 8. Os índices caem junto com as tabelas.
+REVERSOES: dict[int, str] = {
+    10: "DROP TABLE plugin_liberacoes; DROP TABLE plugin_credenciais; DROP TABLE plugin_aparelhos",
+    9: "DROP TABLE demo_marcas; DROP TABLE demos",
+}
 
 
 def aplicar(con: sqlite3.Connection) -> list[int]:
@@ -156,3 +200,48 @@ def aplicar(con: sqlite3.Connection) -> list[int]:
 def versao_atual(con: sqlite3.Connection) -> int:
     linha = con.execute("SELECT MAX(versao) FROM migracoes").fetchone()
     return linha[0] or 0
+
+
+def reverter(con: sqlite3.Connection, ate: int) -> list[int]:
+    """OPERAÇÃO MANUAL (faça cópia do banco antes, com a API parada). Desfaz, de cima para baixo, as migrações com
+    número maior que `ate` e apaga a linha de cada uma em `migracoes`. Tudo numa só transação: se algo falhar, nada
+    é desfeito. Recusa (sem mexer em nada) se alguma migração do intervalo não tiver reversão em REVERSOES.
+    Devolve os números desfeitos. A subida (`aplicar`) nunca chama esta função."""
+    feitas = sorted((r[0] for r in con.execute("SELECT versao FROM migracoes") if r[0] > ate), reverse=True)
+    sem_reversao = [n for n in feitas if n not in REVERSOES]
+    if sem_reversao:
+        raise ValueError(f"Sem reversão para as migrações {sorted(sem_reversao)}; não é possível voltar até {ate}.")
+    try:
+        con.execute("BEGIN")
+        for numero in feitas:
+            for comando in [c for c in REVERSOES[numero].split(";") if c.strip()]:
+                con.execute(comando)
+            con.execute("DELETE FROM migracoes WHERE versao = ?", (numero,))
+        con.execute("COMMIT")
+    except Exception:
+        con.execute("ROLLBACK")
+        raise
+    return feitas
+
+
+def _main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    ap = argparse.ArgumentParser(
+        prog="python -m app.migracoes",
+        description="Operação manual do dono: desfaz migrações acima de N (faça cópia do banco, com a API parada).")
+    ap.add_argument("--reverter-ate", type=int, metavar="N", required=True,
+                    help="versão que deve ficar como a atual (ex.: 8 desfaz a 10 e a 9)")
+    args = ap.parse_args(argv)
+    from app.config import get_settings
+    from app.db import Banco
+
+    banco = Banco(get_settings().database_path)
+    with banco.trava:
+        desfeitas = reverter(banco.con, args.reverter_ate)
+    print(f"Desfeitas: {desfeitas or 'nenhuma'}. Versão atual: {versao_atual(banco.con)}.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(_main())

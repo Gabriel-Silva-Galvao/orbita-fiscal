@@ -18,6 +18,12 @@ from app.db import Banco
 from app.main import create_app
 
 
+def pytest_configure(config):
+    """Marcadores do PLAN-009 / B5 (rodar separado: `-m corridas` ou `-m desempenho`)."""
+    config.addinivalue_line("markers", "corridas: corridas com processos de verdade (spawn) sobre um SQLite compartilhado")
+    config.addinivalue_line("markers", "desempenho: medicao de desempenho, nao bloqueante")
+
+
 @pytest.fixture
 def api(tmp_path):
     settings = get_settings()

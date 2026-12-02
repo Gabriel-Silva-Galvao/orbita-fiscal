@@ -102,6 +102,15 @@ def excluir(banco: Banco, ator: Ator, usuario_id: str, email: str) -> None:
     a = banco.um("SELECT status_acesso, cancelada_em FROM assinaturas WHERE usuario_id = ?", usuario_id)
     if a and a["status_acesso"] not in ("cancelado", "reembolsado") and not a["cancelada_em"]:
         raise ErroDeNegocio(409, "assinatura_ativa", "Cancele a assinatura antes de excluir a conta, para não haver nova cobrança.")
+    # PLAN-009 §5.4: as conexões do plugin morrem e o Demo fecha ANTES de apagar o login (a marca HMAC do Demo fica: DN-11).
+    # Import local: acesso_plugin -> servicos.plugin -> contas (evita o ciclo).
+    from app.servicos import acesso_plugin
+
+    acesso_plugin.revogar_tudo(banco, usuario_id, "conta_excluida", ator=ator)
+    banco.executar(
+        "UPDATE demos SET encerrado_em = ?, motivo_fim = 'conta_excluida' WHERE usuario_id = ? AND encerrado_em IS NULL",
+        time.time(), usuario_id,
+    )
     banco.executar("DELETE FROM sessoes WHERE usuario_id = ?", usuario_id)
     banco.executar("DELETE FROM desafios WHERE email = ?", email)
     banco.executar("DELETE FROM preferencias WHERE usuario_id = ?", usuario_id)

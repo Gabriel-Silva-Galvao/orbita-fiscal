@@ -16,7 +16,7 @@ import time
 from typing import Callable
 
 from app.db import Banco
-from app.servicos import emails
+from app.servicos import acesso_plugin, demo, emails
 
 log = logging.getLogger("orbita.rotinas")
 
@@ -47,8 +47,22 @@ def limpeza(banco: Banco, agora: float) -> dict:
         "auditoria": banco.executar(
             "DELETE FROM auditoria WHERE quando < datetime(?, 'unixepoch', ?)", agora, f"-{GUARDA_AUDITORIA_ANOS} years"
         ),
+        # PLAN-009 §5.3: conexões liberadas e credenciais mortas há mais de 90 dias, desconexões fora da janela e marcas do Demo
+        # com a guarda vencida (24 meses).
+        "plugin": acesso_plugin.limpar(banco, agora),
+        "demo_marcas": demo.limpar_marcas(banco, agora),
     }
     return feito
+
+
+def demos(banco: Banco, agora: float) -> dict:
+    """PLAN-009: de hora em hora. Encerra os Demos vencidos (revoga as conexões, e-mail de fim) e avisa a véspera."""
+    return {"encerrar": demo.encerrar_vencidos(banco, agora), "vespera": demo.avisar_vespera(banco, agora)}
+
+
+def aparelhos_parados(banco: Banco, agora: float) -> dict:
+    """PLAN-009 (DN-05): diária. Libera as conexões do plugin sem uso há mais de 30 dias, com e-mail ao titular."""
+    return acesso_plugin.liberar_parados(banco, agora)
 
 
 def reembolsos_vencidos(banco: Banco, agora: float, asaas=None) -> dict:
@@ -67,6 +81,8 @@ ROTINAS: dict[str, tuple[int, Callable[..., dict]]] = {
     "emails": (60, lambda b, agora, asaas=None: emails.enviar_pendentes(b, agora=agora)),
     "online": (5 * 60, lambda b, agora, asaas=None: contar_online(b, agora)),
     "reembolsos": (3600, reembolsos_vencidos),
+    "demos": (3600, lambda b, agora, asaas=None: demos(b, agora)),
+    "aparelhos_parados": (24 * 3600, lambda b, agora, asaas=None: aparelhos_parados(b, agora)),
     "limpeza": (24 * 3600, lambda b, agora, asaas=None: limpeza(b, agora)),
 }
 

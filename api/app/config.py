@@ -46,11 +46,18 @@ class Settings(BaseSettings):
     # Passo 7 da preparação: a API da equipe (processo separado) só aceita estas duas origens.
     suporte_url: str = "http://localhost:4322"
     admin_url: str = "http://localhost:4323"
+    # PLAN-009 (DN-15): o plano Demo nasce DESLIGADO. Só o dono liga (DEMO_HABILITADO=true no api/.env, junto com
+    # PUBLIC_DEMO_HABILITADO no build do site).
+    demo_habilitado: bool = False
+    # PLAN-009 (DN-10, RNF-03): chave secreta do HMAC-SHA-256 que marca "este e-mail já usou o Demo". Só em api/.env,
+    # mínimo de 32 caracteres, criada pelo dono; nunca no repositório nem em log. Vazia = o Demo não ativa.
+    antiabuso_chave: str = ""
 
 
 # Valores de exemplo que estão no repositório: em produção, nenhum deles pode ser usado.
 TOKEN_WEBHOOK_EXEMPLO = "orbita-simulacao-token-do-webhook-0001"
 CHAVE_SIMULACAO = "$aact_hmlg_simulacao_orbita"
+ANTIABUSO_CHAVE_MIN = 32  # PLAN-009: tamanho mínimo da chave do HMAC da marca do Demo
 
 
 def _local(url: str) -> bool:
@@ -62,6 +69,7 @@ def problemas_de_producao(s: "Settings") -> list[str]:
 
     - Em produção (ORBITA_ENV=production, o padrão): simulação proibida e COOKIE_SECURE obrigatório.
     - Em qualquer ambiente: a simulação só roda com o site e a API em localhost (nunca num endereço público).
+    - Em qualquer ambiente: Demo ligado exige ANTIABUSO_CHAVE de 32 caracteres ou mais (PLAN-009).
     - Sem a simulação (Asaas de verdade): exige token do webhook e chave próprios, e o código do 2FA fora da resposta.
     """
     erros = []
@@ -73,6 +81,9 @@ def problemas_de_producao(s: "Settings") -> list[str]:
         if not s.smtp_host:
             # ARES-QA-007 (S4): sem SMTP, o código do 2FA vai para o log da API, onde quem lê o log entra na conta.
             erros.append("SMTP_HOST vazio em produção (ORBITA_ENV=production): o código do 2FA iria para o log em vez do e-mail.")
+    if s.demo_habilitado and len(s.antiabuso_chave) < ANTIABUSO_CHAVE_MIN:
+        # PLAN-009: a marca do Demo é um HMAC com esta chave; sem chave forte, qualquer um refaria a marca de um e-mail.
+        erros.append(f"DEMO_HABILITADO=true com ANTIABUSO_CHAVE vazia ou com menos de {ANTIABUSO_CHAVE_MIN} caracteres: crie uma chave própria.")
     if s.asaas_sim_enabled and s.cookie_secure:
         erros.append("ASAAS_SIM_ENABLED=true com COOKIE_SECURE=true: a simulação do Asaas não pode rodar em produção.")
     if s.asaas_sim_enabled and not (_local(s.site_url) and _local(s.api_public_url)):

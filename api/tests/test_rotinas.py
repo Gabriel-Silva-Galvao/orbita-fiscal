@@ -63,12 +63,38 @@ def test_rotinas_rodam_no_intervalo_e_com_trava(api):
     _, _, banco = api
     agora = time.time()
     feito = rotinas.rodar(banco, agora=agora)
-    assert set(feito) == {"emails", "online", "reembolsos", "limpeza"}
+    # PLAN-009 §5.3: `demos` (de hora em hora) e `aparelhos_parados` (diária) entram junto das quatro anteriores.
+    assert set(feito) == {"emails", "online", "reembolsos", "limpeza", "demos", "aparelhos_parados"}
     assert rotinas.rodar(banco, agora=agora + 30) == {}  # nenhuma venceu
     assert set(rotinas.rodar(banco, agora=agora + 61)) == {"emails"}
     # outra execução segurando a trava: esta não roda
     banco.executar("UPDATE rotinas_trava SET dono='outro', ate=? WHERE id=1", agora + 9999)
     assert rotinas.rodar(banco, agora=agora + 400) == {"ocupado": True}
+
+
+def test_rotinas_do_plan009_encerram_demo_liberam_parados_e_limpam(api):
+    """PLAN-009 §5.3: `demos`, `aparelhos_parados` e a limpeza estendida fazem o trabalho (não só existem no agendador)."""
+    _, _, banco = api
+    agora = time.time()
+    dia = 86400
+    banco.executar("INSERT INTO usuarios (id, email, nome, senha_hash) VALUES ('u9', 'u9@exemplo.com', 'Teste', 'x')")
+    # Demo vencido há 1 h, ainda aberto: a rotina encerra (motivo prazo).
+    banco.executar("INSERT INTO demos (usuario_id, ativado_em, termina_em) VALUES ('u9', ?, ?)", agora - 7 * dia - 3600, agora - 3600)
+    assert rotinas.demos(banco, agora)["encerrar"]["encerrados"] == 1
+    d = banco.um("SELECT encerrado_em, motivo_fim FROM demos WHERE usuario_id = 'u9'")
+    assert d["encerrado_em"] is not None and d["motivo_fim"] == "prazo"
+    # Conexão sem uso há 31 dias: a rotina diária libera.
+    banco.executar(
+        "INSERT INTO plugin_aparelhos (id, usuario_id, vaga, nome, conectado_em) VALUES ('aa11', 'u9', 1, 'Claude', ?)", agora - 31 * dia
+    )
+    assert rotinas.aparelhos_parados(banco, agora) == {"liberados": 1}
+    assert banco.um("SELECT motivo_liberacao FROM plugin_aparelhos WHERE id = 'aa11'")["motivo_liberacao"] == "parado"
+    # Limpeza: marca vencida e conexão liberada há mais de 90 dias somem; marca em dia fica.
+    banco.executar("INSERT INTO demo_marcas (chave, criada_em, guardar_ate) VALUES ('velha', ?, ?)", agora - 800 * dia, agora - dia)
+    banco.executar("INSERT INTO demo_marcas (chave, criada_em, guardar_ate) VALUES ('nova', ?, ?)", agora, agora + 700 * dia)
+    feito = rotinas.limpeza(banco, agora + 91 * dia)
+    assert feito["demo_marcas"] == 1 and feito["plugin"]["aparelhos"] == 1
+    assert banco.um("SELECT 1 FROM demo_marcas WHERE chave = 'nova'") is not None
 
 
 def test_contar_online_e_limpeza(api):

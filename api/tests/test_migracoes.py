@@ -152,7 +152,8 @@ def test_migracao_8_preserva_dados(tmp_path, monkeypatch):
     antes_colunas = migracoes._colunas(con, "pedidos_reembolso")
     antes_tabelas = tabelas(con)
 
-    monkeypatch.setattr(migracoes, "MIGRACOES", completas)
+    # Ajuste do PLAN-009 / B2: este teste é sobre a 8; com a 9 e a 10 publicadas, `completas` as teria também.
+    monkeypatch.setattr(migracoes, "MIGRACOES", [m for m in completas if m[0] <= 8])
     assert migracoes.aplicar(con) == [8]
     assert migracoes.versao_atual(con) == 8
 
@@ -181,3 +182,315 @@ def test_as_migracoes_publicadas_nao_foram_alteradas():
         (6, "Equipe e sessões por área (passo 7 da preparação; o login vem depois)"),
     ]
     assert migracoes.MIGRACOES[6][0] == 7
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# PLAN-009 / B2: migrações 9 (Plano Demo) e 10 (conexões do plugin e credenciais por plano) e a reversão manual.
+# ---------------------------------------------------------------------------------------------------------------------
+TABELAS_V9 = {"demos", "demo_marcas"}
+TABELAS_V10 = {"plugin_aparelhos", "plugin_credenciais", "plugin_liberacoes"}
+INDICES_NOVOS = {
+    "demos_abertos", "plugin_aparelhos_vaga_viva", "plugin_aparelhos_usuario", "plugin_credenciais_uma_viva",
+    "plugin_credenciais_usuario", "plugin_liberacoes_janela",
+}
+COLUNAS_PROIBIDAS = {"ip", "user_agent", "ua", "useragent", "ip_address", "endereco_ip"}
+
+
+def esquema(con) -> set[tuple]:
+    """Foto do esquema (tipo, nome, tabela, SQL) sem as tabelas internas do SQLite."""
+    return {tuple(r) for r in con.execute(
+        "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'")}
+
+
+def dados(con, tabela: str) -> list[tuple]:
+    return [tuple(r) for r in con.execute(f"SELECT * FROM {tabela} ORDER BY 1, 2")]
+
+
+SEMEAR_V8 = """
+    INSERT INTO usuarios (id, email, nome, senha_hash) VALUES ('u1', 'ana@exemplo.com', 'Ana', 'h');
+    INSERT INTO usuarios (id, email, nome, senha_hash) VALUES ('u2', 'bia@exemplo.com', 'Bia', 'h');
+    INSERT INTO assinantes (usuario_id, email, nome, cpf_cnpj, customer_id) VALUES ('u1', 'ana@exemplo.com', 'Ana', '52998224725', 'cus_1');
+    INSERT INTO assinaturas (usuario_id, subscription_id, plano, forma, status_acesso, primeira_paga_em)
+        VALUES ('u1', 'sub_1', 'prata', 'pix', 'ativo', '2026-11-20');
+    INSERT INTO assinaturas_anteriores (usuario_id, subscription_id, plano, forma, status_acesso)
+        VALUES ('u2', 'sub_0', 'bronze', 'pix', 'cancelado');
+    INSERT INTO pedidos_reembolso (usuario_id, situacao, status_anterior, prazo, subscription_id, origem, revisao_manual)
+        VALUES ('u1', 'em_analise', 'ativo', '2026-12-03', 'sub_1', 'cliente', 1);
+"""
+TABELAS_COM_DADOS_V8 = ("usuarios", "assinantes", "assinaturas", "assinaturas_anteriores", "pedidos_reembolso")
+
+
+@pytest.fixture
+def banco_v8(tmp_path, monkeypatch):
+    """Banco na versão 8, com dados fictícios. Devolve a conexão; MIGRACOES volta a ser a lista completa."""
+    completas = list(migracoes.MIGRACOES)
+    con = Banco(str(tmp_path / "v8.db")).con
+    monkeypatch.setattr(migracoes, "MIGRACOES", [m for m in completas if m[0] <= 8])
+    assert migracoes.aplicar(con) == [1, 2, 3, 4, 5, 6, 7, 8]
+    con.executescript(SEMEAR_V8)
+    con.commit()
+    monkeypatch.setattr(migracoes, "MIGRACOES", completas)
+    return con
+
+
+@pytest.fixture
+def banco_v10(tmp_path):
+    con = Banco(str(tmp_path / "v10.db")).con
+    migracoes.aplicar(con)
+    return con
+
+
+def test_as_migracoes_9_e_10_existem_e_as_anteriores_seguem_iguais():
+    lista = [(n, d) for n, d, _ in migracoes.MIGRACOES]
+    assert lista[8:10] == [
+        (9, "Plano Demo (PLAN-009)"),
+        (10, "Conexões do plugin e credenciais por plano (PLAN-009)"),
+    ]
+    assert [n for n, _, _ in migracoes.MIGRACOES][:10] == list(range(1, 11))
+
+
+def test_migracao_9_e_10_preservam_os_dados_da_v8(banco_v8):
+    con = banco_v8
+    antes = {t: dados(con, t) for t in TABELAS_COM_DADOS_V8}
+    assert all(antes[t] for t in TABELAS_COM_DADOS_V8)
+    tabelas_antes = tabelas(con)
+    assert not (TABELAS_V9 | TABELAS_V10) & tabelas_antes
+
+    assert migracoes.aplicar(con) == [9, 10]
+    assert migracoes.versao_atual(con) == 10
+    assert tabelas(con) == tabelas_antes | TABELAS_V9 | TABELAS_V10
+    assert {t: dados(con, t) for t in TABELAS_COM_DADOS_V8} == antes  # nada mudou nas tabelas existentes
+    for t in TABELAS_V9 | TABELAS_V10:
+        assert con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] == 0
+    indices = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
+    assert INDICES_NOVOS <= indices
+    assert [r[0] for r in con.execute("SELECT versao FROM migracoes ORDER BY versao")] == list(range(1, 11))
+
+
+def test_reaplicar_9_e_10_nao_faz_nada(banco_v8):
+    con = banco_v8
+    assert migracoes.aplicar(con) == [9, 10]
+    foto = esquema(con)
+    linhas = con.execute("SELECT versao, descricao, aplicada_em FROM migracoes ORDER BY versao").fetchall()
+    assert migracoes.aplicar(con) == []
+    assert esquema(con) == foto
+    assert con.execute("SELECT versao, descricao, aplicada_em FROM migracoes ORDER BY versao").fetchall() == linhas
+
+
+def test_reverter_ate_8_volta_ao_esquema_v8_com_os_dados_intactos(tmp_path, monkeypatch):
+    completas = list(migracoes.MIGRACOES)
+    con = Banco(str(tmp_path / "rev.db")).con
+    monkeypatch.setattr(migracoes, "MIGRACOES", [m for m in completas if m[0] <= 8])
+    migracoes.aplicar(con)
+    con.executescript(SEMEAR_V8)
+    con.commit()
+    esquema_v8 = esquema(con)
+    dados_v8 = {t: dados(con, t) for t in TABELAS_COM_DADOS_V8}
+    versoes_v8 = [r[0] for r in con.execute("SELECT versao FROM migracoes ORDER BY versao")]
+
+    monkeypatch.setattr(migracoes, "MIGRACOES", completas)
+    assert migracoes.aplicar(con) == [9, 10]
+    con.execute("INSERT INTO demos (usuario_id, ativado_em, termina_em) VALUES ('u1', 1000, 2000)")
+    con.commit()
+
+    migracoes.reverter(con, ate=8)
+    assert migracoes.versao_atual(con) == 8
+    assert [r[0] for r in con.execute("SELECT versao FROM migracoes ORDER BY versao")] == versoes_v8
+    assert esquema(con) == esquema_v8  # inclusive índices
+    assert not (TABELAS_V9 | TABELAS_V10) & tabelas(con)
+    assert {t: dados(con, t) for t in TABELAS_COM_DADOS_V8} == dados_v8
+
+    # e a subida de novo funciona (aplicar -> reverter -> aplicar)
+    assert migracoes.aplicar(con) == [9, 10]
+    assert (TABELAS_V9 | TABELAS_V10) <= tabelas(con)
+
+
+def test_reverter_so_uma_etapa_e_sem_nada_a_reverter(banco_v10):
+    con = banco_v10
+    migracoes.reverter(con, ate=9)
+    assert migracoes.versao_atual(con) == 9
+    assert TABELAS_V9 <= tabelas(con) and not TABELAS_V10 & tabelas(con)
+    migracoes.reverter(con, ate=9)  # já está em 9: não faz nada
+    assert migracoes.versao_atual(con) == 9
+
+
+def test_reverter_e_atomico_e_recusa_o_que_nao_tem_reversao(banco_v10, monkeypatch):
+    con = banco_v10
+    # 8 e anteriores não têm reversão: recusa antes de mexer em qualquer coisa.
+    foto = esquema(con)
+    with pytest.raises((ValueError, KeyError)):
+        migracoes.reverter(con, ate=7)
+    assert esquema(con) == foto
+    assert migracoes.versao_atual(con) == 10
+    # Uma reversão que falha no meio desfaz tudo (transação).
+    monkeypatch.setattr(migracoes, "REVERSOES", {**migracoes.REVERSOES, 9: "DROP TABLE demo_marcas; DROP TABLE nao_existe"})
+    with pytest.raises(sqlite3.OperationalError):
+        migracoes.reverter(con, ate=8)
+    assert esquema(con) == foto
+    assert migracoes.versao_atual(con) == 10
+
+
+def test_a_reversao_so_roda_pela_entrada_manual_e_a_api_nunca_a_chama():
+    import pathlib
+    import subprocess
+    import sys
+
+    raiz = pathlib.Path(migracoes.__file__).resolve().parent
+    for arquivo in raiz.rglob("*.py"):
+        if arquivo.name == "migracoes.py":
+            continue
+        texto = arquivo.read_text(encoding="utf-8")
+        assert "reverter(" not in texto and "REVERSOES" not in texto, arquivo
+    ajuda = subprocess.run([sys.executable, "-m", "app.migracoes", "--help"], cwd=raiz.parent, capture_output=True,
+                           text=True, timeout=60)
+    assert ajuda.returncode == 0 and "--reverter-ate" in ajuda.stdout
+
+
+def test_aplicar_nao_reverte_nada(banco_v10):
+    assert migracoes.aplicar(banco_v10) == []
+    assert migracoes.versao_atual(banco_v10) == 10
+
+
+def test_nenhuma_tabela_nova_guarda_ip_nem_user_agent(banco_v10):
+    for tabela in TABELAS_V9 | TABELAS_V10:
+        colunas = {c.lower() for c in migracoes._colunas(banco_v10, tabela)}
+        assert colunas, tabela
+        assert not colunas & COLUNAS_PROIBIDAS, (tabela, colunas & COLUNAS_PROIBIDAS)
+
+
+def test_estrutura_das_tabelas_novas(banco_v10):
+    assert migracoes._colunas(banco_v10, "demos") == {
+        "usuario_id", "ativado_em", "termina_em", "encerrado_em", "motivo_fim", "avisado_vespera"}
+    assert migracoes._colunas(banco_v10, "demo_marcas") == {"chave", "criada_em", "guardar_ate"}
+    assert migracoes._colunas(banco_v10, "plugin_aparelhos") == {
+        "id", "usuario_id", "vaga", "nome", "ia", "conectado_em", "ultimo_uso", "liberado_em", "motivo_liberacao"}
+    assert migracoes._colunas(banco_v10, "plugin_credenciais") == {
+        "token_hash", "aparelho_id", "usuario_id", "plano", "emitida_em", "expira_em", "revogada_em", "motivo_revogacao"}
+    assert migracoes._colunas(banco_v10, "plugin_liberacoes") == {"id", "usuario_id", "quando"}
+
+
+def aparelho(con, id_, usuario="u1", vaga=1, liberado_em=None, motivo=None):
+    con.execute(
+        "INSERT INTO plugin_aparelhos (id, usuario_id, vaga, nome, conectado_em, liberado_em, motivo_liberacao)"
+        " VALUES (?, ?, ?, 'Claude', 1000, ?, ?)", (id_, usuario, vaga, liberado_em, motivo))
+
+
+def credencial(con, hash_, aparelho_id, usuario="u1", plano="prata", revogada_em=None, motivo=None):
+    con.execute(
+        "INSERT INTO plugin_credenciais (token_hash, aparelho_id, usuario_id, plano, emitida_em, expira_em, revogada_em,"
+        " motivo_revogacao) VALUES (?, ?, ?, ?, 1000, 2000, ?, ?)", (hash_, aparelho_id, usuario, plano, revogada_em, motivo))
+
+
+def test_vaga_viva_unica_por_conta_mas_reutilizavel_depois_de_liberada(banco_v10):
+    con = banco_v10
+    aparelho(con, "a1", vaga=1)
+    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+        aparelho(con, "a2", vaga=1)  # mesma conta, mesma vaga, ambas vivas
+    aparelho(con, "a3", vaga=2)  # outra vaga da mesma conta: ok
+    aparelho(con, "a4", usuario="u2", vaga=1)  # outra conta, mesma vaga: ok
+    con.execute("UPDATE plugin_aparelhos SET liberado_em = 1500, motivo_liberacao = 'cliente' WHERE id = 'a1'")
+    aparelho(con, "a5", vaga=1)  # vaga liberada pode ser ocupada de novo
+    aparelho(con, "a6", vaga=1, liberado_em=1600, motivo="parado")  # vários liberados na mesma vaga convivem
+    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+        aparelho(con, "a7", vaga=1)  # de novo viva: recusada
+    assert con.execute("SELECT COUNT(*) FROM plugin_aparelhos WHERE usuario_id = 'u1' AND liberado_em IS NULL").fetchone()[0] == 2
+
+
+def test_uma_credencial_viva_por_aparelho_mas_rotacao_e_possivel(banco_v10):
+    con = banco_v10
+    aparelho(con, "a1")
+    aparelho(con, "a2", vaga=2)
+    credencial(con, "h1", "a1")
+    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+        credencial(con, "h2", "a1")  # segunda viva no mesmo aparelho
+    credencial(con, "h3", "a2")  # outro aparelho: ok
+    con.execute("UPDATE plugin_credenciais SET revogada_em = 1500, motivo_revogacao = 'rotacao' WHERE token_hash = 'h1'")
+    credencial(con, "h2", "a1")  # rotação: a antiga revogada, a nova viva
+    credencial(con, "h4", "a1", revogada_em=1600, motivo="cliente")  # mortas não limitam
+    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+        credencial(con, "h5", "a1")
+    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+        credencial(con, "h2", "a2")  # o hash é a chave primária
+
+
+@pytest.mark.parametrize("sql", [
+    "INSERT INTO demos (usuario_id, ativado_em, termina_em, motivo_fim) VALUES ('x', 1, 2, 'inventado')",
+    "INSERT INTO demos (usuario_id, ativado_em, termina_em) VALUES ('x', 2, 2)",
+    "INSERT INTO demos (usuario_id, ativado_em, termina_em) VALUES ('x', 3, 2)",
+    "INSERT INTO demos (usuario_id, termina_em) VALUES ('x', 2)",
+    "INSERT INTO demo_marcas (chave, criada_em) VALUES ('k', 1)",
+    "INSERT INTO plugin_aparelhos (id, usuario_id, vaga, nome, conectado_em) VALUES ('a', 'u1', 0, 'n', 1)",
+    "INSERT INTO plugin_aparelhos (id, usuario_id, vaga, nome, conectado_em) VALUES ('a', 'u1', -1, 'n', 1)",
+    "INSERT INTO plugin_aparelhos (id, usuario_id, vaga, conectado_em) VALUES ('a', 'u1', 1, 1)",
+    "INSERT INTO plugin_aparelhos (id, usuario_id, vaga, nome, conectado_em, motivo_liberacao) VALUES ('a', 'u1', 1, 'n', 1, 'inventado')",
+    "INSERT INTO plugin_liberacoes (usuario_id) VALUES ('u1')",
+])
+def test_restricoes_das_tabelas_novas_rejeitam_dados_invalidos(banco_v10, sql):
+    with pytest.raises(sqlite3.IntegrityError):
+        banco_v10.execute(sql)
+
+
+def test_motivos_validos_sao_aceitos(banco_v10):
+    con = banco_v10
+    for i, motivo in enumerate(("prazo", "assinou", "conta_excluida", "equipe")):
+        con.execute("INSERT INTO demos (usuario_id, ativado_em, termina_em, encerrado_em, motivo_fim) VALUES (?, 1, 2, 2, ?)",
+                    (f"d{i}", motivo))
+    for i, motivo in enumerate(("cliente", "fim_do_demo", "parado", "conta_excluida", "reuso_de_credencial", "equipe")):
+        aparelho(con, f"m{i}", vaga=1, liberado_em=10, motivo=motivo)
+    aparelho(con, "viva", vaga=1)
+    for i, motivo in enumerate(("rotacao", "cliente", "fim_do_demo", "parado", "conta_excluida", "reuso", "equipe")):
+        credencial(con, f"h{i}", "viva", revogada_em=10, motivo=motivo)
+    assert con.execute("SELECT avisado_vespera FROM demos WHERE usuario_id = 'd0'").fetchone()[0] == 0  # padrão 0
+
+
+@pytest.mark.parametrize("plano", ["empresarial", "gratis", "DEMO", "", "Prata"])
+def test_credencial_so_aceita_os_planos_demo_bronze_prata_ouro(banco_v10, plano):
+    aparelho(banco_v10, "a1")
+    with pytest.raises(sqlite3.IntegrityError):
+        credencial(banco_v10, "h1", "a1", plano=plano)
+
+
+@pytest.mark.parametrize("plano", ["demo", "bronze", "prata", "ouro"])
+def test_credencial_aceita_cada_plano_valido(banco_v10, plano):
+    aparelho(banco_v10, "a1")
+    credencial(banco_v10, "h1", "a1", plano=plano)
+
+
+def test_credencial_recusa_motivo_invalido_e_validade_invertida(banco_v10):
+    con = banco_v10
+    aparelho(con, "a1")
+    with pytest.raises(sqlite3.IntegrityError):
+        credencial(con, "h1", "a1", revogada_em=5, motivo="inventado")
+    with pytest.raises(sqlite3.IntegrityError):
+        con.execute("INSERT INTO plugin_credenciais (token_hash, aparelho_id, usuario_id, plano, emitida_em, expira_em)"
+                    " VALUES ('h2', 'a1', 'u1', 'prata', 2000, 2000)")
+    with pytest.raises(sqlite3.IntegrityError):
+        con.execute("INSERT INTO plugin_credenciais (token_hash, aparelho_id, usuario_id, plano, emitida_em, expira_em)"
+                    " VALUES ('h3', 'a1', 'u1', 'prata', 2000, 1000)")
+
+
+def test_demo_marca_e_demo_tem_chave_unica(banco_v10):
+    con = banco_v10
+    con.execute("INSERT INTO demo_marcas (chave, criada_em, guardar_ate) VALUES ('k', 1, 2)")
+    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+        con.execute("INSERT INTO demo_marcas (chave, criada_em, guardar_ate) VALUES ('k', 3, 4)")
+    con.execute("INSERT INTO demos (usuario_id, ativado_em, termina_em) VALUES ('u1', 1, 2)")
+    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+        con.execute("INSERT INTO demos (usuario_id, ativado_em, termina_em) VALUES ('u1', 3, 4)")
+
+
+def test_credencial_exige_aparelho_existente_quando_chaves_estrangeiras_ligadas(banco_v10):
+    con = banco_v10
+    con.execute("PRAGMA foreign_keys = ON")
+    with pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"):
+        credencial(con, "h1", "aparelho_que_nao_existe")
+
+
+def test_indices_de_consulta_sao_usados(banco_v10):
+    """Os filtros das listas (por conta e por validade do Demo) usam índice, não varredura da tabela."""
+    con = banco_v10
+    plano = lambda sql: " ".join(r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql))  # noqa: E731
+    assert "plugin_aparelhos_" in plano("SELECT * FROM plugin_aparelhos WHERE usuario_id = 'u1'")
+    assert "plugin_credenciais_usuario" in plano("SELECT * FROM plugin_credenciais WHERE usuario_id = 'u1'")
+    assert "plugin_liberacoes_janela" in plano("SELECT * FROM plugin_liberacoes WHERE usuario_id = 'u1' AND quando > 5")
+    assert "demos_abertos" in plano("SELECT * FROM demos WHERE encerrado_em IS NULL AND termina_em < 10")

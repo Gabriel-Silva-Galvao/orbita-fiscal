@@ -301,7 +301,8 @@ def test_plano_leve_para_o_header(api):
     http, *_ = api
     assert http.get("/billing/plano").status_code == 401
     entrar(http, api[2])
-    assert http.get("/billing/plano").json() == {"plano": None, "status_acesso": None, "tem_acesso": False}
+    # PLAN-009 §5.6: a chave `demo` é aditiva (null para quem nunca teve Demo); as três antigas não mudam.
+    assert http.get("/billing/plano").json() == {"plano": None, "status_acesso": None, "tem_acesso": False, "demo": None}
     r = assinar(http, "pix")
     assert r.status_code == 201
     p = http.get("/billing/plano").json()

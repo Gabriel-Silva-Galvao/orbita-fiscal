@@ -21,14 +21,15 @@ import hmac
 from datetime import date, datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.asaas.client import AsaasClient
 from app.auth import usuario_logado
 from app.config import get_settings
 from app.db import Banco
-from app.servicos import assinaturas as servico
+from app.servicos import acesso_plugin, assinaturas as servico
+from app.servicos import demo as demo_servico
 from app.servicos.assinaturas import (  # noqa: F401  (reexportados para quem importava de app.billing)
     FORMA_DE,
     FORMAS,
@@ -64,6 +65,12 @@ class NovaAssinatura(BaseModel):
     plano: Literal["bronze", "prata", "ouro"]
     forma: Literal["cartao", "pix", "boleto"]
     cartao: Cartao | None = None
+
+
+class AtivarDemo(BaseModel):
+    """Corpo de POST /billing/demo: só o aceite dos Termos. Nada de prazo, plano ou aparelhos vindo de fora (mass assignment)."""
+    model_config = ConfigDict(extra="forbid")
+    aceite_termos: Literal[True]
 
 
 class Nota(BaseModel):
@@ -137,8 +144,32 @@ def criar_router() -> APIRouter:
 
     @router.get("/billing/plano")
     def plano_atual(u: dict = Depends(usuario_logado), banco: Banco = Depends(get_banco)):
-        """Leve, para o header (item 24): só o plano e se dá acesso, sem consultar o Asaas."""
-        return servico.plano_atual(banco, u["id"])
+        """Leve, para o header (item 24): só o plano e se dá acesso, sem consultar o Asaas.
+
+        PLAN-009 §5.6 (aditivo): `demo` = `null` ou `{termina_em, encerrado}`. Quem só tem Demo vigente (e o Demo está ligado)
+        recebe `plano` e `status_acesso` = "demo"; o plano pago com acesso prevalece sobre o Demo."""
+        base = servico.plano_atual(banco, u["id"])
+        efetivo = acesso_plugin.plano_efetivo(banco, u["id"])
+        if efetivo is not None and efetivo.plano == "demo":
+            base = {"plano": "demo", "status_acesso": "demo", "tem_acesso": True}
+        return {**base, "demo": demo_servico.estado(banco, u["id"])}
+
+    @router.post(
+        "/billing/demo",
+        status_code=201,
+        responses={200: {"description": "Já havia um Demo vigente: devolve o mesmo (idempotente)."}},
+    )
+    def ativar_demo(
+        dados: AtivarDemo, request: Request, response: Response,
+        u: dict = Depends(usuario_logado), banco: Banco = Depends(get_banco),
+    ):
+        """Ativa o Demo de 7 dias (sem cartão, sem Asaas). 201 criado; 200 se já há Demo vigente. A `Origin` do site é
+        conferida pelo middleware global (rota de cookie)."""
+        ip = request.client.host if request.client else "127.0.0.1"
+        dados_demo, criado = demo_servico.ativar(banco, Ator.cliente(u["id"]), u["id"], u["email"], ip)
+        if not criado:
+            response.status_code = 200
+        return dados_demo
 
     @router.post("/billing/assinatura", status_code=201)
     def criar_assinatura(dados: NovaAssinatura, request: Request, u: dict = Depends(usuario_logado), banco: Banco = Depends(get_banco), asaas: AsaasClient = Depends(get_asaas)):

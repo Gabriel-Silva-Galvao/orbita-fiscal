@@ -5,7 +5,7 @@
  *
  * Modo demonstração (padrão, enquanto não houver PUBLIC_DEMO_API_PRONTA=true): nada é chamado na API e nenhum acesso
  * real é liberado; a página só mostra como ficará e guarda o fim do Demo neste navegador, para o Portal mostrar a variante.
- * Com PUBLIC_DEMO_API_PRONTA=true e PUBLIC_BILLING_ENDPOINT, o botão chama POST {billing}/demo/ativar (contrato do
+ * Com PUBLIC_DEMO_API_PRONTA=true e PUBLIC_BILLING_ENDPOINT, o botão chama POST {billing}/demo (contrato do
  * PLAN-009 §6, corpo {aceite_termos: true}) e mostra as mensagens de erro do §5.2 em português, sempre por textContent.
  */
 import Focus from '../../layouts/Focus.astro';
@@ -242,22 +242,24 @@ const apiPronta = import.meta.env.PUBLIC_DEMO_API_PRONTA === 'true' && billing !
 
     busy(true);
     try {
-      // Contrato do PLAN-009 §6: corpo {aceite_termos: true}; 201 ativou, 200 já havia Demo vigente.
-      const r = await fetch(`${billing}/demo/ativar`, {
+      // Contrato do PLAN-009 §6: POST {billing}/demo com {aceite_termos: true}; 201 ativou, 200 já havia Demo vigente.
+      // Erros no formato do módulo billing: {detail: {codigo, mensagem}}; 404 indisponivel, 409 demo_indisponivel, 429 muitas_ativacoes.
+      const r = await fetch(`${billing}/demo`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ aceite_termos: true }),
       });
       if (r.status === 401) return location.replace('/entrar?plano=demo&modo=criar');
-      if (r.ok) {
-        const d = (await r.json().catch(() => ({}))) as { termina_em?: string };
-        const t = d.termina_em ? new Date(d.termina_em) : null;
+      if (r.status === 201 || r.status === 200) {
+        // A API devolve o instante em epoch (segundos); aceita também texto ISO 8601.
+        const d = (await r.json().catch(() => ({}))) as { termina_em?: number | string };
+        const t = typeof d.termina_em === 'number' ? new Date(d.termina_em * 1000) : d.termina_em ? new Date(d.termina_em) : null;
         if (t && !Number.isNaN(t.getTime())) return pronto(t, false);
         return erro(GENERICA);
       }
       const corpo = (await r.json().catch(() => ({}))) as { detail?: { codigo?: string } };
-      const codigo = corpo.detail?.codigo ?? '';
+      const codigo = r.status === 404 ? 'indisponivel' : (corpo.detail?.codigo ?? '');
       erro(r.status === 422 ? 'Para ativar o Demo, aceite os Termos de uso.' : (Object.hasOwn(MENSAGENS, codigo) ? MENSAGENS[codigo] : GENERICA));
     } catch {
       erro('Não conseguimos falar com o servidor. Nada foi ativado. Tente de novo em instantes.');

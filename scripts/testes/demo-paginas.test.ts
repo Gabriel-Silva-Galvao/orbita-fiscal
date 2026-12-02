@@ -21,7 +21,21 @@ test('assinar/demo.astro existe, e responde 404 sem PUBLIC_DEMO_HABILITADO === "
   assert.match(s, /return new Response\(null,\s*\{\s*status:\s*404\s*\}\)/);
   assert.match(s, /<Focus/);
   assert.match(s, /PUBLIC_DEMO_API_PRONTA/);
-  assert.match(s, /\/demo\/ativar/);
+  // Contrato da API (PLAN-009 §6): POST {billing}/demo com {aceite_termos: true}; a rota antiga /demo/ativar nao existe.
+  assert.match(s, /fetch\(`\$\{billing\}\/demo`/);
+  assert.ok(!/\/demo\/ativar/.test(s), 'rota antiga /demo/ativar ainda referenciada');
+  assert.match(s, /method:\s*'POST'/);
+  assert.match(s, /JSON\.stringify\(\{\s*aceite_termos:\s*true\s*\}\)/);
+  // 201 e 200 sao sucesso; 401 leva ao Entrar; 404, 409 demo_indisponivel e 429 muitas_ativacoes viram mensagem em portugues.
+  assert.match(s, /r\.status === 401[\s\S]{0,80}\/entrar\?plano=demo/);
+  assert.match(s, /r\.status === 201 \|\| r\.status === 200/);
+  assert.match(s, /r\.status === 404 \? 'indisponivel'/);
+  assert.match(s, /demo_indisponivel:/);
+  assert.match(s, /muitas_ativacoes:/);
+  // Mensagens sempre por textContent (nunca innerHTML) e termina_em em epoch (segundos) tratado.
+  assert.match(s, /errorBox\.textContent = texto/);
+  assert.ok(!/innerHTML/.test(s), 'innerHTML na pagina do Demo');
+  assert.match(s, /d\.termina_em \* 1000/);
   assert.match(s, /nenhum acesso real foi liberado/i);
 });
 
