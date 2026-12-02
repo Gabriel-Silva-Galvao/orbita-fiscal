@@ -127,6 +127,14 @@ test('arquivos novos não usam set:html (conteúdo só por interpolação escapa
   }
 });
 
+test('a barra de seções da landing tem o item Equipe, só quando a seção é renderizada (mesma trava do resumo)', () => {
+  const idx = lerFonte('src/pages/index.astro');
+  assert.match(idx, /publicavel as equipePublicavel/);
+  assert.match(idx, /mostrarEquipe\s*=\s*equipePublicavel\(dadosEquipe\)\s*\|\|\s*import\.meta\.env\.DEV/);
+  assert.match(idx, /mostrarEquipe\s*\?\s*\[\{\s*href:\s*'#quem-faz',\s*label:\s*'Equipe'\s*\}\]\s*:\s*\[\]/);
+  assert.match(lerFonte('src/components/EquipeResumo.astro'), /id="quem-faz"/);
+});
+
 test('a página e o resumo usam a trava: 404 em produção, noindex, marcador e link do rodapé condicionados', () => {
   const pagina = lerFonte('src/pages/nossa-historia.astro');
   assert.match(pagina, /export const prerender = false/);

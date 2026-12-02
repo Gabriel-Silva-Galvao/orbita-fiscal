@@ -52,6 +52,9 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
 8. Depoimentos só reais e autorizados. Não chamar rotas não documentadas de servidores com tokens.
 9. Conta de revisão das lojas: só documentada, não executar sem ordem direta.
 10. **A animação da explosão do átomo é a última etapa de todo o projeto.**
+11. **Todo design novo (admin, suporte, telas futuras) segue `docs/design-orbita.md`**: só tokens, hover discreto,
+    pop-up centralizado e sem imagem, parágrafos começando com maiúscula, sem exuberância. Componente novo entra na
+    seção 14 do documento.
 
 ## 4. Segurança em toda funcionalidade nova
 
@@ -120,6 +123,7 @@ SAST, pentest e revisão final do PLAN-009.
 | `docs/ciberseguranca.md` | Segurança: sistema, checklist, controles, riscos, correções, encerramento da fase |
 | `docs/seguranca/registro.json` e `painel.html` | Registro único de vulnerabilidades e o painel interativo |
 | `docs/backend-e-seguranca.md` | Rotas da API e riscos S1 a S18 |
+| `docs/design-orbita.md` | Hábitos e costumes de design da Órbita (cores, texto, botões, formulários, pop-ups, movimento) para todo design novo |
 | `docs/suporte.md`, `docs/admin.md`, `docs/suporte-e-admin.md` | Planos do suporte e da administração |
 | `docs/revisao-oficial.md` | Pedidos de revisão dos textos do site: o que mudou e o que fica para rever depois |
 | `docs/revisao-juridica.docx` | Word para o advogado: Termos, Privacidade, Reembolso na íntegra, frases com efeito jurídico, decisões e exemplos |
