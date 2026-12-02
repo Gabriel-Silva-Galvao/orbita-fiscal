@@ -1,0 +1,374 @@
+---
+/**
+ * Cartão editorial de uma pessoa da equipe + pop-up "Ler currículo" (PLAN-009, §5.8).
+ * Usado na página /nossa-historia e no resumo da landing (`compacto`). Todo o texto vem de src/data/equipe-historia.ts
+ * e entra por interpolação do Astro (escapada); não usar HTML cru aqui.
+ * Retrato: `pessoa.foto` (hoje uma ilustração neutra em public/equipe/, autorizada:false; ver o comentário no tipo Pessoa
+ * para trocar pela foto real). O pop-up é um <dialog> nativo, centralizado, aberto por src/scripts/equipe-modal.ts.
+ * O card inteiro abre o pop-up (clique/toque); o botão "Ler currículo" segue focável (Enter/Espaço).
+ * Movimento (src/scripts/equipe-cartao.ts + CSS abaixo): entrada com cortina da foto e nome/cargo em cascata; no hover
+ * (só ponteiro fino) apenas a foto ganha cor e o botão sublinha mais forte, sem mover conteúdo. O pop-up não tem foto.
+ * Tudo some com prefers-reduced-motion (e a entrada só esconde algo com <html>.anim, igual ao resto do site).
+ */
+import CampoTexto from './CampoTexto.astro';
+import type { Pessoa } from '../data/equipe-historia';
+
+interface Props {
+  pessoa: Pessoa;
+  compacto?: boolean;
+  /** Posição na grade: escalona a entrada. */
+  indice?: number;
+  /** Mostra os marcadores "a preencher" do rascunho (só fora da publicação). */
+  rascunho?: boolean;
+}
+const { pessoa: p, compacto = false, indice = 0, rascunho = false } = Astro.props;
+const idDialogo = `cv-${p.id}`;
+const idTitulo = `${idDialogo}-titulo`;
+/* "Na Órbita" mostra só a trajetória que o currículo ainda não cobre (itens marcados `repetido` ficam de fora). */
+const restoTrajetoria = p.trajetoria.filter((t) => !t.repetido);
+---
+
+<div class="raiz">
+  <article class:list={['cartao', { compacto }]} data-cv-card={idDialogo} style={`--i:${indice}`}>
+    <div class="cartao-in">
+      <div class="moldura">
+        <figure class="retrato">
+          <div class="foto-in">
+            {
+              p.foto ? (
+                <img src={p.foto.src} alt={p.foto.alt} width="400" height="500" loading="lazy" decoding="async" />
+              ) : (
+                <span class="iniciais" aria-hidden="true">{p.iniciais}</span>
+              )
+            }
+          </div>
+        </figure>
+      </div>
+      <h3 class="nome"><CampoTexto campo={p.nome} /></h3>
+      <p class="cargo"><CampoTexto campo={p.papel} /></p>
+      {
+        p.cargoFormal && p.cargoFormal.situacao === 'a-preencher' && rascunho && (
+          <p class="small mute"><CampoTexto campo={p.cargoFormal} /></p>
+        )
+      }
+      <button type="button" class="ler" data-cv-abrir={idDialogo} aria-haspopup="dialog">
+        Ler currículo<span class="sr-only"> de {p.nome.texto}</span>
+      </button>
+    </div>
+  </article>
+
+  <dialog id={idDialogo} class="cv" aria-labelledby={idTitulo} data-cv data-lenis-prevent>
+    <div class="cv-corpo">
+      <button type="button" class="cv-fechar" data-cv-fechar aria-label={`Fechar o currículo de ${p.nome.texto}`}>
+        <span aria-hidden="true">×</span>
+      </button>
+      <div class="cv-texto">
+        <header class="cv-cab">
+          <h3 id={idTitulo} class="cv-titulo">
+            <CampoTexto campo={p.nome} /><span class="cv-cargo"><CampoTexto campo={p.papel} /></span>
+          </h3>
+        </header>
+        <h4 class="cv-sec">Formação e experiência</h4>
+        <ul class="cv-lista">
+          {p.curriculo.map((c) => <li><CampoTexto campo={c} /></li>)}
+        </ul>
+        <h4 class="cv-sec">Na Órbita</h4>
+        <ul class="cv-lista">
+          {
+            restoTrajetoria.map((t) => (
+              <li><CampoTexto campo={t} /></li>
+            ))
+          }
+          <li>No escritório desde: <CampoTexto campo={p.desde} /></li>
+          {p.frase && <li><CampoTexto campo={p.frase} /></li>}
+        </ul>
+        {
+          rascunho && !p.foto?.autorizada && p.fotoCampo.situacao === 'a-preencher' && (
+            <p class="small mute cv-nota">Foto: <CampoTexto campo={p.fotoCampo} /></p>
+          )
+        }
+      </div>
+    </div>
+  </dialog>
+</div>
+
+<script>
+  import '../scripts/equipe-modal';
+  import '../scripts/equipe-cartao';
+</script>
+
+<style>
+  .raiz {
+    min-width: 0;
+  }
+  .cartao {
+    cursor: pointer;
+  }
+  .cartao-in {
+    display: grid;
+    align-content: start;
+    gap: var(--space-2);
+  }
+  .cartao-in > * {
+    margin: 0;
+  }
+  .moldura {
+    margin-bottom: var(--space-3);
+  }
+  .retrato {
+    position: relative;
+    margin: 0;
+    aspect-ratio: 4 / 5;
+    overflow: hidden;
+    background: var(--line);
+  }
+  .compacto .retrato {
+    aspect-ratio: 1 / 1;
+  }
+  .foto-in {
+    height: 100%;
+  }
+  .retrato img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: grayscale(1);
+  }
+  .iniciais {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    font: var(--text-display-lg);
+    color: var(--mute);
+  }
+  .nome {
+    font: var(--text-display-md);
+    color: var(--ink);
+  }
+  .compacto .nome {
+    font: var(--text-title);
+  }
+  .cargo {
+    font: var(--text-label);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--mute);
+    line-height: 1.5;
+  }
+  .ler {
+    justify-self: start;
+    margin-top: var(--space-2);
+    padding: var(--space-2) 0;
+    min-height: 44px;
+    border: 0;
+    background: none;
+    font: var(--text-body);
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    text-decoration-thickness: 1px;
+    cursor: pointer;
+    transition: color 0.2s ease-out;
+  }
+  .ler:hover {
+    color: var(--brand);
+    text-decoration-thickness: 2px;
+  }
+
+  /* Hover discreto, só ponteiro fino: a foto ganha um pouco de cor. Nada se move. */
+  @media (hover: hover) and (pointer: fine) {
+    .retrato img {
+      transition:
+        filter 0.4s ease-out,
+        transform 0.6s var(--ease-out);
+    }
+    .cartao:hover .retrato img {
+      filter: grayscale(0.3);
+      transform: scale(1.03);
+    }
+    /* Moldura fina na cor da marca que aparece sobre a foto: sinal de que o mouse passou ali (o layout não se move). */
+    .retrato::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      box-shadow: inset 0 0 0 2px var(--brand);
+      opacity: 0;
+      transition: opacity 0.3s ease-out;
+    }
+    .cartao:hover .retrato::after,
+    .cartao:focus-within .retrato::after {
+      opacity: 1;
+    }
+  }
+
+  /* Entrada (só com <html>.anim): a cortina da foto desce; nome, cargo e botão sobem em cascata. */
+  .retrato {
+    transition: clip-path 1s var(--ease-in-out) calc(var(--i, 0) * 0.14s);
+  }
+  :global(.anim) .cartao:not(.is-in) .retrato {
+    clip-path: inset(0 0 100% 0);
+  }
+  .nome,
+  .cargo,
+  .ler {
+    transition:
+      opacity 0.7s var(--ease-out),
+      transform 0.7s var(--ease-out),
+      color 0.2s ease-out;
+  }
+  .nome {
+    transition-delay: calc(0.5s + var(--i, 0) * 0.14s);
+  }
+  .cargo {
+    transition-delay: calc(0.62s + var(--i, 0) * 0.14s);
+  }
+  .ler {
+    transition-delay: calc(0.74s + var(--i, 0) * 0.14s), calc(0.74s + var(--i, 0) * 0.14s), 0s;
+  }
+  :global(.anim) .cartao:not(.is-in) .nome,
+  :global(.anim) .cartao:not(.is-in) .cargo,
+  :global(.anim) .cartao:not(.is-in) .ler {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  /* Pop-up: centralizado na vertical e na horizontal (margin:auto do <dialog> modal, sem top/inset próprios). */
+  .cv {
+    margin: auto;
+    width: min(720px, 92vw);
+    max-height: min(86vh, 760px);
+    padding: 0;
+    border: 0;
+    border-top: 4px solid var(--brand);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--ink);
+    overflow: auto;
+    overscroll-behavior: contain;
+    box-shadow: 0 30px 60px -30px color-mix(in srgb, var(--ink) 60%, transparent);
+  }
+  .cv::backdrop {
+    background: color-mix(in srgb, var(--ink) 55%, transparent);
+    backdrop-filter: blur(4px);
+  }
+  .cv[open] {
+    animation: cv-entra 0.3s var(--ease-out);
+  }
+  .cv[open]::backdrop {
+    animation: cv-fundo 0.3s ease-out;
+  }
+  .cv.saindo {
+    opacity: 0;
+    transform: scale(0.96);
+    transition:
+      opacity 0.18s ease-in,
+      transform 0.18s ease-in;
+  }
+  .cv.saindo::backdrop {
+    opacity: 0;
+    transition: opacity 0.18s ease-in;
+  }
+  @keyframes cv-entra {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+  @keyframes cv-fundo {
+    from {
+      opacity: 0;
+    }
+  }
+  .cv-corpo {
+    position: relative;
+    display: grid;
+    gap: var(--space-5);
+    padding: var(--space-6) var(--space-6) var(--space-7);
+  }
+  .cv-fechar {
+    position: absolute;
+    top: var(--space-3);
+    right: var(--space-3);
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    font-size: 1.75rem;
+    line-height: 1;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .cv-fechar:hover {
+    background: var(--soft);
+  }
+  .cv-cab {
+    padding-right: var(--space-7);
+    margin-bottom: var(--space-3);
+  }
+  .cv-titulo {
+    margin: 0;
+    font: var(--text-display-md);
+  }
+  .cv-cargo {
+    display: block;
+    margin-top: var(--space-2);
+    font: var(--text-label);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--mute);
+  }
+  .cv-sec {
+    margin: var(--space-5) 0 var(--space-3);
+    font: var(--text-label);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--brand);
+  }
+  .cv-lista {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--space-3);
+  }
+  .cv-lista li {
+    position: relative;
+    padding-left: 1.5em;
+    font: var(--text-body);
+  }
+  .cv-lista li::before {
+    content: '\2013';
+    position: absolute;
+    left: 0;
+    color: var(--mute);
+  }
+  .cv-nota {
+    margin: var(--space-4) 0 0;
+  }
+  @media (max-width: 480px) {
+    .cv-corpo {
+      padding: var(--space-5) var(--space-4) var(--space-6);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .retrato,
+    .retrato img,
+    .nome,
+    .cargo,
+    .ler {
+      transition: none;
+    }
+    .cv[open],
+    .cv[open]::backdrop {
+      animation: none;
+    }
+    .cv.saindo,
+    .cv.saindo::backdrop {
+      transition: none;
+    }
+  }
+</style>

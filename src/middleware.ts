@@ -13,8 +13,8 @@
 import type { APIContext, MiddlewareNext } from 'astro';
 import { defineMiddleware } from 'astro:middleware';
 import { API_URL } from 'astro:env/server';
-import { caminhoSeguro } from './scripts/caminho-seguro';
 import { cabecalhosDeSeguranca } from './scripts/cabecalhos';
+import { destinoDoPedido, destinoJaLogado } from './scripts/rotas-plano';
 
 const PROTEGIDAS = ['/conta', '/instalar', '/app', '/assinar', '/upgrade', '/boas-vindas'];
 
@@ -56,9 +56,7 @@ async function jaLogado(context: APIContext): Promise<Response | null> {
     return null; // API fora do ar: mostra a tela de entrar normalmente
   }
   const q = context.url.searchParams;
-  const next = q.get('next') ?? '';
-  const plano = q.get('plano');
-  return context.redirect(plano && ['bronze', 'prata', 'ouro'].includes(plano) ? `/assinar/${plano}` : caminhoSeguro(next));
+  return context.redirect(destinoJaLogado(q.get('plano'), q.get('next')));
 }
 
 async function porta(context: APIContext, next: MiddlewareNext): Promise<Response> {
@@ -74,7 +72,7 @@ async function porta(context: APIContext, next: MiddlewareNext): Promise<Respons
 
   // Decisão de 24/11/2026: primeiro a conta, depois a compra. Quem chega ao Checkout sem
   // sessão vai criar a conta com o plano já escolhido; o Entrar leva de volta ao Checkout.
-  const plano = pathname.match(/^\/assinar\/(bronze|prata|ouro)$/)?.[1];
+  const plano = pathname.match(/^\/assinar\/(bronze|prata|ouro|demo)$/)?.[1];
   const entrar = () =>
     context.redirect(plano ? `/entrar?plano=${plano}&modo=criar` : `/entrar?next=${encodeURIComponent(pathname + search)}`);
   const cookie = context.request.headers.get('cookie');
@@ -96,9 +94,10 @@ async function porta(context: APIContext, next: MiddlewareNext): Promise<Respons
   context.locals.usuario = (await res.json()) as App.Locals['usuario'];
 
   // Item 33: quem já tem plano não compra de novo. A regra vale no servidor, para link direto e para botão.
-  const pedido = pathname.match(/^\/(assinar|upgrade)\/(bronze|prata|ouro)$/);
+  const pedido = pathname.match(/^\/(assinar|upgrade)\/(bronze|prata|ouro|demo)$/);
   if (pedido) {
-    const [, rota, alvo] = pedido;
+    const rota = pedido[1] as 'assinar' | 'upgrade';
+    const alvo = pedido[2] as 'bronze' | 'prata' | 'ouro' | 'demo';
     let atual: App.Locals['planoAtual'];
     try {
       const r = await fetch(new URL('/billing/plano', API_URL), {
@@ -110,18 +109,8 @@ async function porta(context: APIContext, next: MiddlewareNext): Promise<Respons
       return new Response('Serviço temporariamente indisponível. Tente de novo em instantes.', { status: 503 });
     }
     context.locals.planoAtual = atual;
-    const ORDEM = ['bronze', 'prata', 'ouro'];
-    const temPlano = atual?.plano && atual.tem_acesso;
-    if (atual?.status_acesso === 'pendente') return context.redirect('/conta/plano?aviso=pendente');
-    if (temPlano) {
-      const de = ORDEM.indexOf(atual!.plano!);
-      const para = ORDEM.indexOf(alvo);
-      if (para === de) return context.redirect('/conta/plano?aviso=ja-assina');
-      if (para < de) return context.redirect('/conta/plano?aviso=menor');
-      if (rota === 'assinar') return context.redirect(`/upgrade/${alvo}`); // plano maior: tela de upgrade
-    } else if (rota === 'upgrade') {
-      return context.redirect(`/assinar/${alvo}`); // sem plano ativo: é uma compra nova
-    }
+    const destino = destinoDoPedido(rota, alvo, atual);
+    if (destino) return context.redirect(destino);
   }
   return next();
 }

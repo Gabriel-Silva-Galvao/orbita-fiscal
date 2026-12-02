@@ -3,11 +3,15 @@ import Legal from '../layouts/Legal.astro';
 import Pending from '../components/Pending.astro';
 import { contact } from '../data/site';
 
+// Demo e limite de aparelhos (PLAN-009): rascunho para o advogado; só entra com o Demo ligado (DN-15).
+const demoLigado = import.meta.env.PUBLIC_DEMO_HABILITADO === 'true';
+
 const sections = [
   { id: 'aceite', title: 'Sobre estes termos' },
   { id: 'servico', title: 'O que é o serviço' },
   { id: 'conta', title: 'Sua conta' },
   { id: 'planos', title: 'Planos e preços' },
+  ...(demoLigado ? [{ id: 'demo', title: 'Demo e aparelhos conectados' }] : []),
   { id: 'cobranca', title: 'Cobrança e renovação' },
   { id: 'cancelamento', title: 'Cancelamento' },
   { id: 'reembolso', title: 'Reembolso' },
@@ -85,6 +89,23 @@ const sections = [
       /> e só valem a partir da cobrança seguinte.
     </p>
   </section>
+
+  {demoLigado && (
+    <section id="demo">
+      <h2>Demo e aparelhos conectados</h2>
+      <p>
+        O Demo é um período de teste gratuito de 7 dias, sem cartão, contado a partir da ativação<Pending kind="confirmar" />.
+        Cada pessoa pode ativar o Demo uma vez, e podemos recusar a ativação de quem já foi assinante ou já usou o Demo<Pending kind="confirmar" />.
+        Os limites de uso do Demo ainda serão definidos<Pending kind="definir" />. Ao fim do prazo, o acesso ao plugin termina e a sua
+        conta continua; para seguir usando, é preciso assinar um plano.
+      </p>
+      <p>
+        Cada conta pode ter até 2 aparelhos conectados ao plugin ao mesmo tempo nos planos pagos, e 1 aparelho no Demo<Pending kind="confirmar" />.
+        Para conectar outro, desconecte um em <strong>Plugin e conexões</strong>, no Portal. Você pode desconectar até 3 aparelhos a cada 30 dias;
+        para mais, fale com o suporte<Pending kind="confirmar" />. Um aparelho sem uso por 30 dias pode ser liberado automaticamente<Pending kind="confirmar" />.
+      </p>
+    </section>
+  )}
 
   <section id="cobranca">
     <h2>Cobrança e renovação</h2>

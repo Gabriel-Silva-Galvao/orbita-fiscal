@@ -155,6 +155,8 @@ const billingEndpoint = import.meta.env.PUBLIC_BILLING_ENDPOINT ?? '';
     bronze: { rotulo: 'Upgrade para o Prata', href: '/conta/plano', destaque: true },
     prata: { rotulo: 'Upgrade para o Ouro', href: '/conta/plano', destaque: true },
     ouro: { rotulo: 'Criar alerta', href: '/conta/alertas' },
+    // Demo (PLAN-009): quem está no Demo vê o caminho para assinar; "Demo até dd/mm" fica no menu da conta.
+    demo: { rotulo: 'Assinar um plano', href: '/planos', destaque: true },
   };
   const botaoPlano = box?.querySelector<HTMLAnchorElement>('[data-nav-plano]');
   const bep = box?.dataset.billing ?? '';

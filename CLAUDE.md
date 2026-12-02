@@ -35,7 +35,7 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
 - **Testes da API** (179 passando): em `api/`,
   `.venv/Scripts/python -m pytest -q -p no:cacheprovider --basetemp="$TEMP/orbita-pt-$RANDOM$RANDOM" -W ignore`
   (sempre um `basetemp` novo; reaproveitar dá erro no Windows).
-- **Testes do site:** `npm run test:site`.
+- **Testes do site:** `npm run test:site` (79 passando; cobrem Demo, rotas por plano e a página "Nossa história").
 - Estilos com escopo do Astro não pegam em elementos criados por JS: use `:global()`.
 - Edições longas: script Python no scratchpad (heredoc com crase falha no bash).
 
@@ -84,6 +84,11 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
   `/equipe` (só no `astro dev`, 404 em produção). Decisões: subdomínios `admin.` e `suporte.`, app autenticador
   para a equipe, sem "entrar como o cliente", auditoria por 5 anos, chamados próprios pelo Portal e por e-mail,
   reembolso aprovado pela equipe, API da equipe em processo separado (30/11/2026).
+
+**Em andamento (ARES-2026-002, PLAN-009, 03/12/2026):** lado do site pronto em modo demonstração: plano Demo ao lado de
+Bronze/Prata/Ouro (só com `PUBLIC_DEMO_HABILITADO=true`) e página `/nossa-historia` com cartões e pop-up de currículo
+(rascunho: 404 em produção até revisão do dono e do advogado; "até 10x" é estimativa interna, sem medição). Falta a API:
+credencial por plano, Demo de 7 dias e limite de 2 aparelhos por conta (migrações 9 e 10, `servicos/acesso_plugin` e `demo`).
 
 **Próximo passo:** o login da equipe (`docs/admin.md`, seção 9, passo 1). A preparação do app atual
 (`docs/preparacao-suporte-admin.md`, seção 11) está concluída, passos 1 (migrações numeradas e WAL), 2 (cobrança em `api/app/servicos/assinaturas.py`, com `Ator`) e 3

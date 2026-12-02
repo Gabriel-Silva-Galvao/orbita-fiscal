@@ -15,6 +15,8 @@ export type Estado =
   | 'pendente'
   /** Cancelada e sem acesso. */
   | 'encerrado'
+  /** Nunca assinou, mas está no Demo (PLAN-009): vê "Você está no Demo até dd/mm" e o convite a assinar. */
+  | 'demo'
   /** Nunca assinou. */
   | 'sem'
   /** A API não respondeu. */
@@ -32,6 +34,26 @@ export interface PortalCtx {
   ouro: boolean;
   /** Cobranças da assinatura (só com a API; na demonstração, lista vazia). */
   cobrancas: Cobranca[];
+  /** Fim do Demo, quando a conta está no Demo (estado 'demo'); senão null. */
+  demoAte: Date | null;
+}
+
+/** Chave da demonstração: a página /assinar/demo grava aqui o fim do Demo (nada sai do navegador). */
+export const DEMO_CHAVE = 'of-demo-demo';
+
+/**
+ * Demo em demonstração: `?demo=1` só no `astro dev`, ou o que /assinar/demo gravou neste navegador.
+ * Com a API, vale o campo `demo` de GET /billing/plano (ver `carregar`).
+ */
+function demoLocal(): Date | null {
+  try {
+    if (import.meta.env.DEV && new URLSearchParams(location.search).get('demo') === '1') return new Date(Date.now() + 7 * 86400000);
+    const v = JSON.parse(localStorage.getItem(DEMO_CHAVE) ?? 'null') as { termina_em?: string } | null;
+    const d = v?.termina_em ? new Date(v.termina_em) : null;
+    return d && !Number.isNaN(d.getTime()) && d.getTime() > Date.now() ? d : null;
+  } catch {
+    return null;
+  }
 }
 
 export interface Cobranca {
@@ -88,9 +110,10 @@ function montar(
   status: string,
   plano: PortalCtx['plano'],
   estado: Estado,
-  extra: { proxima?: string | null; cobrancas?: Cobranca[] } = {},
+  extra: { proxima?: string | null; cobrancas?: Cobranca[]; demoAte?: Date | null } = {},
 ): PortalCtx {
   return {
+    demoAte: extra.demoAte ?? null,
     estado,
     status,
     plano,
@@ -104,7 +127,8 @@ function montar(
 async function carregar(): Promise<PortalCtx> {
   if (!billing) {
     const sub = getSub();
-    return montar(sub, '', sub?.plano ?? '', sub ? 'ativo' : 'sem');
+    const demoAte = sub ? null : demoLocal();
+    return montar(sub, '', sub?.plano ?? '', sub ? 'ativo' : demoAte ? 'demo' : 'sem', { demoAte });
   }
   let r: Response;
   try {
@@ -116,7 +140,18 @@ async function carregar(): Promise<PortalCtx> {
     location.replace(`/entrar?next=${encodeURIComponent(location.pathname)}`);
     return new Promise(() => {}); // a página está saindo
   }
-  if (r.status === 404) return montar(null, '', '', 'sem');
+  if (r.status === 404) {
+    // Sem assinatura: pode estar no Demo (campo `demo` de GET /billing/plano; some se a API ainda não o devolve).
+    let demoAte = demoLocal();
+    try {
+      const p = await call(billing, '/plano');
+      const d = p.ok ? ((await p.json()) as { demo?: { termina_em: string | null; encerrado: boolean } | null }) : null;
+      if (d?.demo && !d.demo.encerrado && d.demo.termina_em) demoAte = new Date(d.demo.termina_em);
+    } catch {
+      /* sem o campo, vale o que já havia */
+    }
+    return montar(null, '', '', demoAte ? 'demo' : 'sem', { demoAte });
+  }
   if (!r.ok) return montar(null, '', '', 'erro');
   const a = (await r.json()) as Resumo;
   const dia = (iso: string | null) => (iso ? `${iso}T12:00:00` : undefined);

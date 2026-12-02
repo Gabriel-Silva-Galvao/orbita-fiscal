@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500" role="img" aria-label="Retrato em breve">
+  <defs>
+    <linearGradient id="fundo" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#cfcfcf"/>
+      <stop offset="1" stop-color="#8c8c8c"/>
+    </linearGradient>
+    <radialGradient id="luz" cx="0.45" cy="0.3" r="0.6">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.4"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="corpo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5f5f5f"/>
+      <stop offset="1" stop-color="#3f3f3f"/>
+    </linearGradient>
+    <filter id="grao" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="11" result="r"/>
+      <feColorMatrix in="r" type="saturate" values="0"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.10"/></feComponentTransfer>
+    </filter>
+  </defs>
+  <rect width="400" height="500" fill="url(#fundo)"/>
+  <rect width="400" height="500" fill="url(#luz)"/>
+  <path d="M20 500 C24 408 104 370 158 356 L242 356 C296 370 376 408 380 500 Z" fill="url(#corpo)"/>
+  <path d="M170 338 h60 v36 c-10 14 -50 14 -60 0 Z" fill="#555"/>
+  <path d="M158 356 L200 410 L242 356 Z" fill="#8a8a8a"/>
+  <ellipse cx="200" cy="240" rx="66" ry="80" fill="#6c6c6c"/>
+  <path d="M134 226 C132 166 168 148 200 148 C234 148 268 166 266 226 C258 196 236 184 200 184 C166 184 142 196 134 226 Z" fill="#454545"/>
+  <rect width="400" height="500" filter="url(#grao)"/>
+</svg>

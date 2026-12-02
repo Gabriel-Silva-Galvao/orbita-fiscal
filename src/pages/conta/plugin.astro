@@ -7,11 +7,16 @@
 import Portal from '../../layouts/Portal.astro';
 import Pending from '../../components/Pending.astro';
 import { tutoriais } from '../../data/tutoriais';
+import { comparacao } from '../../data/plans';
 
 export const prerender = false;
+
+// Limite de aparelhos por plano: vem da linha "Aparelhos conectados" da comparação (Demo 1, pagos 2; PLAN-009 DN-06).
+const linhaAparelhos = comparacao.flatMap((g) => g.linhas).find((l) => l.nome === 'Aparelhos conectados')!;
+const limites = JSON.stringify(Object.fromEntries(Object.entries(linhaAparelhos.valores).map(([p, v]) => [p, Number(v)])));
 ---
 
-<Portal titulo="Plugin e conexões" descricao="Baixe o plugin da Órbita, veja as conexões por IA e o uso do mês." pagina="plugin">
+<Portal titulo="Plugin e conexões" descricao="Baixe o plugin da Órbita, veja as conexões por IA e o uso do mês." pagina="plugin" aceita={['ativo', 'demo']}>
   <div class="stats">
     <article class="stat">
       <span class="stat-k">Acesso</span>
@@ -37,6 +42,23 @@ export const prerender = false;
       <a class="btn-alt" href="/instalar">Ver o passo a passo</a>
     </div>
     <p class="notice" data-baixar-msg role="status" hidden></p>
+  </section>
+
+  <!-- PLAN-009 (limite de aparelhos): em demonstração, a lista é de EXEMPLO e "Desconectar" só tira da lista neste navegador. -->
+  <section class="pt-secao" id="aparelhos" aria-labelledby="ap-t" data-aparelhos data-limites={limites}>
+    <h2 id="ap-t" data-ap-titulo>Aparelhos conectados ao plugin</h2>
+    <p class="pt-intro small mute">
+      Cada IA conectada à sua conta ocupa uma vaga. Para conectar outra quando as vagas acabam, desconecte uma daqui.
+      Você pode desconectar até 3 em 30 dias; passou disso, fale com o suporte.
+      <span class="selo">Exemplo</span> Lista de demonstração: os aparelhos abaixo não são reais.
+    </p>
+    <ul class="ap-lista" data-ap-lista aria-live="polite"></ul>
+    <p class="small mute" data-ap-vazio hidden>Nenhum aparelho conectado. Vagas livres: <span data-ap-livres></span>.</p>
+    <p class="notice" data-ap-msg role="status" hidden></p>
+    <div class="notice" data-ap-terceiro>
+      <strong data-ap-terceiro-t></strong>
+      <span data-ap-terceiro-d></span>
+    </div>
   </section>
 
   <section class="pt-secao" aria-labelledby="con-t">
@@ -177,6 +199,34 @@ export const prerender = false;
     font: var(--text-small);
     font-size: 0.9375rem;
   }
+  .ap-lista {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    border-top: 1px solid var(--line);
+  }
+  .ap-lista :global(li) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px var(--space-3);
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+    font: var(--text-small);
+    font-size: 0.9375rem;
+  }
+  .ap-lista :global(.ap-nome) {
+    flex: 1 1 200px;
+    display: grid;
+    gap: 2px;
+  }
+  .ap-lista :global(.ap-nome strong) {
+    font-weight: 600;
+  }
+  .ap-lista :global(.ap-nome span) {
+    color: var(--mute);
+    font-size: 0.8125rem;
+  }
   .stat-largo {
     grid-column: span 2;
   }
@@ -193,8 +243,80 @@ export const prerender = false;
 <script>
   import { aoCarregar, passosInstalacao, apiBase, fmt, $ } from '../../scripts/portal';
 
+  // ---- Aparelhos conectados ao plugin (limite por plano; lista de EXEMPLO em demonstração) ----
+  {
+    const raiz = $('[data-aparelhos]');
+    const limites = JSON.parse(raiz.dataset.limites ?? '{}') as Record<string, number>;
+    const EXEMPLOS = [
+      { id: 'ex1', nome: 'Claude no navegador', conectado: '12/11/2026', ultimo: 'ontem, 16:40' },
+      { id: 'ex2', nome: 'Claude Desktop', conectado: '27/11/2026', ultimo: 'há 3 dias' },
+    ];
+    const JANELA_MAX = 3; // desconexões pelo cliente: 3 em 30 dias (o suporte libera mais)
+    let limite = 2;
+    let lista = [...EXEMPLOS];
+    let desconexoes = 0;
+    const lim = $('[data-ap-lista]');
+    const msg = $('[data-ap-msg]');
+    const aparelhos = (n: number) => `${n} ${n === 1 ? 'aparelho' : 'aparelhos'}`;
+
+    function desenhar() {
+      const visiveis = lista.slice(0, limite);
+      $('[data-ap-titulo]').textContent = `Aparelhos conectados ao plugin (${visiveis.length} de ${limite})`;
+      lim.replaceChildren();
+      visiveis.forEach((a) => {
+        const li = document.createElement('li');
+        const info = document.createElement('div');
+        info.className = 'ap-nome';
+        const n = document.createElement('strong');
+        n.textContent = a.nome;
+        const d = document.createElement('span');
+        d.textContent = `Conectado em ${a.conectado} · último uso ${a.ultimo}`;
+        info.append(n, d);
+        const exemplo = document.createElement('span');
+        exemplo.className = 'selo';
+        exemplo.textContent = 'Exemplo';
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn-alt';
+        b.textContent = 'Desconectar';
+        b.setAttribute('aria-label', `Desconectar ${a.nome}`);
+        b.addEventListener('click', () => {
+          if (desconexoes >= JANELA_MAX) {
+            msg.className = 'notice is-error';
+            msg.textContent = 'Você já desconectou 3 aparelhos nos últimos 30 dias. Fale com o suporte para liberar outro.';
+            msg.hidden = false;
+            return;
+          }
+          desconexoes += 1;
+          lista = lista.filter((x) => x.id !== a.id);
+          msg.className = 'notice is-ok';
+          msg.textContent = `${a.nome} foi desconectado (demonstração: só neste navegador). Restam ${JANELA_MAX - desconexoes} desconexões nos próximos 30 dias.`;
+          msg.hidden = false;
+          desenhar();
+        });
+        li.append(info, exemplo, b);
+        lim.append(li);
+      });
+      const vazio = visiveis.length === 0;
+      $('[data-ap-vazio]').hidden = !vazio;
+      $('[data-ap-livres]').textContent = String(limite);
+      $('[data-ap-terceiro-t]').textContent = `Você já tem ${aparelhos(limite)} conectado${limite === 1 ? '' : 's'}. Desconecte um para conectar este.`;
+      $('[data-ap-terceiro-d]').textContent = ` É o aviso que aparece ao tentar conectar um aparelho a mais que o seu limite (${limite}); abaixo dele vai a lista para você escolher qual liberar.`;
+    }
+    aoCarregar((ctx) => {
+      const plano = ctx.estado === 'demo' ? 'demo' : ctx.plano;
+      limite = (plano && limites[plano]) || 2;
+      desenhar();
+    });
+  }
+
   aoCarregar((ctx) => {
     const sub = ctx.sub;
+    if (ctx.estado === 'demo' && ctx.demoAte) {
+      $('[data-acesso]').textContent = 'Demo';
+      $('[data-acesso-nota]').textContent = `Até ${fmt(ctx.demoAte)}. Sem cobrança.`;
+      return;
+    }
     if (!sub) return;
     const proxima = ctx.proxima ? fmt(ctx.proxima) : '';
     const analise = sub.pedido?.situacao === 'em_analise';

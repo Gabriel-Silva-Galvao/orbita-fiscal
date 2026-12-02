@@ -13,6 +13,8 @@ import Icon from './Icon.astro';
 import Pending from './Pending.astro';
 import { company, contact, paymentMethods } from '../data/site';
 import { photos } from '../data/photos';
+import { dados as equipeDados } from '../data/equipe-historia';
+import { publicavel } from '../scripts/publicacao';
 
 const year = new Date().getFullYear();
 
@@ -26,6 +28,8 @@ const columns = [
       { href: '/conta', label: 'Minha conta', logado: true },
       { href: '/conta/plano', label: 'Mudar de plano', logado: true },
       { href: '/empresas', label: 'Para empresas' },
+      // Nossa história: só aparece no rodapé quando o conteúdo estiver revisado e publicável.
+      ...(publicavel(equipeDados) ? [{ href: '/nossa-historia', label: 'Nossa história' }] : []),
       { href: '/instalar', label: 'Instalar o plugin' },
     ],
   },

@@ -1,0 +1,359 @@
+---
+/**
+ * Nossa história (PLAN-009, RF-A01 a RF-A05). Todo o texto vem de src/data/equipe-historia.ts.
+ * Trava de publicação: em produção a página só existe se `publicavel(dados)` (tudo revisado pelo dono, com data);
+ * antes disso responde 404. No `astro dev` aparece como rascunho, com marcadores "a preencher" e noindex.
+ * O conteúdo entra só por interpolação do Astro (escapada); não usar HTML cru aqui.
+ * Estilo editorial (PLAN-009, §5.8): cartões com retrato e pop-up "Ler currículo" (CartaoEquipe), sem enfeites orbitais.
+ * Movimento: entrada suave (data-reveal do motor, scripts/motion.ts) e a do cartão (CartaoEquipe). Sem marca-texto.
+ * As frases de cada pessoa aparecem só como texto simples no pop-up (seção "Na Órbita").
+ */
+import Base from '../layouts/Base.astro';
+import Nav from '../components/Nav.astro';
+import Caminho from '../components/Caminho.astro';
+import Footer from '../components/Footer.astro';
+import Button from '../components/Button.astro';
+import CampoTexto from '../components/CampoTexto.astro';
+import CartaoEquipe from '../components/CartaoEquipe.astro';
+import { dados } from '../data/equipe-historia';
+import { publicavel } from '../scripts/publicacao';
+import { dividirFrases } from '../scripts/destaque';
+
+export const prerender = false;
+
+if (import.meta.env.PROD && !publicavel(dados)) return new Response(null, { status: 404 });
+
+const pronto = publicavel(dados);
+const [problema, naoPensada] = dados.aprendizados;
+
+/* "Três anos" em parágrafos: uma frase por parágrafo (só recorte do texto; campo a preencher fica inteiro). */
+const marcos =
+  dados.tresAnos.situacao === 'a-preencher'
+    ? [dados.tresAnos]
+    : dividirFrases(dados.tresAnos.texto).map((texto) => ({ ...dados.tresAnos, texto }));
+/* Gráfico "sem x com a Órbita": 1x de referência contra o "até 10x" da frase (valores em dados.solucao.grafico). */
+const { sem: valorSem, com: valorCom } = dados.solucao.grafico;
+const larguraSem = (valorSem / valorCom) * 100;
+---
+
+<Base
+  title="Nossa história · Órbita"
+  description="Quem criou a Órbita e por quê: advogados, contador e engenheira de computação que usam IA no direito tributário todos os dias."
+  noindex={!pronto}
+>
+  <div class="page-sheet">
+    <Nav signIn="/entrar" cta={{ href: '/planos', label: 'Assinar' }} />
+    <main id="conteudo">
+      <div class="wrap caminho-topo"><Caminho itens={[{ label: 'Órbita', href: '/' }, { label: 'Nossa história' }]} /></div>
+
+      {
+        !pronto && (
+          <div class="wrap">
+            <p class="small mute faixa-rascunho" role="note">
+              Rascunho: não publicado. Esta página dá 404 em produção até o dono revisar o texto; os marcadores tracejados são o que ainda falta.
+            </p>
+          </div>
+        )
+      }
+
+      <section class="section nh-topo">
+        <div class="wrap nh-topo-in">
+          <p class="overline" data-reveal>Nossa história</p>
+          <div data-reveal>
+            <h1 class="display-xl nh-h1"><CampoTexto campo={dados.abertura.titulo} /></h1>
+          </div>
+          <p class="lead nh-sub" data-reveal><CampoTexto campo={dados.abertura.subtitulo} /></p>
+        </div>
+      </section>
+
+      <section class="section section-alt" aria-labelledby="equipe-title">
+        <div class="wrap">
+          <div class="section-head" data-reveal>
+            <p class="overline">Os fundadores</p>
+            <h2 id="equipe-title" class="display-lg">Quem criou a Órbita</h2>
+            <p class="lead nh-leitura"><CampoTexto campo={dados.quemCriou} /></p>
+          </div>
+          <ul class="nh-cartoes">
+            {
+              dados.equipe.map((p, i) => (
+                <li>
+                  <CartaoEquipe pessoa={p} indice={i} rascunho={!pronto} />
+                </li>
+              ))
+            }
+          </ul>
+        </div>
+      </section>
+
+      <section class="section section-alt" aria-labelledby="anos-title">
+        <div class="wrap nh-coluna">
+          <div class="section-head" data-reveal>
+            <p class="overline">Três anos de prática</p>
+            <h2 id="anos-title" class="display-lg">Três anos de IA no escritório todo</h2>
+          </div>
+          {
+            marcos.map((m) => (
+              <p class="nh-leitura nh-corpo" data-reveal><CampoTexto campo={m} /></p>
+            ))
+          }
+          {
+            !pronto && dados.linhaDoTempo.length > 0 && (
+              <ol class="nh-tempo">
+                {dados.linhaDoTempo.map((m) => (
+                  <li>
+                    <strong><CampoTexto campo={m.ano} /></strong> <CampoTexto campo={m.marco} />
+                  </li>
+                ))}
+              </ol>
+            )
+          }
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="mostrou-title">
+        <div class="wrap nh-coluna">
+          <div class="section-head" data-reveal>
+            <p class="overline">O aprendizado</p>
+            <h2 id="mostrou-title" class="display-lg">O que a prática nos mostrou</h2>
+          </div>
+          <p class="nh-chamada" data-reveal><CampoTexto campo={naoPensada} /></p>
+          <p class="nh-leitura nh-corpo" data-reveal><CampoTexto campo={problema} /></p>
+        </div>
+      </section>
+
+      <section class="section section-alt" aria-labelledby="resposta-title">
+        <div class="wrap nh-coluna">
+          <div class="section-head" data-reveal>
+            <p class="overline">A solução</p>
+            <h2 id="resposta-title" class="display-lg">A nossa resposta: o plugin</h2>
+          </div>
+          <p class="lead nh-leitura" data-reveal><CampoTexto campo={dados.solucao.texto} /></p>
+          <div class="nh-prova" data-reveal>
+            <figure class="nh-grafico">
+              <figcaption class="nh-grafico-tit">Eficiência do escritório, sem e com a Órbita (estimativa interna)</figcaption>
+              <ul class="nh-linhas" role="list">
+                <li class="nh-linha">
+                  <span class="nh-rotulo">Sem a Órbita</span>
+                  <span class="nh-barra-linha">
+                    <span class="nh-barra nh-barra-sem" style={`--w:${larguraSem}%`}></span>
+                    <span class="nh-valor">{valorSem}x</span>
+                  </span>
+                </li>
+                <li class="nh-linha" style="--i:1">
+                  <span class="nh-rotulo">Com a Órbita</span>
+                  <span class="nh-barra-linha">
+                    <span class="nh-barra nh-barra-com" style="--w:100%"></span>
+                    <span class="nh-valor nh-valor-com">até {valorCom}x</span>
+                  </span>
+                </li>
+              </ul>
+            </figure>
+            <p class="nh-leitura"><CampoTexto campo={dados.solucao.eficiencia} /></p>
+            <p class="small mute"><CampoTexto campo={dados.solucao.baseEficiencia} /></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="convite-title">
+        <div class="wrap nh-convite">
+          <div data-reveal>
+            <h2 id="convite-title" class="display-lg"><CampoTexto campo={dados.convite.titulo} /></h2>
+          </div>
+          <div data-reveal><Button href="/planos">Ver os planos</Button></div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <Footer />
+</Base>
+
+<style>
+  .faixa-rascunho {
+    margin: 0 0 var(--space-4);
+    padding: 6px 12px;
+    border: 1px dashed var(--brand);
+    border-radius: var(--radius-sm);
+    width: fit-content;
+  }
+  .section-alt {
+    background: var(--surface);
+  }
+
+  /* Abertura: só tipografia e espaço em branco */
+  .nh-topo {
+    padding-top: var(--space-8);
+  }
+  .nh-topo-in {
+    display: grid;
+    gap: var(--space-4);
+    justify-items: start;
+  }
+  .nh-h1 {
+    max-width: 22ch;
+    margin: 0;
+  }
+  .nh-sub {
+    max-width: 60ch;
+  }
+
+  /* Colunas e largura de leitura */
+  .nh-coluna {
+    max-width: 760px;
+    display: grid;
+    gap: var(--space-5);
+  }
+  .nh-coluna p {
+    margin: 0;
+  }
+  .nh-leitura {
+    max-width: 65ch;
+  }
+  .nh-corpo {
+    font: var(--text-body-lg);
+    color: var(--ink);
+  }
+  .nh-chamada {
+    font: var(--text-display-md);
+    max-width: 30ch;
+    padding-left: var(--space-5);
+    border-left: 2px solid var(--line-strong);
+    color: var(--ink);
+  }
+
+  /* Grade editorial: 3 colunas no desktop, 1 no celular */
+  .nh-cartoes {
+    list-style: none;
+    margin: var(--space-6) 0 0;
+    padding: 0;
+    display: grid;
+    gap: var(--space-7) var(--space-6);
+  }
+  @media (min-width: 768px) {
+    .nh-cartoes {
+      grid-template-columns: repeat(3, 1fr);
+    }
+  }
+
+  .nh-tempo {
+    margin: 0;
+    padding-left: var(--space-5);
+  }
+
+  /* Prova: faixa simples com os dois números grandes */
+  .nh-prova {
+    display: grid;
+    gap: var(--space-4);
+    padding-block: var(--space-5);
+    border-block: 1px solid var(--line-strong);
+  }
+  .nh-prova p {
+    margin: 0;
+  }
+  /* Gráfico de barras: fontes citadas por pergunta, sem e com a Órbita */
+  .nh-grafico {
+    display: grid;
+    gap: var(--space-4);
+    margin: 0;
+  }
+  .nh-grafico-tit {
+    font: var(--text-body);
+    color: var(--ink);
+  }
+  .nh-legenda {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-5);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font: var(--text-small);
+    color: var(--mute);
+  }
+  .nh-legenda li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .nh-chave {
+    width: 14px;
+    height: 14px;
+    border-radius: 2px;
+  }
+  .nh-barra-sem {
+    background: var(--line-strong);
+  }
+  .nh-barra-com {
+    background: var(--brand);
+  }
+  .nh-linhas {
+    display: grid;
+    gap: var(--space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .nh-linha {
+    display: grid;
+    grid-template-columns: minmax(0, 12rem) 1fr;
+    gap: var(--space-2) var(--space-4);
+    align-items: center;
+  }
+  .nh-rotulo {
+    font: var(--text-small);
+    color: var(--ink);
+  }
+  .nh-par {
+    display: grid;
+    gap: 4px;
+  }
+  .nh-barra-linha {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .nh-barra {
+    display: block;
+    height: 14px;
+    width: var(--w);
+    min-width: 2px;
+    border-radius: 2px;
+    transform-origin: left;
+    animation: nh-cresce 0.9s var(--ease-out) both;
+    animation-delay: calc(var(--i, 0) * 0.08s);
+  }
+  .nh-valor {
+    font: var(--text-small);
+    font-variant-numeric: tabular-nums;
+    color: var(--mute);
+  }
+  .nh-valor-com {
+    color: var(--brand);
+    font-weight: 600;
+  }
+  @keyframes nh-cresce {
+    from {
+      transform: scaleX(0);
+    }
+  }
+  @media (max-width: 560px) {
+    .nh-linha {
+      grid-template-columns: 1fr;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .nh-barra {
+      animation: none;
+    }
+  }
+
+  /* Convite */
+  .nh-convite {
+    display: grid;
+    gap: var(--space-5);
+    justify-items: start;
+  }
+  .nh-convite h2 {
+    max-width: 22ch;
+    margin: 0;
+  }
+</style>

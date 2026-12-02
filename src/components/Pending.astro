@@ -4,12 +4,16 @@
  * Fica dentro do mesmo elemento do texto que qualifica e nunca quebra de linha.
  */
 interface Props {
-  kind?: 'definir' | 'confirmar';
+  kind?: 'definir' | 'confirmar' | 'preencher';
+  /** Dica do que entra no campo (aparece ao passar o mouse). */
+  dica?: string;
+  /** Começa o rótulo com maiúscula ("A preencher"), para quando ele abre um parágrafo. */
+  inicio?: boolean;
 }
-const { kind = 'definir' } = Astro.props;
+const { kind = 'definir', dica, inicio = false } = Astro.props;
 ---
 
-<span class="pending">a {kind}</span>
+<span class="pending" title={dica}>{inicio ? 'A' : 'a'} {kind}</span>
 
 <style>
   .pending {

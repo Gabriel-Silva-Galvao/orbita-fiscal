@@ -9,11 +9,15 @@ import Button from '../components/Button.astro';
 import PlanCard from '../components/PlanCard.astro';
 import EmpresasFaixa from '../components/EmpresasFaixa.astro';
 import ContatoEmpresarial from '../components/ContatoEmpresarial.astro';
-import { planList, aPartirDe } from '../data/plans';
+import { vitrineAtual, aPartirDe } from '../data/plans';
 import Faq from '../components/Faq.astro';
 import Footer from '../components/Footer.astro';
+import EquipeResumo from '../components/EquipeResumo.astro';
 import AiConnections from '../components/AiConnections.astro';
 import StructuredData from '../components/StructuredData.astro';
+
+// Demo (PLAN-009): desligado por padrão. Sem PUBLIC_DEMO_HABILITADO=true no build, a página é a de sempre.
+const demoLigado = import.meta.env.PUBLIC_DEMO_HABILITADO === 'true';
 
 // Item 27: exemplos de uso por público.
 const publicos = [
@@ -156,15 +160,18 @@ const steps = [
       </div>
     </section>
 
+    <!-- Quem faz a Órbita: só com o conteúdo revisado (ou no astro dev) -->
+    <EquipeResumo />
+
     <!-- Planos -->
     <section id="planos" class="section" aria-labelledby="planos-title">
       <div class="wrap">
         <div class="section-head" data-reveal>
-          <h2 id="planos-title" class="display-lg" data-split>Três planos: escolha pelo quanto você pesquisa</h2>
+          <h2 id="planos-title" class="display-lg" data-split>{demoLigado ? 'Comece pelo Demo ou escolha um plano pelo quanto você pesquisa' : 'Três planos: escolha pelo quanto você pesquisa'}</h2>
           <p class="lead">O que cada plano inclui a mais será detalhado em breve. Todos têm a base inteira e a fonte em cada resposta.</p>
         </div>
-        <div class="plans" data-reveal>
-          {planList.map((p) => <PlanCard plan={p} badge="Mais escolhido" />)}
+        <div class:list={['plans', demoLigado && 'plans-4']} data-reveal>
+          {vitrineAtual.map((p) => <PlanCard plan={p} badge="Mais escolhido" />)}
         </div>
         <div data-reveal><EmpresasFaixa /></div>
         <!-- Item 38: a comparação completa mora em /planos; aqui fica só o convite. -->
@@ -203,6 +210,18 @@ const steps = [
                 </p>
               </div>
             </details>
+            {demoLigado && (
+              <details>
+                <summary>Posso testar antes de assinar?</summary>
+                <div class="faq-a">
+                  <p>
+                    Sim, com o Demo: 7 dias grátis, sem cartão. Ele dá acesso a todas as bases; o limite de perguntas e os recursos do Ouro
+                    no Demo ainda serão definidos<Pending kind="definir" />. Quando acabar, o acesso ao plugin para e a sua conta continua. Veja
+                    <a href="/ajuda">Como funciona o Demo</a>.
+                  </p>
+                </div>
+              </details>
+            )}
             <details>
               <summary>Qual a diferença entre o Bronze, o Prata e o Ouro?</summary>
               <div class="faq-a">
@@ -479,6 +498,11 @@ const steps = [
     .plans {
       grid-template-columns: repeat(3, 1fr);
       gap: var(--space-5);
+    }
+    /* Com o Demo ligado (PUBLIC_DEMO_HABILITADO), são quatro cards. */
+    .plans.plans-4 {
+      grid-template-columns: repeat(4, 1fr);
+      gap: var(--space-4);
     }
     .plans > :global(.plan-featured) {
       order: 0;

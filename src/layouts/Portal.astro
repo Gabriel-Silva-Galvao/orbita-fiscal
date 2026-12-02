@@ -1118,7 +1118,15 @@ const year = new Date().getFullYear();
     const vazio = $('[data-portal-vazio]');
     vazio.hidden = abre;
     if (!abre) {
-      const v = VAZIO[ctx.estado] ?? VAZIO.sem;
+      // No Demo (PLAN-009) a página que exige assinatura explica onde a pessoa está e convida a assinar.
+      const v =
+        ctx.estado === 'demo' && ctx.demoAte
+          ? {
+              titulo: `Você está no Demo até ${ctx.demoAte.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`,
+              texto: 'Esta área é de quem assina um plano. No Demo, você usa o plugin e as bases; para continuar depois do prazo, escolha um plano.',
+              cta: { href: '/planos', label: 'Assinar um plano' },
+            }
+          : (VAZIO[ctx.estado] ?? VAZIO.sem);
       $('[data-vazio-titulo]').textContent = v.titulo;
       $('[data-vazio-texto]').textContent = v.texto;
       const cta = $<HTMLAnchorElement>('[data-vazio-cta]');
@@ -1179,6 +1187,10 @@ const year = new Date().getFullYear();
       const s = document.createElement('strong');
       s.textContent = `Plano ${nome}`;
       plano.append(s, ` · ${situacao}`);
+    } else if (ctx.estado === 'demo' && ctx.demoAte) {
+      const s = document.createElement('strong');
+      s.textContent = 'Demo';
+      plano.append(s, ` · até ${ctx.demoAte.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`);
     } else plano.textContent = ctx.estado === 'erro' ? '' : 'Sem plano';
     if (ctx.estado !== 'erro') guardarLado({ plano: plano.innerHTML });
 

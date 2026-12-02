@@ -3,9 +3,13 @@ import Legal from '../layouts/Legal.astro';
 import Pending from '../components/Pending.astro';
 import { contact } from '../data/site';
 
+// Dados do Demo e dos aparelhos (PLAN-009): rascunho para o advogado; só entra com o Demo ligado (DN-15).
+const demoLigado = import.meta.env.PUBLIC_DEMO_HABILITADO === 'true';
+
 const sections = [
   { id: 'quem-somos', title: 'Quem trata seus dados' },
   { id: 'dados', title: 'Que dados tratamos' },
+  ...(demoLigado ? [{ id: 'demo-aparelhos', title: 'Demo e aparelhos conectados' }] : []),
   { id: 'finalidades', title: 'Para quê e com que base legal' },
   { id: 'consultas', title: 'Suas consultas e modelos de IA' },
   { id: 'compartilhamento', title: 'Com quem compartilhamos' },
@@ -46,6 +50,17 @@ const sections = [
       <li><strong>Contato:</strong> nome, e-mail, assunto e mensagem que você envia pelo formulário.</li>
     </ul>
   </section>
+
+  {demoLigado && (
+    <section id="demo-aparelhos">
+      <h2>Demo e aparelhos conectados</h2>
+      <ul>
+        <li><strong>Demo:</strong> guardamos a data de ativação e a de término. Para impedir que o Demo seja repetido, guardamos também uma marca do seu e-mail que não permite descobrir o endereço, por um prazo<Pending kind="confirmar" />. Essa marca continua depois que você exclui a conta<Pending kind="confirmar" />.</li>
+        <li><strong>Endereço IP na ativação:</strong> usado só para limitar tentativas repetidas, fica na memória do servidor por até 24 horas e não é gravado no banco<Pending kind="confirmar" />.</li>
+        <li><strong>Aparelhos conectados ao plugin:</strong> guardamos o nome da IA conectada, a data da conexão e a do último uso, por até 90 dias depois de desconectar<Pending kind="confirmar" />. Não guardamos endereço IP, navegador nem identificação do seu aparelho.</li>
+      </ul>
+    </section>
+  )}
 
   <section id="finalidades">
     <h2>Para quê e com que base legal</h2>

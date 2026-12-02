@@ -1,0 +1,75 @@
+---
+/**
+ * Resumo "Quem faz a Órbita" na landing (PLAN-009, RF-A03, §5.8): cartões editoriais compactos (CartaoEquipe, com o
+ * pop-up "Ler currículo") e o convite para /nossa-historia.
+ * Só é renderizado quando o conteúdo é publicável (tudo revisado pelo dono) ou no `astro dev`, para o dono ver.
+ * Movimento: a entrada do cabeçalho (data-reveal do motor) e a do próprio cartão (CartaoEquipe). Sem marca-texto.
+ */
+import CampoTexto from './CampoTexto.astro';
+import CartaoEquipe from './CartaoEquipe.astro';
+import Button from './Button.astro';
+import { dados } from '../data/equipe-historia';
+import { publicavel } from '../scripts/publicacao';
+
+const mostrar = publicavel(dados) || import.meta.env.DEV;
+const pronto = publicavel(dados);
+---
+
+{
+  mostrar && (
+    <section id="quem-faz" class="section section-alt" aria-labelledby="quem-faz-title" data-equipe-resumo>
+      <div class="wrap">
+        {!pronto && (
+          <p class="small mute faixa-rascunho" role="note">
+            Rascunho: não publicado. Esta seção só aparece no site depois da revisão do dono.
+          </p>
+        )}
+        <div class="section-head" data-reveal>
+          <p class="overline">A equipe</p>
+          <h2 id="quem-faz-title" class="display-lg">
+            <CampoTexto campo={dados.landing.titulo} />
+          </h2>
+          <p class="lead eq-leitura">
+            <CampoTexto campo={dados.landing.texto} />
+          </p>
+        </div>
+        <ul class="eq-lista">
+          {dados.equipe.map((p, i) => (
+            <li>
+              <CartaoEquipe pessoa={p} compacto indice={i} rascunho={!pronto} />
+            </li>
+          ))}
+        </ul>
+        <div data-reveal><Button href="/nossa-historia" variant="secondary">Conheça a nossa história →</Button></div>
+      </div>
+    </section>
+  )
+}
+
+<style>
+  .faixa-rascunho {
+    margin: 0 0 var(--space-4);
+    padding: 6px 12px;
+    border: 1px dashed var(--brand);
+    border-radius: var(--radius-sm);
+    width: fit-content;
+  }
+  .section-alt {
+    background: var(--surface);
+  }
+  .eq-leitura {
+    max-width: 65ch;
+  }
+  .eq-lista {
+    list-style: none;
+    margin: var(--space-6) 0;
+    padding: 0;
+    display: grid;
+    gap: var(--space-7) var(--space-6);
+  }
+  @media (min-width: 768px) {
+    .eq-lista {
+      grid-template-columns: repeat(3, 1fr);
+    }
+  }
+</style>

@@ -17,7 +17,14 @@ const upgrades = JSON.stringify(
 );
 ---
 
-<Portal titulo="Plano e pagamento" descricao="Seu plano, a forma de pagamento, as faturas, o cancelamento e o reembolso." pagina="plano" aceita={['ativo', 'pendente']}>
+<Portal titulo="Plano e pagamento" descricao="Seu plano, a forma de pagamento, as faturas, o cancelamento e o reembolso." pagina="plano" aceita={['ativo', 'pendente', 'demo']}>
+  <!-- PLAN-009: quem está no Demo não tem assinatura; vê até quando vai o Demo e o caminho para assinar. -->
+  <section class="cartao is-marca" data-demo hidden aria-labelledby="demo-t">
+    <h2 class="h2" id="demo-t" data-demo-titulo>Você está no Demo</h2>
+    <p class="small">No Demo não há cobrança nem cartão. Quando o prazo acabar, o acesso ao plugin termina; sua conta continua. Para seguir usando, escolha um plano.</p>
+    <div class="acoes"><a class="btn-main" href="/planos">Assinar um plano</a></div>
+  </section>
+
   <section class="cartao is-marca pendente" data-pendente hidden aria-labelledby="pend-t">
     <h2 class="h2" id="pend-t">Falta confirmar o pagamento</h2>
     <p class="small" data-pend-texto></p>
@@ -339,6 +346,7 @@ const upgrades = JSON.stringify(
       'ja-assina': 'Você já assina este plano. Tudo dele já está liberado na sua conta.',
       menor: 'O seu plano já inclui tudo do plano escolhido. Para mudar para um plano menor, fale com a equipe.',
       pendente: 'Falta confirmar o pagamento da sua assinatura. Conclua abaixo antes de mudar de plano.',
+      'demo-usado': 'O Demo não está disponível para esta conta. Escolha um plano para continuar.',
       'upgrade-ok': 'Upgrade feito. Os recursos novos já estão liberados na sua conta.',
     };
     const aviso = new URLSearchParams(location.search).get('aviso');
@@ -411,8 +419,15 @@ const upgrades = JSON.stringify(
 
   function render(ctx: PortalCtx) {
     const ehPendente = ctx.estado === 'pendente';
+    const ehDemo = ctx.estado === 'demo' && !!ctx.demoAte;
+    $('[data-demo]').hidden = !ehDemo;
+    if (ehDemo) $('[data-demo-titulo]').textContent = `Você está no Demo até ${fmt(ctx.demoAte!)}`;
     $('[data-pendente]').hidden = !ehPendente;
-    document.querySelectorAll<HTMLElement>('[data-ativo]').forEach((el) => (el.hidden = ehPendente));
+    document.querySelectorAll<HTMLElement>('[data-ativo]').forEach((el) => (el.hidden = ehPendente || ehDemo));
+    if (ehDemo) {
+      $('[data-upgrade]').hidden = true;
+      return;
+    }
     if (ehPendente) {
       $('[data-upgrade]').hidden = true;
       return pendente(ctx);

@@ -11,7 +11,7 @@ import FormaPagamento from '../../components/FormaPagamento.astro';
 export const prerender = false;
 ---
 
-<Portal titulo="Conta e segurança" descricao="Seus dados de acesso, sair da conta e excluir a conta." pagina="configuracoes" aceita={['ativo', 'pendente', 'encerrado', 'sem', 'erro']}>
+<Portal titulo="Conta e segurança" descricao="Seus dados de acesso, sair da conta e excluir a conta." pagina="configuracoes" aceita={['ativo', 'pendente', 'encerrado', 'sem', 'demo', 'erro']}>
   <div data-conta>
     <section class="pt-secao" aria-labelledby="perfil-t">
       <h2 id="perfil-t">Perfil</h2>
@@ -74,7 +74,8 @@ export const prerender = false;
     </section>
 
     <section class="pt-secao" aria-labelledby="aparelhos-t" data-so-api>
-      <h2 id="aparelhos-t">Aparelhos conectados</h2>
+      <h2 id="aparelhos-t">Sessões no site</h2>
+      <p class="small mute">Os navegadores em que você entrou no site. Os aparelhos que usam o plugin ficam em <a href="/conta/plugin#aparelhos">Plugin e conexões</a>.</p>
       <!-- Item 47: o aparelho que você está usando vem num cartão próprio, separado dos outros. -->
       <div class="ap-atual" data-ap-atual aria-live="polite"></div>
       <h3 class="ap-sub" data-ap-outros-t hidden>Outros aparelhos</h3>

@@ -21,19 +21,24 @@ import Focus from '../layouts/Focus.astro';
 
 // Item 1: roda no servidor para o middleware mandar quem já está logado direto para a conta (sem piscar).
 export const prerender = false;
-import { plans, brl } from '../data/plans';
+import { plans, brl, planoDemo, ORDEM_PAGOS } from '../data/plans';
 
 const endpoint = import.meta.env.PUBLIC_AUTH_ENDPOINT ?? '';
-const planData = JSON.stringify(
-  Object.fromEntries(Object.values(plans).map((p) => [p.slug, { name: p.name, price: brl(p.cents) }])),
-);
+// O Demo só é aceito em ?plano= quando está ligado (PLAN-009, DN-15); sem a flag a página é a de hoje.
+const demoLigado = import.meta.env.PUBLIC_DEMO_HABILITADO === 'true';
+const planData = JSON.stringify({
+  ...Object.fromEntries(Object.values(plans).map((p) => [p.slug, { name: p.name, price: brl(p.cents) }])),
+  ...(demoLigado ? { demo: { name: planoDemo.name, price: '', faixa: 'Demo grátis por 7 dias' } } : {}),
+});
+const ordemPagos = JSON.stringify(ORDEM_PAGOS);
 ---
 
 <Focus caminho={[{ label: 'Órbita', href: '/' }, { label: 'Entrar' }]} title="Entrar · Órbita" description="Entre ou crie sua conta na Órbita com e-mail e senha, com verificação em duas etapas.">
-  <div class="wrap auth" data-auth data-endpoint={endpoint} data-plans={planData}>
+  <div class="wrap auth" data-auth data-endpoint={endpoint} data-plans={planData} data-ordem={ordemPagos}>
     <div class="auth-card">
       <p class="plan-band" data-plan-band hidden>
-        <span>Você escolheu o <strong data-plan-name></strong>, <span data-plan-price></span> por mês.</span>
+        <span data-plan-demo hidden><strong data-plan-demo-text></strong></span>
+        <span data-plan-pago>Você escolheu o <strong data-plan-name></strong>, <span data-plan-price></span> por mês.</span>
         <button type="button" class="link-btn" data-plan-swap>Trocar para o <span data-plan-other></span></button>
       </p>
 
@@ -301,9 +306,10 @@ const planData = JSON.stringify(
   type Mode = 'entrar' | 'criar';
   const root = document.querySelector<HTMLElement>('[data-auth]')!;
   const endpoint = (root.dataset.endpoint ?? '').replace(/\/$/, '');
-  const plans = JSON.parse(root.dataset.plans ?? '{}') as Record<string, { name: string; price: string }>;
+  const plans = JSON.parse(root.dataset.plans ?? '{}') as Record<string, { name: string; price: string; faixa?: string }>;
+  const ordemPagos = JSON.parse(root.dataset.ordem ?? '[]') as string[];
   const params = new URLSearchParams(location.search);
-  let plan = params.get('plano') && plans[params.get('plano')!] ? params.get('plano')! : '';
+  let plan = params.get('plano') && Object.hasOwn(plans, params.get('plano')!) ?params.get('plano')! : '';
   let mode: Mode = params.get('modo') === 'criar' ? 'criar' : 'entrar';
 
   const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
@@ -340,17 +346,27 @@ const planData = JSON.stringify(
 
   /* ---------- Plano ---------- */
   // Item 25: três planos; "Trocar" passa para o próximo na ordem Bronze, Prata, Ouro.
-  const ordem = Object.keys(plans);
+  // O "Trocar" só existe entre os planos pagos (ORDEM_PAGOS); o Demo tem faixa própria e não troca.
+  const ordem = ordemPagos;
   const proximo = () => ordem[(ordem.indexOf(plan) + 1) % ordem.length];
   function renderPlan() {
     const band = $('[data-plan-band]');
     band.hidden = !plan;
     if (!plan) return;
+    const demo = plan === 'demo';
+    $('[data-plan-demo]').hidden = !demo;
+    $('[data-plan-pago]').hidden = demo;
+    $('[data-plan-swap]').hidden = demo;
+    if (demo) {
+      $('[data-plan-demo-text]').textContent = plans[plan].faixa ?? 'Demo grátis por 7 dias';
+      return;
+    }
     $('[data-plan-name]').textContent = plans[plan].name;
     $('[data-plan-price]').textContent = plans[plan].price;
     $('[data-plan-other]').textContent = plans[proximo()].name;
   }
   $('[data-plan-swap]').addEventListener('click', () => {
+    if (plan === 'demo') return;
     plan = proximo();
     params.set('plano', plan);
     history.replaceState(null, '', `?${params}`);

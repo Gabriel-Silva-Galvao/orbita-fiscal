@@ -25,6 +25,20 @@ depois e onde está a revisão jurídica.
 | 4 | Seção "Na IA que você já usa" | Página inicial, seção `#ias` (`src/components/AiConnections.astro`) | Junto com o item 3: como cada IA aparece, o que já está disponível e o que é "em breve" |
 | 7 | Pergunta "Como instalo o plugin no Claude?" | Ajuda, primeira pergunta (`src/pages/ajuda.astro`, `#instalar`) | Depois de publicar o plugin: o nome real do menu de plugins no Claude (hoje marcado "a confirmar") e os passos |
 
+## 2.1 Pendente para o advogado: Demo e limite de aparelhos (PLAN-009)
+
+Trechos novos, em rascunho. Todos aparecem só com o Demo ligado (`PUBLIC_DEMO_HABILITADO=true`) e levam o rótulo
+"a confirmar" no site. Os números (7 dias, 2 aparelhos, 1 no Demo, 3 desconexões em 30 dias, 30 dias sem uso, 24 meses
+de guarda da marca, 90 dias de guarda dos aparelhos) são os padrões provisórios do PLAN-009 e dependem da decisão do dono.
+
+| # | O que o advogado confere | Onde está |
+|---|---|---|
+| D1 | Cláusula do Demo: teste gratuito de 7 dias, sem cartão, um por pessoa, recusa para quem já foi assinante ou já usou o Demo, fim do acesso ao plugin no prazo | `src/pages/termos.astro`, seção `#demo` |
+| D2 | Limite de aparelhos conectados (2 nos planos pagos, 1 no Demo), desconexão pelo cliente (3 a cada 30 dias, mais pelo suporte) e liberação automática por 30 dias sem uso | `src/pages/termos.astro`, seção `#demo` |
+| D3 | Marca irreversível do e-mail para impedir Demo repetido, guardada depois da exclusão da conta (base legal e prazo) | `src/pages/privacidade.astro`, seção `#demo-aparelhos` |
+| D4 | Endereço IP só em memória (até 24 h) para limitar ativações repetidas; dados dos aparelhos (nome da IA, datas) por até 90 dias | `src/pages/privacidade.astro`, seção `#demo-aparelhos` |
+| D5 | Frases do Demo na Ajuda e na página inicial ("Como funciona o Demo?", "Posso testar antes de assinar?"), sem promessa de limite de perguntas | `src/pages/ajuda.astro`, `src/pages/index.astro` |
+
 ## 3. Revisão jurídica
 
 O arquivo Word `docs/revisao-juridica.docx` reúne todos os textos do site que ainda precisam de revisão jurídica,

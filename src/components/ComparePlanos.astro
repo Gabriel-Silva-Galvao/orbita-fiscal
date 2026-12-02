@@ -2,17 +2,22 @@
 /**
  * "Compare os planos" (item 33 da rodada de testes, 26/11/2026). Referência: a seção de comparação da página de
  * planos do ChatGPT (linhas agrupadas, um valor por plano) e a página de planos da Anthropic.
- * Computador: tabela com os três planos no topo, fixos ao rolar. Celular: abas Bronze/Prata/Ouro e uma coluna por vez.
+ * Computador: tabela com os planos no topo (o Demo primeiro, quando ligado), fixos ao rolar. Celular: uma aba por plano e uma coluna por vez.
  * ✓ tem, — não tem, "a definir" ainda não definido. Lê src/data/plans.ts (mesma fonte dos cards).
  */
-import { planList, comparacao, brl } from '../data/plans';
+import { vitrineAtual, comparacao, brl } from '../data/plans';
+import type { PlanoExibido } from '../data/plans';
+
+// Só os planos da vitrine (o Demo some da tabela quando está desligado).
+const colunas = vitrineAtual;
+const padrao = colunas.find((p) => p.featured)?.slug ?? colunas[0].slug;
 ---
 
 <section class="cp" aria-labelledby="cp-t" data-cp>
   <h3 id="cp-t" class="cp-titulo">Compare os planos</h3>
   <div class="cp-abas" role="tablist" aria-label="Escolha o plano para comparar">
     {
-      planList.map((p) => (
+      colunas.map((p) => (
         <button type="button" role="tab" class="cp-aba" data-cp-aba={p.slug} aria-selected={p.featured ? 'true' : 'false'}>
           {p.name}
         </button>
@@ -20,17 +25,17 @@ import { planList, comparacao, brl } from '../data/plans';
     }
   </div>
   <div class="cp-rolagem">
-    <table class="cp-tabela" data-cp-mostra={planList.find((p) => p.featured)?.slug}>
+    <table class="cp-tabela" data-cp-mostra={padrao}>
       <thead>
         <tr>
           <th scope="col" class="cp-vazio"><span class="sr-only">Recurso</span></th>
           {
-            planList.map((p) => (
+            colunas.map((p) => (
               <th scope="col" data-col={p.slug} class:list={{ 'is-destaque': p.featured }}>
                 <span class="cp-nome">{p.name}</span>
-                <span class="cp-preco">{brl(p.cents)}/mês</span>
+                <span class="cp-preco">{'cents' in p ? `${brl(p.cents)}/mês` : p.preco}</span>
                 <span class="cp-porque">{p.tagline}</span>
-                <a class="cp-btn" href={`/assinar/${p.slug}`}>Assinar o {p.name}</a>
+                <a class="cp-btn" href={`/assinar/${p.slug}`}>{p.slug === 'demo' ? 'Ativar o Demo' : `Assinar o ${p.name}`}</a>
               </th>
             ))
           }
@@ -40,13 +45,14 @@ import { planList, comparacao, brl } from '../data/plans';
         comparacao.map((g) => (
           <tbody>
             <tr class="cp-grupo">
-              <th scope="colgroup" colspan={planList.length + 1}>{g.grupo}</th>
+              <th scope="colgroup" colspan={colunas.length + 1}>{g.grupo}</th>
             </tr>
             {g.linhas.map((l) => (
               <tr>
                 <th scope="row">{l.nome}</th>
-                {planList.map((p) => {
-                  const v = l.valores[p.slug];
+                {colunas.map((p) => {
+                  const v = l.valores[p.slug as PlanoExibido];
+                  const confirmar = l.confirmar?.includes(p.slug);
                   return (
                     <td data-col={p.slug} class:list={{ 'is-destaque': p.featured }}>
                       {v === true ? (
@@ -60,6 +66,7 @@ import { planList, comparacao, brl } from '../data/plans';
                       ) : (
                         <span class="cp-val">{v}</span>
                       )}
+                      {confirmar && <span class="cp-def">a confirmar</span>}
                     </td>
                   );
                 })}
@@ -235,6 +242,7 @@ import { planList, comparacao, brl } from '../data/plans';
     .cp-tabela [data-col] {
       display: none;
     }
+    .cp-tabela[data-cp-mostra='demo'] [data-col='demo'],
     .cp-tabela[data-cp-mostra='bronze'] [data-col='bronze'],
     .cp-tabela[data-cp-mostra='prata'] [data-col='prata'],
     .cp-tabela[data-cp-mostra='ouro'] [data-col='ouro'] {

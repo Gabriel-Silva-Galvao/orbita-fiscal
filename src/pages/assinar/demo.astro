@@ -1,0 +1,268 @@
+---
+/**
+ * Ativar o Demo (PLAN-009): 7 dias grátis, sem cartão. Mesma moldura do Checkout (layout Focus, rota do servidor).
+ * Só existe com PUBLIC_DEMO_HABILITADO=true; sem a flag, a rota responde 404 (o Demo fica desligado por padrão, DN-15).
+ *
+ * Modo demonstração (padrão, enquanto não houver PUBLIC_DEMO_API_PRONTA=true): nada é chamado na API e nenhum acesso
+ * real é liberado; a página só mostra como ficará e guarda o fim do Demo neste navegador, para o Portal mostrar a variante.
+ * Com PUBLIC_DEMO_API_PRONTA=true e PUBLIC_BILLING_ENDPOINT, o botão chama POST {billing}/demo/ativar (contrato do
+ * PLAN-009 §6, corpo {aceite_termos: true}) e mostra as mensagens de erro do §5.2 em português, sempre por textContent.
+ */
+import Focus from '../../layouts/Focus.astro';
+import Pending from '../../components/Pending.astro';
+import { planoDemo } from '../../data/plans';
+
+export const prerender = false;
+
+if (import.meta.env.PUBLIC_DEMO_HABILITADO !== 'true') return new Response(null, { status: 404 });
+
+const accountEmail = Astro.locals.usuario?.email ?? '';
+const billing = import.meta.env.PUBLIC_BILLING_ENDPOINT ?? '';
+const apiPronta = import.meta.env.PUBLIC_DEMO_API_PRONTA === 'true' && billing !== '';
+---
+
+<Focus caminho={[{ label: 'Órbita', href: '/' }, { label: 'Planos', href: '/planos' }, { label: 'Ativar o Demo' }]} title="Ativar o Demo · Órbita" description="Use a Órbita de graça por 7 dias, sem cartão.">
+  <div class="wrap demo" data-demo data-session-email={accountEmail} data-billing={billing} data-api-pronta={apiPronta ? 'sim' : 'nao'}>
+    <section class="resumo" aria-labelledby="demo-t" data-resumo>
+      <h1 id="demo-t" class="display-md">Ativar o Demo</h1>
+      <p class="price"><span class="value">Grátis</span> <span class="per">por 7 dias, sem cartão</span></p>
+      <ul class="items">
+        {
+          planoDemo.items.map((it) => (
+            <li>
+              <span>
+                {it.text}
+                {it.pending && <Pending kind={it.pending} />}
+              </span>
+            </li>
+          ))
+        }
+      </ul>
+      <p class="small mute">
+        Os 7 dias começam quando você ativa. Ao terminar, o acesso ao plugin para e a sua conta continua; para seguir usando, é só assinar um plano. Você pode usar 1 aparelho conectado<Pending kind="confirmar" />.
+      </p>
+
+      {!apiPronta && (
+        <p class="notice" role="note">
+          <strong>Modo de demonstração.</strong> Nada é cobrado, nenhum acesso real é liberado e nenhum dado sai deste navegador.
+        </p>
+      )}
+
+      <form class="aceite" method="post" novalidate data-form>
+        <label class="check">
+          <input type="checkbox" name="aceite" data-aceite aria-describedby="demo-aceite-msg" />
+          <span>Li e aceito os <a href="/termos">Termos de uso</a> e a <a href="/privacidade">Política de Privacidade</a>.</span>
+        </label>
+        <p class="msg" id="demo-aceite-msg" aria-live="polite"></p>
+        <p class="notice is-error" data-error role="alert" hidden></p>
+        <button type="submit" class="btn-main" data-submit><span data-submit-label>Ativar o Demo</span></button>
+        <p class="small mute">Prefere já assinar? <a href="/planos">Ver os planos</a>.</p>
+      </form>
+    </section>
+
+    <section class="pronto" data-done hidden tabindex="-1" aria-labelledby="demo-ok-t">
+      <p class="notice is-ok" role="status">
+        <strong data-done-titulo>Demo ativado</strong>
+        <span>O Demo vai até <strong data-done-data></strong>.</span>
+      </p>
+      <p class="notice" data-done-aviso hidden role="note">
+        <strong>Isto é uma demonstração:</strong> nenhum acesso real foi liberado.
+      </p>
+      <h2 id="demo-ok-t" class="display-md">Agora é instalar o plugin</h2>
+      <p class="mute">Siga o passo a passo para conectar a Órbita à sua IA. Para continuar depois dos 7 dias, escolha um plano.</p>
+      <div class="acoes">
+        <a class="btn-main" href="/boas-vindas">Continuar</a>
+        <a class="btn-alt" href="/planos">Ver os planos</a>
+      </div>
+    </section>
+  </div>
+</Focus>
+
+<style>
+  .demo {
+    max-width: 640px;
+    padding-top: var(--space-7);
+    padding-bottom: var(--space-8);
+  }
+  .resumo,
+  .pronto,
+  .aceite {
+    display: grid;
+    gap: var(--space-4);
+    align-content: start;
+  }
+  .price {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .price .value {
+    font-family: var(--font-display);
+    font-size: 2.75rem;
+    line-height: 1.05;
+    letter-spacing: -0.01em;
+  }
+  .price .per {
+    font: var(--text-small);
+    color: var(--mute);
+  }
+  .items {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .items li {
+    position: relative;
+    padding-left: 20px;
+    font: var(--text-small);
+    font-size: 0.9375rem;
+  }
+  .items li::before {
+    content: '';
+    position: absolute;
+    left: 2px;
+    top: 0.55em;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--brand);
+  }
+  .check {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: var(--space-4);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    font: var(--text-small);
+    cursor: pointer;
+  }
+  .check input {
+    accent-color: var(--brand);
+    width: 18px;
+    height: 18px;
+    margin: 2px 0 0;
+    flex: none;
+  }
+  .check a {
+    color: var(--brand);
+  }
+  .check:has(input:focus-visible) {
+    outline: 3px solid var(--brand);
+    outline-offset: 2px;
+  }
+  .acoes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+  .pronto:focus {
+    outline: none;
+  }
+</style>
+
+<script>
+  // Mesma chave de src/scripts/portal.ts (DEMO_CHAVE). Não se importa o módulo: ele carrega a assinatura ao ser importado.
+  const DEMO_CHAVE = 'of-demo-demo';
+
+  const root = document.querySelector<HTMLElement>('[data-demo]')!;
+  const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
+  const form = $<HTMLFormElement>('[data-form]');
+  const submit = $<HTMLButtonElement>('[data-submit]');
+  const label = $('[data-submit-label]');
+  const errorBox = $('[data-error]');
+  const aceite = $<HTMLInputElement>('[data-aceite]');
+  const aceiteMsg = document.getElementById('demo-aceite-msg')!;
+  const billing = (root.dataset.billing ?? '').replace(/\/$/, '');
+  const apiPronta = root.dataset.apiPronta === 'sim';
+
+  // Mesmo padrão do Checkout: sem conta, a pessoa cria a sua primeiro, com o Demo já escolhido.
+  let email = root.dataset.sessionEmail ?? '';
+  if (!email) {
+    try {
+      email = sessionStorage.getItem('of-demo-email') ?? '';
+    } catch {}
+  }
+  if (!email) location.replace('/entrar?plano=demo&modo=criar');
+
+  // Data no formato dd/mm/aaaa, no fuso de Brasília.
+  const ddmmaaaa = (d: Date) => d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'America/Sao_Paulo' });
+
+  // Mensagens de erro da API (PLAN-009 §5.2), em português. Todas entram por textContent.
+  const MENSAGENS: Record<string, string> = {
+    demo_indisponivel: 'O Demo não está disponível para esta conta. Escolha um plano para continuar.',
+    indisponivel: 'O Demo não está disponível agora. Escolha um plano para continuar.',
+    conta_suspensa: 'Sua conta está suspensa. Fale com o suporte.',
+    muitas_ativacoes: 'Muitas tentativas de ativação por aqui. Tente de novo mais tarde.',
+    em_andamento: 'Já estamos processando um pedido desta conta. Aguarde alguns segundos e tente de novo.',
+  };
+  const GENERICA = 'Não conseguimos ativar o Demo agora. Tente de novo em instantes.';
+  const erro = (texto: string) => {
+    errorBox.textContent = texto;
+    errorBox.hidden = false;
+  };
+  const busy = (on: boolean) => {
+    submit.disabled = on;
+    on ? submit.setAttribute('aria-busy', 'true') : submit.removeAttribute('aria-busy');
+    label.textContent = on ? 'Ativando…' : 'Ativar o Demo';
+  };
+
+  function pronto(termina: Date, demonstracao: boolean) {
+    $('[data-resumo]').hidden = true;
+    $('[data-done-titulo]').textContent = demonstracao ? 'Demo ativado (demonstração)' : 'Demo ativado';
+    $('[data-done-data]').textContent = ddmmaaaa(termina);
+    $('[data-done-aviso]').hidden = !demonstracao;
+    const done = $('[data-done]');
+    done.hidden = false;
+    done.focus();
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (submit.disabled) return; // sem clique duplo
+    errorBox.hidden = true;
+    aceiteMsg.textContent = '';
+    aceite.setAttribute('aria-invalid', 'false');
+    if (!aceite.checked) {
+      aceite.setAttribute('aria-invalid', 'true');
+      aceiteMsg.textContent = 'Para ativar o Demo, aceite os Termos de uso.';
+      aceite.focus();
+      return;
+    }
+
+    if (!apiPronta) {
+      // Demonstração: nenhuma chamada. Guarda o fim do Demo só neste navegador, para o Portal mostrar a variante.
+      const termina = new Date(Date.now() + 7 * 86400000);
+      try {
+        sessionStorage.setItem('of-demo-email', email);
+        localStorage.setItem(DEMO_CHAVE, JSON.stringify({ termina_em: termina.toISOString(), demonstracao: true }));
+      } catch {}
+      return pronto(termina, true);
+    }
+
+    busy(true);
+    try {
+      // Contrato do PLAN-009 §6: corpo {aceite_termos: true}; 201 ativou, 200 já havia Demo vigente.
+      const r = await fetch(`${billing}/demo/ativar`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ aceite_termos: true }),
+      });
+      if (r.status === 401) return location.replace('/entrar?plano=demo&modo=criar');
+      if (r.ok) {
+        const d = (await r.json().catch(() => ({}))) as { termina_em?: string };
+        const t = d.termina_em ? new Date(d.termina_em) : null;
+        if (t && !Number.isNaN(t.getTime())) return pronto(t, false);
+        return erro(GENERICA);
+      }
+      const corpo = (await r.json().catch(() => ({}))) as { detail?: { codigo?: string } };
+      const codigo = corpo.detail?.codigo ?? '';
+      erro(r.status === 422 ? 'Para ativar o Demo, aceite os Termos de uso.' : (Object.hasOwn(MENSAGENS, codigo) ? MENSAGENS[codigo] : GENERICA));
+    } catch {
+      erro('Não conseguimos falar com o servidor. Nada foi ativado. Tente de novo em instantes.');
+    } finally {
+      busy(false);
+    }
+  });
+</script>

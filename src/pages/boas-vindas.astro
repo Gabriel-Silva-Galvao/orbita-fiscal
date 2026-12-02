@@ -12,7 +12,7 @@ import Focus from '../layouts/Focus.astro';
 import Icon from '../components/Icon.astro';
 import MiniAtomo from '../components/MiniAtomo.astro';
 import { API_URL } from 'astro:env/server';
-import { plans, comum, type PlanSlug } from '../data/plans';
+import { plans, comum, planoDemo, type PlanSlug } from '../data/plans';
 import { contact } from '../data/site';
 import topo from '../data/topo.json';
 
@@ -21,7 +21,10 @@ export const prerender = false;
 const nome = (Astro.locals.usuario?.nome ?? '').split(' ')[0];
 
 // O plano vem da API, com o cookie da pessoa. Sem API (demonstração), mostra o Prata.
-let slug: PlanSlug = 'prata';
+let slug: PlanSlug | 'demo' = 'prata';
+let demoAte = '';
+// Variante Demo (PLAN-009): a API devolve plano "demo"; no `astro dev`, ?demo=1 mostra a variante sem API.
+if (import.meta.env.DEV && Astro.url.searchParams.get('demo') === '1') slug = 'demo';
 if (API_URL) {
   try {
     const r = await fetch(new URL('/billing/plano', API_URL), {
@@ -30,13 +33,19 @@ if (API_URL) {
     });
     const d = r.ok ? await r.json() : null;
     if (!d?.plano) return Astro.redirect('/planos');
-    slug = d.plano;
+    if (d.plano === 'demo' || d.plano in plans) slug = d.plano;
+    if (slug === 'demo' && typeof d.demo?.termina_em === 'string') {
+      const t = new Date(d.demo.termina_em);
+      if (!Number.isNaN(t.getTime())) demoAte = t.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+    }
   } catch {
     /* API fora do ar: a página abre com o plano padrão; o Portal mostra o estado real */
   }
 }
-const plano = plans[slug];
+const ehDemo = slug === 'demo';
+const plano = ehDemo ? { name: planoDemo.name } : plans[slug as PlanSlug];
 const ouro = slug === 'ouro';
+const itensPlano = ehDemo ? planoDemo.items.filter((i) => !i.pending) : comum;
 const EXTRAS_OURO = [
   { icon: 'solar:bell-bing-linear', titulo: 'Alertas por tema', texto: 'Escolha os assuntos e receba o que mudou neles.', href: '/conta/alertas' },
   { icon: 'solar:letter-linear', titulo: 'Resumo semanal por área', texto: 'Um e-mail por semana com o que importa na sua área.', href: '/conta/alertas' },
@@ -57,7 +66,7 @@ const avaliacoes: { nome: string; area: string; cidade: string; nota: number; te
         <span class="anel a1"></span><span class="anel a2"></span>
         <span class="nucleo"><Icon name="solar:check-read-linear" size={34} /></span>
       </div>
-      <p class="overline">Acesso liberado · plano {plano.name}</p>
+      <p class="overline">{ehDemo ? `Demo liberado${demoAte ? ` · até ${demoAte}` : ' · 7 dias grátis'}` : `Acesso liberado · plano ${plano.name}`}</p>
       <h1 id="bv-t" class="display-lg">Bem-vindo à Órbita{nome && `, ${nome}`}</h1>
       <p class="lead">A base inteira já responde dentro do Claude. Falta só instalar o plugin: são três passos.</p>
     </section>
@@ -66,7 +75,7 @@ const avaliacoes: { nome: string; area: string; cidade: string; nota: number; te
     <section class="wrap bv-secao" aria-labelledby="plano-t">
       <h2 id="plano-t" class="h3">O que o {plano.name} liberou</h2>
       <ul class="cartoes">
-        {comum.map((i) => <li class="cartao"><Icon name="solar:check-circle-linear" size={20} /> {i.text}</li>)}
+        {itensPlano.map((i) => <li class="cartao"><Icon name="solar:check-circle-linear" size={20} /> {i.text}</li>)}
       </ul>
       {ouro ? (
         <div class="extras">
@@ -80,6 +89,8 @@ const avaliacoes: { nome: string; area: string; cidade: string; nota: number; te
             ))}
           </ul>
         </div>
+      ) : ehDemo ? (
+        <p class="small mute">O Demo dura 7 dias e não pede cartão. Para continuar depois, <a href="/planos">assine um plano</a>.</p>
       ) : (
         <p class="small mute">Alertas por tema, resumo semanal e acesso antecipado fazem parte do <a href="/upgrade/ouro">Ouro</a>.</p>
       )}

@@ -14,7 +14,7 @@ import ContatoEmpresarial from '../components/ContatoEmpresarial.astro';
 import Faq from '../components/Faq.astro';
 import Button from '../components/Button.astro';
 import Footer from '../components/Footer.astro';
-import { planList, comum, aPartirDe } from '../data/plans';
+import { vitrineAtual, comum, aPartirDe } from '../data/plans';
 
 const ritmos = [
   { plano: 'bronze', rotulo: 'Algumas vezes por mês', texto: 'O Bronze dá a base inteira com a fonte em cada resposta.' },
@@ -68,8 +68,8 @@ const ritmos = [
             </div>
             <p class="pl-ritmo-dica" aria-live="polite" data-ritmo-dica>{ritmos[1].texto}</p>
           </div>
-          <div class="plans pl-cards" data-reveal data-ritmo-cards data-sugerido="prata">
-            {planList.map((p) => <PlanCard plan={p} badge="Mais escolhido" />)}
+          <div class="plans pl-cards" data-reveal data-ritmo-cards data-sugerido="prata" style={`--qtd:${vitrineAtual.length}`}>
+            {vitrineAtual.map((p) => <PlanCard plan={p} badge="Mais escolhido" />)}
           </div>
         </div>
       </section>
@@ -204,7 +204,7 @@ const ritmos = [
   }
   @media (min-width: 900px) {
     .plans {
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(var(--qtd, 3), 1fr);
       gap: var(--space-5);
     }
     .plans > :global(.plan-featured) {

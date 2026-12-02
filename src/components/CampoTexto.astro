@@ -1,0 +1,27 @@
+---
+/**
+ * Mostra o texto de um campo de src/data/equipe-historia.ts. Campo "a-preencher" aparece como marcador tracejado
+ * com a dica (só pode ser visto no `astro dev`: em produção a página só existe com tudo revisado).
+ * O conteúdo entra por interpolação do Astro (escapada), nunca como HTML. Sem marca-texto (removido por decisão do dono).
+ */
+import Pending from './Pending.astro';
+import type { Campo } from '../data/equipe-historia';
+
+interface Props {
+  campo: Campo;
+}
+const { campo } = Astro.props;
+/* Todo parágrafo começa com maiúscula (pedido do dono). */
+const maiuscula = (t: string) => t.charAt(0).toLocaleUpperCase('pt-BR') + t.slice(1);
+---
+
+{
+  campo.situacao === 'a-preencher' ? (
+    <>
+      <Pending kind="preencher" dica={campo.dica} inicio />
+      {campo.dica && <span class="dica-campo small mute"> {maiuscula(campo.dica ?? '')}</span>}
+    </>
+  ) : (
+    maiuscula(campo.texto)
+  )
+}
