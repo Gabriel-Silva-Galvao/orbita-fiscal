@@ -97,6 +97,28 @@ MIGRACOES: list[tuple[int, str, Passo]] = [
         " ip TEXT, aparelho TEXT, reauth_ate REAL);"
         "CREATE INDEX equipe_sessoes_pessoa ON equipe_sessoes (equipe_id)",
     ),
+    (
+        7,
+        "Histórico de assinaturas e origem do reembolso (PLAN-002: SEC-021 e QA-022)",
+        # assinaturas tem uma linha por conta (PK usuario_id): assinar de novo a substitui. A linha anterior é copiada
+        # para cá antes (colunas explícitas, sem SELECT *). Sem FOREIGN KEY de propósito: o histórico sobrevive à conta.
+        "CREATE TABLE assinaturas_anteriores (id INTEGER PRIMARY KEY AUTOINCREMENT, usuario_id TEXT NOT NULL,"
+        " subscription_id TEXT NOT NULL, plano TEXT NOT NULL, forma TEXT NOT NULL, status_acesso TEXT NOT NULL,"
+        " criada_em TEXT, primeira_paga_em TEXT, cancelada_em TEXT, acesso_ate TEXT, reembolso_em TEXT,"
+        " final_cartao TEXT, arquivada_em TEXT NOT NULL DEFAULT (datetime('now')));"
+        "CREATE INDEX assinaturas_anteriores_usuario ON assinaturas_anteriores (usuario_id);"
+        # A assinatura a que o pedido se refere e de onde veio: 'cliente' (pedido pelo Portal) ou 'externo' (reembolso
+        # feito direto no Asaas e avisado pelo webhook). Pedidos antigos viram 'cliente'.
+        "ALTER TABLE pedidos_reembolso ADD COLUMN subscription_id TEXT;"
+        "ALTER TABLE pedidos_reembolso ADD COLUMN origem TEXT NOT NULL DEFAULT 'cliente'",
+    ),
+    (
+        8,
+        "Reembolso repetido vai para revisão manual da equipe (PLAN-005: SEC-021)",
+        # 1 = pedido que a rotina de prazo não aprova sozinha: a equipe decide. Pedidos antigos ficam 0 (fluxo comum).
+        # Só uma marca: o CPF/CNPJ não é copiado para cá, a comparação é feita por JOIN em `assinantes`.
+        "ALTER TABLE pedidos_reembolso ADD COLUMN revisao_manual INTEGER NOT NULL DEFAULT 0",
+    ),
 ]
 
 

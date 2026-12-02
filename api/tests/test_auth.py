@@ -161,7 +161,7 @@ def test_email_do_codigo_por_smtp(monkeypatch):
         def __exit__(self, *a): return False
         def starttls(self, context): enviados.append("starttls")
         def login(self, u, p): enviados.append(("login", u))
-        def send_message(self, m): enviados.append(m)
+        def send_message(self, m, to_addrs=None): enviados.append(m)  # PLAN-002 T2: o envelope agora vai em to_addrs
 
     monkeypatch.setenv("SMTP_HOST", "smtp.teste.local")
     monkeypatch.setenv("SMTP_USER", "usuario")

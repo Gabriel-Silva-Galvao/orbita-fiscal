@@ -34,8 +34,9 @@ CREATE TABLE IF NOT EXISTS contatos (
 );
 """
 
-# Mesmo regex seguro de app/auth.py (sem ReDoS) e o mesmo contador com memória limitada (ARES-SEC-016).
-from app.auth import EMAIL_RE, Limitador  # noqa: E402
+# Mesma validação segura de app/auth.py (sem ReDoS, um único endereço ASCII: ARES-SEC-009), o mesmo contador com memória
+# limitada (ARES-SEC-016) e a mesma função de IP e de destino normalizado.
+from app.auth import Limitador, email_valido, ip_do_cliente, normalizar_destino  # noqa: E402
 JANELA, MAXIMO = 3600, 5
 # ARES-QA-002: nome e empresa vão para o assunto e o texto do e-mail; quebra de linha ali fazia o EmailMessage
 # recusar o cabeçalho (ValueError), a rota responder 500 e a mensagem se perder. Caractere de controle é recusado.
@@ -69,19 +70,24 @@ def criar_router() -> APIRouter:
         nome, empresa = dados.nome.strip(), dados.empresa.strip()
         email, msg = dados.email.strip().lower(), dados.mensagem.strip()
         if (len(nome) < 2 or len(empresa) < 2 or CONTROLE.search(nome) or CONTROLE.search(empresa)
-                or not EMAIL_RE.match(email) or len(msg) < 10):
+                or not email_valido(email) or len(msg) < 10):
             return JSONResponse(
                 {"codigo": "dados_invalidos", "descricao": "Preencha nome, empresa, um e-mail válido e a mensagem."},
                 status_code=422,
             )
-        ip = req.client.host if req.client else "?"
-        if por_ip.bloqueado(ip, MAXIMO) or por_destino.bloqueado(email, MAXIMO):
+        ip = ip_do_cliente(req)
+        # ARES-SEC-022: conferir e registrar numa operação atômica só (`tentar`). Se o segundo limite recusa, a vaga
+        # do primeiro é devolvida: pedido recusado não gasta cota do IP. ARES-SEC-009: o destino do limite é o
+        # normalizado (sem `+etiqueta`, sem pontos do Gmail); o e-mail gravado e o enviado continuam os digitados.
+        recusado = not por_ip.tentar(ip, MAXIMO)
+        if not recusado and not por_destino.tentar(normalizar_destino(email), MAXIMO):
+            por_ip.desfazer(ip)
+            recusado = True
+        if recusado:
             return JSONResponse(
                 {"codigo": "muitas_mensagens", "descricao": "Muitas mensagens em pouco tempo. Tente de novo mais tarde."},
                 status_code=429,
             )
-        por_ip.falhou(ip, MAXIMO)
-        por_destino.falhou(email, MAXIMO)
 
         # Grava antes de enviar: se o envio falhar, a mensagem continua registrada (ARES-QA-002).
         banco = req.app.state.banco

@@ -1,8 +1,8 @@
 """Conta e login da Órbita (etapa 7a): e-mail e senha, sempre com código de 6 dígitos por e-mail.
 
 Contrato usado pelo site (src/pages/entrar.astro e src/middleware.ts), com base em /auth:
-  POST /auth/cadastro         {nome, email, senha, plano?} -> 202 código enviado | 409 e-mail já tem conta
-  POST /auth/login            {email, senha}               -> 202 código enviado | 401 não confere
+  POST /auth/cadastro         {nome, email, senha, plano?} -> 202 código enviado | 409 e-mail já tem conta | 429 muitos_envios
+  POST /auth/login            {email, senha}               -> 202 código enviado | 401 não confere | 429 (10 falhas por e-mail+IP)
   POST /auth/codigo           {codigo, manter?}            -> 200 sessão criada (cookie)
                                                               | 400 {tentativas_restantes} | 410 expirado | 429 sem tentativas
   POST /auth/codigo/reenviar  {}                           -> 202 | 429 espere 60 s | 410 sem desafio
@@ -39,9 +39,11 @@ import logging
 import re
 import secrets
 import sqlite3
+import threading
 import time
 import uuid
 from collections import deque
+from email.utils import getaddresses
 from typing import Callable
 
 from fastapi import APIRouter, Cookie, HTTPException, Request, Response
@@ -65,13 +67,79 @@ SESSAO_VALIDADE = 30 * 24 * 3600
 SESSAO_CURTA = 12 * 3600  # sem "manter conectado"
 ULTIMO_USO_PASSO = 60  # grava o último uso no máximo uma vez por minuto
 LOGIN_JANELA, LOGIN_MAX_FALHAS = 15 * 60, 10
+LOGIN_MAX_FALHAS_EMAIL = 50  # ARES-SEC-020: teto por e-mail (todos os IPs); só vale para IP que já falhou para ele
+# PLAN-002 T3 (ARES-SEC-019 / ARES-SEC-028): envio de código a um endereço escolhido pelo cliente (cadastro, reenvio, troca
+# de e-mail). Por (destino normalizado, IP) 3 e por IP 20, em 15 minutos; teto de 10 por hora por destino, que SÓ vale para
+# um IP que já pediu aquele destino na janela do par (senão pedidos de terceiros trancariam a vítima fora do cadastro).
+ENVIO_PAR_MAX, ENVIO_IP_MAX = 3, 20
+ENVIO_DESTINO_MAX, ENVIO_DESTINO_JANELA = 10, 3600
 SENHA_ATUAL_MAX_FALHAS = 5  # ARES-SEC-018: senha atual errada na troca de senha/e-mail, por conta, na mesma janela
-CODIGO_MAX_FALHAS_CONTA = 10  # ARES-SEC-002: códigos errados por e-mail, somando todos os desafios, na mesma janela
+# ARES-SEC-002 / ARES-SEC-032: códigos errados na mesma janela, somando todos os desafios de uma FINALIDADE, com política
+# explícita por finalidade (PLAN-006 D1, FINAL-REVIEW-3 B1):
+# - login, senha, email: teto ABSOLUTO por (finalidade, e-mail), de qualquer IP (CODIGO_TETO_ABSOLUTO). O desafio só nasce
+#   com a senha ou a sessão, então um anônimo não o enche; o código é o 2FA, e trocar de IP não dá chutes novos.
+# - cadastro: um anônimo cria desafio para o e-mail de OUTRA pessoa, então o teto absoluto trancaria a vítima (SEC-032).
+#   Por (e-mail, IP) 10 (CODIGO_MAX_FALHAS_CONTA); teto por e-mail 50 (CODIGO_MAX_FALHAS_EMAIL) que só recusa um IP que já
+#   errou para aquele e-mail (mesmo desenho do ARES-SEC-020).
+CODIGO_TETO_ABSOLUTO = 10
+FINALIDADES_COM_TETO_ABSOLUTO = frozenset({"login", "senha", "email"})
+CODIGO_MAX_FALHAS_CONTA = 10
+CODIGO_MAX_FALHAS_EMAIL = 50
 # Segurança (26/11/2026): o regex antigo, r"^[^@\s]+@[^@\s]+\.[^@\s]+$", voltava atrás em tempo quadrático num domínio
 # longo cheio de pontos (ReDoS) e, como o regex segura o GIL, travava a API inteira. Este não volta atrás: os pedaços do
 # domínio não contêm ponto, e o ponto é literal entre eles. Além disso, o e-mail passa por limite de tamanho antes.
+#
+# PLAN-002 T2 (ARES-SEC-009): o regex da 26/11 aceitava `,` `<` `>` `"` `;` e encoded-word (`=?utf-8?q?...?=`), então um
+# "e-mail" podia virar dois destinatários (o EmailMessage decodifica o encoded-word no cabeçalho To). Agora é lista
+# positiva, só ASCII: parte local dot-atom (sem `=?`, até 64) e domínio com rótulos LDH (`xn--` vale; TLD de 2+ letras ou
+# `xn--`). IDN em Unicode precisa vir em punycode (PR-03 do plano). O tamanho total (EMAIL_MAX) é conferido DENTRO do
+# regex, antes de qualquer outra coisa, e `\Z` (não `$`) impede aceitar uma quebra de linha no fim.
 EMAIL_MAX = 254
-EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s.]{1,63}(?:\.[^@\s.]{1,63})+$")
+_ATEXT = r"[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]"
+_ROTULO = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+EMAIL_RE = re.compile(
+    rf"^(?=[\s\S]{{1,{EMAIL_MAX}}}\Z)"  # tamanho total
+    rf"(?=[^@]{{1,64}}@)(?![^@]{{0,64}}=\?)"  # parte local de até 64 caracteres, sem encoded-word
+    rf"{_ATEXT}+(?:\.{_ATEXT}+)*@"
+    rf"(?:{_ROTULO}\.)+(?:[A-Za-z]{{2,63}}|xn--[A-Za-z0-9-]{{1,59}})\Z"
+)
+
+
+def email_valido(texto: object) -> bool:
+    """Um único endereço ASCII simples (regex acima) que o parser de e-mail da biblioteca padrão também lê como UM
+    endereço, sem nome de exibição. É a validação das bordas (contato, cadastro, troca de e-mail) e do `correio.enviar`."""
+    if not isinstance(texto, str) or not EMAIL_RE.match(texto):
+        return False
+    return getaddresses([texto]) == [("", texto)]
+
+
+_GMAIL = ("gmail.com", "googlemail.com")
+
+
+def normalizar_destino(email: str) -> str:
+    """Chave de LIMITE para "a mesma caixa": minúsculas, sem `+etiqueta` e, no Gmail, sem pontos na parte local
+    (googlemail.com = gmail.com). Nunca é o endereço a que se envia (PR-04): o e-mail gravado e o enviado são os digitados."""
+    e = email.strip().lower()
+    local, _, dominio = e.rpartition("@")
+    if not local:
+        return e
+    dominio = "gmail.com" if dominio in _GMAIL else dominio
+    base = local.split("+", 1)[0] or local  # "+x@dominio": sem nada antes do "+", mantém a parte local inteira
+    if dominio == "gmail.com":
+        base = base.replace(".", "") or base
+    return f"{base}@{dominio}"
+
+
+def ip_do_cliente(req: Request) -> str:
+    """IP do cliente para os limites por IP (um lugar só: contato, cadastro, login, envio de código).
+
+    Devolve `req.client.host`, que é o IP da conexão TCP. A API NÃO lê `X-Forwarded-For` por conta própria. Atrás de um
+    proxy, o uvicorn só reescreve `client.host` com o cabeçalho quando o proxy está em `--forwarded-allow-ips` (padrão:
+    127.0.0.1) e o `--proxy-headers` está ligado; configurar isso errado faz todo cliente parecer o mesmo IP (bloqueio
+    coletivo) ou deixa um cliente escolher o próprio "IP" (limite contornável): ARES-SEC-030, ver docs/ciberseguranca.md
+    §4.2. Sem cliente (teste ou socket Unix), devolve "?"."""
+    return req.client.host if req.client else "?"
+
 
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS usuarios (
@@ -242,6 +310,9 @@ class Limitador:
         self.janela = janela
         self.filas: dict[str, deque] = {}
         self._escritas = 0
+        # ARES-SEC-022 (PLAN-002 T1): sem trava, "conferir" e "registrar" eram dois passos, e uma rajada paralela passava
+        # inteira pela conferência antes da primeira falha ser registrada. RLock: `falhou` pode chamar `varrer`.
+        self._trava = threading.RLock()
 
     @staticmethod
     def _k(chave: str) -> str:
@@ -258,26 +329,67 @@ class Limitador:
             return 0
         return len(q)
 
-    def bloqueado(self, chave: str, maximo: int) -> bool:
-        return self._podar(self._k(chave), time.time()) >= maximo
-
-    def falhou(self, chave: str, maximo: int) -> None:
-        k, agora = self._k(chave), time.time()
-        self._podar(k, agora)
+    def _registrar(self, k: str, maximo: int, agora: float) -> None:
         self.filas.setdefault(k, deque(maxlen=maximo)).append(agora)
         self._escritas += 1
         if self._escritas % self.VARRER_A_CADA == 0 or len(self.filas) > self.TETO_CHAVES:
             self.varrer()
 
+    def bloqueado(self, chave: str, maximo: int) -> bool:
+        """Só lê (não cria chave). Para decidir e registrar de uma vez, use `tentar`."""
+        with self._trava:
+            return self._podar(self._k(chave), time.time()) >= maximo
+
+    def tentar(self, chave: str, maximo: int) -> bool:
+        """Confere e registra numa seção crítica só: devolve True e conta uma tentativa se ainda há espaço na janela;
+        False (sem registrar nada) se a chave já atingiu o teto. É a operação que o login, a senha atual, o código e o
+        contato usam, reservando a tentativa ANTES do trabalho caro (scrypt, comparação do código)."""
+        k, agora = self._k(chave), time.time()
+        with self._trava:
+            if self._podar(k, agora) >= maximo:
+                return False
+            self._registrar(k, maximo, agora)
+            return True
+
+    def tentar_e_ver(self, chave: str, maximo: int) -> tuple[bool, bool]:
+        """Como `tentar`, mas devolve também se a chave JÁ tinha registros antes desta chamada, lido na MESMA seção crítica
+        (ARES-SEC-031: ler "este IP já falhou?" com `bloqueado` e reservar com `tentar` eram duas seções, e uma rajada de um
+        IP novo via "limpo" em todas as requisições). Devolve (reservou, havia_antes); recusado => (False, True)."""
+        k, agora = self._k(chave), time.time()
+        with self._trava:
+            n = self._podar(k, agora)
+            if n >= maximo:
+                return False, n > 0
+            self._registrar(k, maximo, agora)
+            return True, n > 0
+
+    def falhou(self, chave: str, maximo: int) -> None:
+        k, agora = self._k(chave), time.time()
+        with self._trava:
+            self._podar(k, agora)
+            self._registrar(k, maximo, agora)
+
+    def desfazer(self, chave: str) -> None:
+        """Devolve a tentativa mais recente da chave (quando a reserva de outro limite não saiu)."""
+        k = self._k(chave)
+        with self._trava:
+            q = self.filas.get(k)
+            if q:
+                q.pop()
+                if not q:
+                    del self.filas[k]
+
     def zerar(self, chave: str) -> None:
-        self.filas.pop(self._k(chave), None)
+        with self._trava:
+            self.filas.pop(self._k(chave), None)
 
     def varrer(self) -> None:
-        agora = time.time()
-        for k in list(self.filas):
-            self._podar(k, agora)
-        if len(self.filas) > self.TETO_CHAVES:
-            log.warning("Limitador de login com %d chaves ativas (acima de %d): possível ataque de volume", len(self.filas), self.TETO_CHAVES)
+        with self._trava:
+            agora = time.time()
+            for k in list(self.filas):
+                self._podar(k, agora)
+            if len(self.filas) > self.TETO_CHAVES:
+                log.warning("Limitador de login com %d chaves ativas (acima de %d): possível ataque de volume", len(self.filas), self.TETO_CHAVES)
 
 
 def _erro(status: int, codigo: str, descricao: str, **extra) -> JSONResponse:
@@ -288,6 +400,12 @@ def criar_router(enviar: Callable[[str, str], None] | None = None) -> APIRouter:
     r = APIRouter(prefix="/auth", tags=["Conta e login"])
     falhas = Limitador(LOGIN_JANELA)
     r.limitador = falhas  # main.py guarda em app.state.limitador_login (observação e testes)
+    # Limites de ENVIO de código: contadores próprios, separados dos do login (prefixos e instâncias diferentes), para um
+    # limite não alimentar o outro. `envios`: janela de 15 min (par destino+IP e IP); `envios_destino`: janela de 1 hora.
+    envios = Limitador(LOGIN_JANELA)
+    envios_destino = Limitador(ENVIO_DESTINO_JANELA)
+    r.limitador_envios = envios
+    falhas_por_email = Limitador(LOGIN_JANELA)  # ARES-SEC-020: teto de senhas erradas por e-mail, somando todos os IPs
 
     def banco(req: Request):
         return req.app.state.banco
@@ -300,6 +418,9 @@ def criar_router(enviar: Callable[[str, str], None] | None = None) -> APIRouter:
     def novo_desafio(req: Request, resp: Response, finalidade: str, email: str, nome=None, senha_hash=None, usuario_id=None) -> dict:
         token, codigo = secrets.token_urlsafe(32), f"{secrets.randbelow(10**6):06d}"
         agora = time.time()
+        # ARES-SEC-019: desafio vencido não serve a mais nada; apagar aqui impede a tabela de crescer com o abuso
+        # (a rotina diária de limpeza continua, mas um dia de pedidos já enchia a tabela).
+        banco(req).executar("DELETE FROM desafios WHERE expira < ?", agora)
         banco(req).executar(
             "INSERT INTO desafios (token_hash, finalidade, email, nome, senha_hash, codigo_hash, expira, tentativas, enviado_em, usuario_id)"
             " VALUES (?,?,?,?,?,?,?,?,?,?)",
@@ -316,19 +437,94 @@ def criar_router(enviar: Callable[[str, str], None] | None = None) -> APIRouter:
     def desafio_atual(req: Request, token: str | None) -> dict | None:
         return banco(req).um("SELECT * FROM desafios WHERE token_hash=?", _sha(token)) if token else None
 
-    def limite_login(chave: str, maximo: int = LOGIN_MAX_FALHAS) -> bool:
-        return falhas.bloqueado(chave, maximo)
+    def chaves_de_codigo(email: str, ip: str, finalidade: str, usuario_id: str | None = None) -> tuple[str, str]:
+        """ARES-SEC-032: chaves do teto de códigos errados. Por FINALIDADE (um desafio de cadastro, que qualquer anônimo
+        cria para o e-mail de outra pessoa, nunca gasta o teto do login). Devolve (chave do par (e-mail, IP), chave do
+        teto por e-mail); prefixos disjuntos dos do login e do envio. O par só é usado em `cadastro`; nas finalidades de
+        FINALIDADES_COM_TETO_ABSOLUTO só a chave do teto conta (sem depender do IP).
+        ARES-SEC-040: na finalidade `email`, `email` é o DESTINO da troca (qualquer conta pode escolher o endereço de outra
+        pessoa), então a chave do teto é a CONTA (`usuario_id` do desafio). Chaveado pelo destino, os erros de uma conta
+        trancavam o código certo de outra que trocava para o mesmo endereço. Em login e senha, `email` já é o da conta."""
+        alvo = usuario_id if finalidade == "email" and usuario_id else email
+        return f"codigo:{finalidade}:{email}|{ip}", f"codigo-email:{finalidade}:{alvo}"
+
+    def codigos_esgotados(email: str, ip: str, finalidade: str, usuario_id: str | None = None) -> bool:
+        """Só lê. login/senha/email: o teto absoluto por (finalidade, conta) está cheio (qualquer IP)? cadastro: este IP já
+        errou códigos demais para este e-mail (10), ou já errou algum e o teto por e-mail (50) está cheio? (Um IP que nunca
+        errou para ele não é recusado pelo teto por e-mail.)"""
+        par, teto = chaves_de_codigo(email, ip, finalidade, usuario_id)
+        if finalidade in FINALIDADES_COM_TETO_ABSOLUTO:
+            return falhas_por_email.bloqueado(teto, CODIGO_TETO_ABSOLUTO)
+        if falhas.bloqueado(par, CODIGO_MAX_FALHAS_CONTA):
+            return True
+        return falhas.bloqueado(par, 1) and falhas_por_email.bloqueado(teto, CODIGO_MAX_FALHAS_EMAIL)
+
+    def reservar_chute(email: str, ip: str, finalidade: str, usuario_id: str | None = None) -> tuple[str, str | None] | None:
+        """ARES-SEC-022 / ARES-SEC-031: reserva atomicamente um chute de código ANTES de compará-lo, pela política da
+        finalidade (ver CODIGO_TETO_ABSOLUTO). Devolve None se recusado (nada fica reservado), ou (chave do teto, chave do
+        par ou None) para `liberar_chute`. Um lugar só para a política, em vez de repetida em cada chamador (FR3-05)."""
+        par, teto = chaves_de_codigo(email, ip, finalidade, usuario_id)
+        if finalidade in FINALIDADES_COM_TETO_ABSOLUTO:
+            # Teto absoluto: o IP não entra na conta, nem para "IP sujo". Só chutes errados ficam registrados (o acerto devolve).
+            return (teto, None) if falhas_por_email.tentar(teto, CODIGO_TETO_ABSOLUTO) else None
+        reservou, sujo = falhas.tentar_e_ver(par, CODIGO_MAX_FALHAS_CONTA)
+        if not reservou:
+            return None
+        if sujo:
+            if not falhas_por_email.tentar(teto, CODIGO_MAX_FALHAS_EMAIL):
+                falhas.desfazer(par)
+                return None
+        else:
+            falhas_por_email.falhou(teto, CODIGO_MAX_FALHAS_EMAIL)  # conta no teto sem poder ser recusado por ele
+        return teto, par
+
+    def liberar_chute(reserva: tuple[str, str | None], acertou: bool) -> None:
+        """Devolve a reserva de um chute que não é falha: acertou (o par também zera) ou o desafio esgotou em paralelo."""
+        teto, par = reserva
+        if par is not None:
+            (falhas.zerar if acertou else falhas.desfazer)(par)
+        falhas_por_email.desfazer(teto)  # nunca zera o teto: os erros de outros chutes (e IPs) continuam contando
+
+    def pode_enviar_codigo(req: Request, destino: str) -> JSONResponse | None:
+        """ARES-SEC-019 / ARES-SEC-028: limite de envio de código a um endereço escolhido pelo cliente. Chamada ANTES de
+        qualquer escrita ou envio, em cadastro, reenvio e troca de e-mail. Devolve a resposta 429 `muitos_envios` ou None.
+
+        - (destino normalizado, IP): 3 em 15 min; IP: 20 em 15 min (soma de todos os destinos);
+        - teto por destino: 10 por hora, mas SÓ recusa um IP que já pediu aquele destino na janela do par. Um IP que
+          nunca pediu aquele destino conta no teto sem ser recusado: terceiros não conseguem, com pedidos próprios,
+          impedir que a vítima receba o código a partir do IP dela (ARES-SEC-028).
+        As chaves têm prefixo `envio…` e ficam em instâncias próprias: não somam com as do login nem as do código."""
+        ip, dest = ip_do_cliente(req), normalizar_destino(destino)
+        par, por_ip, por_dest = f"envio:{dest}|{ip}", f"envio-ip:{ip}", f"envio-destino:{dest}"
+        # ARES-SEC-031: "este IP já pediu este destino na janela?" é lido na mesma seção crítica que reserva o pedido.
+        reservou, conhecido = envios.tentar_e_ver(par, ENVIO_PAR_MAX)
+        limite = None
+        if not reservou:
+            limite, chave = "destino+ip", par
+        elif not envios.tentar(por_ip, ENVIO_IP_MAX):
+            envios.desfazer(par)
+            limite, chave = "ip", por_ip
+        elif conhecido and not envios_destino.tentar(por_dest, ENVIO_DESTINO_MAX):
+            envios.desfazer(par)
+            envios.desfazer(por_ip)
+            limite, chave = "destino", por_dest
+        if limite:
+            log.info("Limite de envio de código (%s) atingido, chave %s", limite, Limitador._k(chave))  # nunca e-mail/IP em claro
+            return _erro(429, "muitos_envios", "Muitos códigos pedidos. Espere alguns minutos para pedir outro.")
+        if not conhecido:
+            envios_destino.falhou(por_dest, ENVIO_DESTINO_MAX)  # conta no teto, sem poder ser recusado por ele
+        return None
 
     def senha_atual_confere(req: Request, usuario_id: str, senha: str) -> JSONResponse | None:
         """ARES-SEC-018: a troca de senha (e a de e-mail) conferia a senha atual sem limite, o que permitia adivinhá-la
         por força bruta com uma sessão roubada, contornando o limite do login. Agora conta os erros por conta: no
         5º erro em 15 minutos, 429 até a janela passar (mesmo com a senha certa)."""
         chave = f"conta:{usuario_id}"
-        if limite_login(chave, SENHA_ATUAL_MAX_FALHAS):
+        # ARES-SEC-022: a tentativa é reservada antes do scrypt (conferir e registrar numa operação só) e devolvida no acerto.
+        if not falhas.tentar(chave, SENHA_ATUAL_MAX_FALHAS):
             return _erro(429, "muitas_tentativas", "Muitas tentativas com a senha atual. Espere alguns minutos.")
         u = banco(req).um("SELECT senha_hash FROM usuarios WHERE id=?", usuario_id)
         if not confere_senha(senha, u["senha_hash"]):
-            falhas.falhou(chave, SENHA_ATUAL_MAX_FALHAS)
             return _erro(401, "senha_atual", "A senha atual não confere.")
         falhas.zerar(chave)
         return None
@@ -336,10 +532,15 @@ def criar_router(enviar: Callable[[str, str], None] | None = None) -> APIRouter:
     @r.post("/cadastro", status_code=202)
     def cadastro(dados: Cadastro, req: Request, resp: Response):
         email, nome = dados.email.strip().lower(), dados.nome.strip()
-        if not nome or not EMAIL_RE.match(email):
+        if not nome or not email_valido(email):
             return _erro(422, "dados_invalidos", "Informe nome e um e-mail válido.")
         if len(dados.senha) < 8:
             return _erro(422, "senha_curta", "A senha precisa ter pelo menos 8 caracteres.")
+        # ARES-SEC-019: o limite de envio vem ANTES da conferência de existência, para o 409 também não ser um
+        # enumerador de contas sem limite (o 409 em si continua como está: decisão do dono, ARES-SEC-007).
+        limitado = pode_enviar_codigo(req, email)
+        if limitado:
+            return limitado
         if banco(req).um("SELECT 1 FROM usuarios WHERE email=?", email):
             return _erro(409, "email_em_uso", "Esse e-mail já tem conta.")
         return novo_desafio(req, resp, "cadastro", email, nome, hash_senha(dados.senha))
@@ -347,18 +548,37 @@ def criar_router(enviar: Callable[[str, str], None] | None = None) -> APIRouter:
     @r.post("/login", status_code=202)
     def login(dados: Login, req: Request, resp: Response):
         email = dados.email.strip().lower()
-        if limite_login(email):
+        # ARES-SEC-020 (PLAN-002 T4): a chave era só o e-mail, então 10 senhas erradas de QUALQUER pessoa trancavam o dono.
+        # Agora a chave dura é (e-mail, IP): falhas de outro IP nunca bloqueiam o dono. O teto por e-mail (50, soma de
+        # todos os IPs) só recusa um IP que já falhou para aquele e-mail na janela; um IP limpo continua sendo avaliado
+        # (a senha certa dele passa; o 2FA por e-mail continua obrigatório). Contadores próprios (prefixo `login`),
+        # separados dos do envio de código (cadastro).
+        par, teto = f"login:{email}|{ip_do_cliente(req)}", f"login-email:{email}"
+        # ARES-SEC-022: reserva a tentativa ANTES do scrypt (atômico); o acerto abaixo desfaz a reserva. Quem passou do
+        # teto recebe 429 sem gastar scrypt. ARES-SEC-031: "este IP já falhou para este e-mail?" (`sujo`) é lido na mesma
+        # seção crítica da reserva, senão uma rajada de um IP novo via "limpo" em todas as requisições.
+        reservou, sujo = falhas.tentar_e_ver(par, LOGIN_MAX_FALHAS)
+        if not reservou:
             return _erro(429, "muitas_tentativas", "Muitas tentativas. Espere alguns minutos.")
+        if sujo:
+            if not falhas_por_email.tentar(teto, LOGIN_MAX_FALHAS_EMAIL):
+                falhas.desfazer(par)
+                return _erro(429, "muitas_tentativas", "Muitas tentativas. Espere alguns minutos.")
+        else:
+            falhas_por_email.falhou(teto, LOGIN_MAX_FALHAS_EMAIL)  # conta no teto sem poder ser recusado por ele
         u = banco(req).um("SELECT * FROM usuarios WHERE email=?", email)
         senha_ok = confere_senha(dados.senha, u["senha_hash"] if u else SENHA_FICTICIA)  # sempre roda o scrypt
         if not u or not senha_ok:
-            falhas.falhou(email, LOGIN_MAX_FALHAS)
             return _erro(401, "credenciais", "E-mail ou senha não conferem.")
-        falhas.zerar(email)
+        falhas.zerar(par)
+        falhas_por_email.desfazer(teto)  # a reserva do teto era de uma tentativa que acertou: não é falha
         if u["situacao"] != "ativa":
             return _erro(403, "conta_suspensa", "Esta conta está suspensa. Fale com a equipe da Órbita pelo e-mail do suporte.")
-        if limite_login(f"codigo:{email}", CODIGO_MAX_FALHAS_CONTA):
-            # ARES-SEC-002: conta com códigos errados demais na janela não ganha desafio novo (nem mais 5 chutes).
+        if codigos_esgotados(email, ip_do_cliente(req), "login"):
+            # ARES-SEC-002 / PLAN-006 D1: com o teto ABSOLUTO de códigos de login errados deste e-mail cheio (qualquer IP, só
+            # chutes errados de desafios de login), ninguém ganha desafio novo (nem mais 5 chutes). Só chega aqui quem já
+            # passou da senha; desafios de cadastro (SEC-032) têm outra chave e não contam. O limite de SENHAS (SEC-020)
+            # acima continua por (e-mail, IP): o dono, de outro IP, passa da senha; é o 2FA que fica fechado.
             return _erro(429, "muitas_tentativas", "Muitos códigos errados. Espere alguns minutos para pedir outro.")
         return novo_desafio(req, resp, "login", email)
 
@@ -368,19 +588,28 @@ def criar_router(enviar: Callable[[str, str], None] | None = None) -> APIRouter:
             return _erro(410, "expirado", "O código expirou. Peça outro.")
         if d["tentativas"] <= 0:
             return _erro(429, "sem_tentativas", "Muitas tentativas. Peça um código novo.")
-        # ARES-SEC-002: além das 5 tentativas de cada desafio, um teto por e-mail somando todos os desafios; sem ele,
-        # cada login novo dava mais 5 chutes e o código de 6 dígitos caía por força bruta com a senha já descoberta.
-        conta = f"codigo:{d['email']}"
-        if limite_login(conta, CODIGO_MAX_FALHAS_CONTA):
+        # ARES-SEC-002: além das 5 tentativas de cada desafio, um teto somando todos os desafios; sem ele, cada login novo
+        # dava mais 5 chutes e o código de 6 dígitos caía por força bruta com a senha já descoberta.
+        # ARES-SEC-032 / PLAN-006 D1: o teto depende da finalidade (ver CODIGO_TETO_ABSOLUTO). login/senha/email: absoluto
+        # por (finalidade, e-mail), de qualquer IP (o PLAN-005 C1 o tinha enfraquecido para "por IP", e cada IP novo dava
+        # 10 chutes novos). cadastro: por (e-mail, IP) com teto por e-mail só contra IP que já errou, porque um anônimo
+        # cria desafio de cadastro com o e-mail da vítima e um teto absoluto a trancaria fora (SEC-032).
+        # ARES-SEC-022 / ARES-SEC-031: cada chute reserva uma tentativa ANTES de ser comparado, nos limites e de forma
+        # atômica (UPDATE condicional + rowcount no desafio; `tentar`/`tentar_e_ver` nos contadores).
+        reserva = reservar_chute(d["email"], ip_do_cliente(req), d["finalidade"], d["usuario_id"])
+        if reserva is None:
             return _erro(429, "sem_tentativas", "Muitos códigos errados. Espere alguns minutos para pedir outro.")
+        b = banco(req)
+        if b.executar("UPDATE desafios SET tentativas=tentativas-1 WHERE token_hash=? AND tentativas>0", d["token_hash"]) == 0:
+            liberar_chute(reserva, acertou=False)  # o desafio acabou de esgotar (ou sumiu) em outra requisição: este chute não conta
+            return _erro(429, "sem_tentativas", "Muitas tentativas. Peça um código novo.")
         if not hmac.compare_digest(_sha(codigo.strip()), d["codigo_hash"]):
-            falhas.falhou(conta, CODIGO_MAX_FALHAS_CONTA)
-            restantes = d["tentativas"] - 1
-            banco(req).executar("UPDATE desafios SET tentativas=? WHERE token_hash=?", restantes, d["token_hash"])
+            atual = b.um("SELECT tentativas FROM desafios WHERE token_hash=?", d["token_hash"])
+            restantes = atual["tentativas"] if atual else 0
             if restantes <= 0:
                 return _erro(429, "sem_tentativas", "Muitas tentativas. Peça um código novo.")
             return _erro(400, "codigo_errado", "Código incorreto.", tentativas_restantes=restantes)
-        falhas.zerar(conta)
+        liberar_chute(reserva, acertou=True)  # a reserva era de um chute que acertou: não é falha
         return None
 
     @r.post("/codigo")
@@ -401,6 +630,9 @@ def criar_router(enviar: Callable[[str, str], None] | None = None) -> APIRouter:
                 b.executar("INSERT INTO usuarios (id, email, nome, senha_hash) VALUES (?,?,?,?)", uid, d["email"], d["nome"], d["senha_hash"])
             except sqlite3.IntegrityError:  # ARES-QA-011: outro cadastro do mesmo e-mail entrou entre a conferência e o INSERT
                 return _erro(409, "email_em_uso", "Esse e-mail já tem conta.")
+            # ARES-SEC-032: a conta existe; os desafios de cadastro desse e-mail (inclusive os que terceiros abriram com ele)
+            # não servem mais a nada e não podem ficar para trás.
+            b.executar("DELETE FROM desafios WHERE email=? AND finalidade='cadastro'", d["email"])
         else:
             existente = b.um("SELECT id, situacao FROM usuarios WHERE email=?", d["email"])
             if existente["situacao"] != "ativa":
@@ -429,9 +661,23 @@ def criar_router(enviar: Callable[[str, str], None] | None = None) -> APIRouter:
         d = desafio_atual(req, orbita_desafio)
         if not d:
             return _erro(410, "expirado", "Entre de novo para receber outro código.")
+        if d["expira"] < time.time():
+            # ARES-SEC-041 / ARES-QA-026: desafio vencido não se renova (antes: 202, com 5 chutes e 10 min novos, sem conferir
+            # nada). Mesmo 410/"expirado" de /auth/codigo; o desafio vencido é apagado. Texto (decisão do dono): o mesmo do
+            # caso sem desafio nesta rota.
+            banco(req).executar("DELETE FROM desafios WHERE token_hash=?", d["token_hash"])
+            return _erro(410, "expirado", "Entre de novo para receber outro código.")
+        if d["finalidade"] == "cadastro" and banco(req).um("SELECT 1 FROM usuarios WHERE email=?", d["email"]):
+            # ARES-SEC-032: o e-mail virou conta depois do desafio; reenviar daria um desafio de cadastro novo a um e-mail
+            # que já tem dono (e mandaria código a ele). O desafio está morto: apaga e responde como desafio inexistente.
+            banco(req).executar("DELETE FROM desafios WHERE token_hash=?", d["token_hash"])
+            return _erro(410, "expirado", "Entre de novo para receber outro código.")
         espera = REENVIO_ESPERA - (time.time() - d["enviado_em"])
         if espera > 0:
             return _erro(429, "espere", "Espere para pedir outro código.", espere_segundos=int(espera) + 1)
+        limitado = pode_enviar_codigo(req, d["email"])  # ARES-SEC-019: o reenvio também conta no limite de envio
+        if limitado:
+            return limitado
         banco(req).executar("DELETE FROM desafios WHERE token_hash=?", d["token_hash"])
         # ARES-QA-010: sem o usuario_id, o desafio reenviado da troca de senha/e-mail não era mais "daquela conta" e o
         # /auth/confirmar sempre respondia 410.
@@ -479,10 +725,13 @@ def criar_router(enviar: Callable[[str, str], None] | None = None) -> APIRouter:
         if erro:
             return erro
         email = dados.email.strip().lower()
-        if not EMAIL_RE.match(email):
+        if not email_valido(email):
             return _erro(422, "dados_invalidos", "Informe um e-mail válido.")
         if email == s["email"]:
             return _erro(422, "email_igual", "Esse já é o seu e-mail.")
+        limitado = pode_enviar_codigo(req, email)  # ARES-SEC-019: antes da conferência de existência, como no cadastro
+        if limitado:
+            return limitado
         if banco(req).um("SELECT 1 FROM usuarios WHERE email=?", email):
             return _erro(409, "email_em_uso", "Esse e-mail já tem conta.")
         # O código vai para o e-mail NOVO: prova que a pessoa tem acesso a ele.
@@ -506,6 +755,9 @@ def criar_router(enviar: Callable[[str, str], None] | None = None) -> APIRouter:
             b.executar("UPDATE usuarios SET senha_hash=? WHERE id=?", d["senha_hash"], s["id"])
             # Senha nova: todas as outras sessões caem; esta continua (S13 do documento de segurança).
             b.executar("DELETE FROM sessoes WHERE usuario_id=? AND id<>?", s["id"], s["sessao_id"])
+            # ARES-SEC-041: quem tinha a senha antiga podia ter um desafio de login pendente (e renová-lo por /reenviar); a troca
+            # de senha também os encerra. Só apaga desafios: o teto de códigos errados (SEC-002) não é zerado.
+            b.executar("DELETE FROM desafios WHERE email=? AND finalidade='login'", s["email"])
             return {"ok": True, "trocou": "senha"}
         if b.um("SELECT 1 FROM usuarios WHERE email=?", d["email"]):
             return _erro(409, "email_em_uso", "Esse e-mail já tem conta.")
@@ -516,6 +768,8 @@ def criar_router(enviar: Callable[[str, str], None] | None = None) -> APIRouter:
         # ARES-SEC-017 / ARES-QA-012: como na troca de senha, as outras sessões caem; e o endereço antigo é avisado,
         # para o dono perceber se não foi ele.
         b.executar("DELETE FROM sessoes WHERE usuario_id=? AND id<>?", s["id"], s["sessao_id"])
+        # ARES-SEC-041: desafios de login do endereço antigo (já sem conta) não podem sobreviver à troca.
+        b.executar("DELETE FROM desafios WHERE email=? AND finalidade='login'", s["email"])
         avisar_troca_de_email(s["email"], d["email"], b)
         return {"ok": True, "trocou": "email", "email": d["email"]}
 

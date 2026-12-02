@@ -10,6 +10,7 @@ import logging
 import smtplib
 import ssl
 from email.message import EmailMessage
+from email.utils import getaddresses
 
 from app.config import get_settings
 
@@ -43,8 +44,29 @@ def montar(destino: str, codigo: str) -> EmailMessage:
     return m
 
 
+def _destinatario_unico(msg: EmailMessage) -> str | None:
+    """ARES-SEC-009: o endereço do cabeçalho `To`, se for EXATAMENTE um e passar em `email_valido`; senão None.
+
+    O `send_message(msg)` do smtplib tira os destinatários do cabeçalho; um `To` que vira dois endereços (vírgula, ponto
+    e vírgula, encoded-word que o EmailMessage decodifica) mandava a mensagem a um terceiro. Aqui nada disso passa, e o
+    envelope (`RCPT TO`) é fixado pelo chamador. Vale para o envio imediato e para a fila, que reenvia por esta função."""
+    from app.auth import email_valido  # tardio: auth importa este módulo
+
+    if msg["To"] is None:
+        return None
+    enderecos = getaddresses([str(msg["To"])])
+    if len(enderecos) != 1 or not email_valido(enderecos[0][1]):
+        return None
+    return enderecos[0][1]
+
+
 def enviar(msg: EmailMessage) -> bool:
-    """Envia pelo SMTP configurado. Devolve False sem SMTP (desenvolvimento) ou se o envio falhar (fica no log)."""
+    """Envia pelo SMTP configurado. Devolve False sem SMTP (desenvolvimento), se o destino não for um único endereço
+    válido ou se o envio falhar (fica no log)."""
+    destino = _destinatario_unico(msg)
+    if destino is None:
+        log.warning("Destino recusado no envio: %r", msg["To"])
+        return False
     s = get_settings()
     if not s.smtp_host:
         return False
@@ -54,13 +76,13 @@ def enviar(msg: EmailMessage) -> bool:
             with smtplib.SMTP_SSL(s.smtp_host, s.smtp_port, context=ctx, timeout=15) as c:
                 if s.smtp_user:
                     c.login(s.smtp_user, s.smtp_password)
-                c.send_message(msg)
+                c.send_message(msg, to_addrs=[destino])
         else:
             with smtplib.SMTP(s.smtp_host, s.smtp_port, timeout=15) as c:
                 c.starttls(context=ctx)
                 if s.smtp_user:
                     c.login(s.smtp_user, s.smtp_password)
-                c.send_message(msg)
+                c.send_message(msg, to_addrs=[destino])
         return True
     except (smtplib.SMTPException, OSError):
         log.exception("Falha ao enviar e-mail para %r pelo SMTP", msg["To"])

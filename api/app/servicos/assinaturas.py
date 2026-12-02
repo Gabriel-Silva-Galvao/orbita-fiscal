@@ -239,10 +239,20 @@ def assinar(
         except AsaasError as e:
             raise erro_asaas(e)
 
-        banco.executar(
-            "INSERT OR REPLACE INTO assinaturas (usuario_id, subscription_id, plano, forma, status_acesso, criada_em, final_cartao) VALUES (?, ?, ?, ?, 'pendente', ?, ?)",
-            usuario_id, sub["id"], plano, forma, hoje.isoformat(), cartao["numero"][-4:] if cartao else None,
-        )
+        # ARES-SEC-021: a linha de `assinaturas` é uma por conta; substituí-la apagava plano, subscription_id e
+        # reembolso_em da anterior. Copia para `assinaturas_anteriores` e substitui na mesma transação (ou as duas, ou nenhuma).
+        with banco.trava, banco.con:
+            banco.con.execute(
+                "INSERT INTO assinaturas_anteriores (usuario_id, subscription_id, plano, forma, status_acesso, criada_em,"
+                " primeira_paga_em, cancelada_em, acesso_ate, reembolso_em, final_cartao)"
+                " SELECT usuario_id, subscription_id, plano, forma, status_acesso, criada_em, primeira_paga_em,"
+                " cancelada_em, acesso_ate, reembolso_em, final_cartao FROM assinaturas WHERE usuario_id = ?",
+                (usuario_id,),
+            )
+            banco.con.execute(
+                "INSERT OR REPLACE INTO assinaturas (usuario_id, subscription_id, plano, forma, status_acesso, criada_em, final_cartao) VALUES (?, ?, ?, ?, 'pendente', ?, ?)",
+                (usuario_id, sub["id"], plano, forma, hoje.isoformat(), cartao["numero"][-4:] if cartao else None),
+            )
         registrar(banco, ator, usuario_id, "assinou", {"plano": plano, "forma": forma})
         # O webhook é quem libera. Se o pagamento já veio confirmado na resposta (cartão), aplica a mesma regra
         # na hora, de forma idempotente: o evento que chegar depois não muda nada.
@@ -377,9 +387,52 @@ def _avisar(banco: Banco, usuario_id: str, assunto: str, texto: str) -> None:
         emails.enviar_agora(banco, correio.texto_simples(t["email"], assunto, texto), "reembolso")
 
 
+def _so_digitos(coluna: str) -> str:
+    """Expressão SQL (só com nome de coluna fixo, nunca entrada do usuário) que tira a pontuação do CPF/CNPJ."""
+    return f"REPLACE(REPLACE(REPLACE({coluna}, '.', ''), '-', ''), '/', '')"
+
+
+# ARES-SEC-021 (decisão do dono, 01/12/2026: "segundo pedido de reembolso vai para a equipe"): há um pedido APROVADO da
+# mesma conta, ou de outra conta com o mesmo CPF/CNPJ em `assinantes`? Compara por JOIN, na hora: nenhuma cópia nova do
+# CPF é gravada. Conta o pedido aprovado de qualquer origem (inclui o reembolso `externo` feito direto no Asaas).
+_JA_TEVE_REEMBOLSO_APROVADO = f"""
+    SELECT 1 FROM pedidos_reembolso p
+    WHERE p.situacao = 'aprovado'
+      AND (:ignorar IS NULL OR p.id <> :ignorar)
+      AND (p.usuario_id = :conta
+           OR p.usuario_id IN (
+               SELECT outra.usuario_id FROM assinantes outra
+               JOIN assinantes esta ON {_so_digitos('outra.cpf_cnpj')} = {_so_digitos('esta.cpf_cnpj')}
+               WHERE esta.usuario_id = :conta AND {_so_digitos('esta.cpf_cnpj')} <> ''))
+    LIMIT 1
+"""
+
+
+def _tem_reembolso_aprovado(con: sqlite3.Connection, conta: str, ignorar_pedido: int | None = None) -> bool:
+    """Reincidência (SEC-021): a conta, ou outra com o mesmo CPF/CNPJ, tem um pedido aprovado (fora `ignorar_pedido`)?
+    Usada por `reembolsar` (quando o pedido nasce) e por `decidir_reembolso` na aprovação por prazo (SEC-038)."""
+    return con.execute(_JA_TEVE_REEMBOLSO_APROVADO, {"conta": conta, "ignorar": ignorar_pedido}).fetchone() is not None
+
+
+def _enviar_para_revisao_se_reincidente(banco: Banco, pedido_id: int, usuario_id: str) -> bool:
+    """ARES-SEC-038: a conferência de `reembolsar` só vê pedidos já aprovados quando o pedido nasce; dois pedidos do mesmo
+    CPF/CNPJ abertos ao mesmo tempo nascem os dois limpos. Refeita na hora de aprovar por prazo: se agora há outro pedido
+    aprovado, marca `revisao_manual = 1` na mesma transação da conferência e devolve True (o pedido fica em análise)."""
+    with banco.trava, banco.con:
+        if not _tem_reembolso_aprovado(banco.con, usuario_id, ignorar_pedido=pedido_id):
+            return False
+        banco.con.execute("UPDATE pedidos_reembolso SET revisao_manual = 1 WHERE id = ? AND situacao = 'em_analise'", (pedido_id,))
+        return True
+
+
 def reembolsar(banco: Banco, asaas: AsaasClient, ator: Ator, usuario_id: str, *, motivo: str | None = None, melhorar: str | None = None) -> dict:
     """Passo 6 (30/11/2026): cria o pedido em análise, guarda o questionário e a foto de uso e suspende o acesso.
-    Nada é estornado aqui: quem estorna é `decidir_reembolso` (equipe) ou a rotina, quando o prazo de análise vence."""
+    Nada é estornado aqui: quem estorna é `decidir_reembolso` (equipe) ou a rotina, quando o prazo de análise vence.
+
+    ARES-SEC-021: se a conta (ou outra com o mesmo CPF/CNPJ) já teve um pedido aprovado, o pedido nasce com
+    `revisao_manual = 1`: fica em análise e com o acesso suspenso como qualquer outro, mas `aprovar_vencidos` o ignora e
+    só a equipe decide. Nada é recusado, e a resposta (e o e-mail) é a mesma do pedido comum, para não virar um oráculo
+    de "este CPF já teve reembolso"."""
     ator.pode_agir_sobre(usuario_id)
     with uma_operacao_por_vez(banco, usuario_id):
         a = _assinatura(banco, usuario_id)
@@ -399,30 +452,38 @@ def reembolsar(banco: Banco, asaas: AsaasClient, ator: Ator, usuario_id: str, *,
         uso = json.dumps(resumo_de_uso(banco, usuario_id), ensure_ascii=False)
         prazo = dias_uteis_depois(date.today(), PRAZO_ANALISE_DIAS_UTEIS)
         with banco.trava, banco.con:
+            revisao_manual = 1 if _tem_reembolso_aprovado(banco.con, usuario_id) else 0
             cur = banco.con.execute(
                 "INSERT INTO reembolso_feedback (usuario_id, motivo, melhorar, uso_plugin) VALUES (?, ?, ?, ?)",
                 (usuario_id, motivo, melhorar or None, uso),
             )
             banco.con.execute(
-                "INSERT INTO pedidos_reembolso (usuario_id, situacao, status_anterior, prazo, feedback_id) VALUES (?, 'em_analise', ?, ?, ?)",
-                (usuario_id, a["status_acesso"], prazo.isoformat(), cur.lastrowid),
+                "INSERT INTO pedidos_reembolso (usuario_id, situacao, status_anterior, prazo, feedback_id, subscription_id, revisao_manual)"
+                " VALUES (?, 'em_analise', ?, ?, ?, ?, ?)",
+                (usuario_id, a["status_acesso"], prazo.isoformat(), cur.lastrowid, a["subscription_id"], revisao_manual),
             )
             banco.con.execute(
                 "UPDATE assinaturas SET status_acesso = ?, atualizado_em = datetime('now') WHERE usuario_id = ?",
                 (EM_ANALISE, usuario_id),
             )
         registrar(banco, ator, usuario_id, "pediu_reembolso", {"motivo": motivo, "prazo": prazo.isoformat()})
+    # Um texto só, para todo pedido: o aviso de aprovação automática valia só para o fluxo comum e seria falso nos
+    # pedidos em revisão manual; usá-lo apenas num caso, ou omiti-lo apenas no outro, denunciaria a reincidência.
     _avisar(banco, usuario_id, "Recebemos seu pedido de reembolso · Órbita",
-            "Olá,\n\nRecebemos seu pedido de reembolso. A equipe responde até "
-            f"{prazo.strftime('%d/%m/%Y')}; se não houver resposta até lá, ele é aprovado automaticamente.\n"
+            "Olá,\n\nRecebemos seu pedido de reembolso. A equipe analisa e responde por e-mail; a previsão é até "
+            f"{prazo.strftime('%d/%m/%Y')}.\n"
             "Enquanto o pedido está em análise, o acesso ao plugin fica suspenso.\n\nEquipe Órbita\n")
     return {"usuario_id": usuario_id, "status_acesso": EM_ANALISE, "pedido": pedido_de_reembolso(banco, usuario_id)}
 
 
 def decidir_reembolso(banco: Banco, asaas: AsaasClient, ator: Ator, pedido_id: int, *, aprovar: bool,
-                      motivo_recusa: str | None = None) -> dict:
+                      motivo_recusa: str | None = None, por_prazo: bool = False) -> dict:
     """Equipe (ou a rotina, por prazo) aprova ou recusa. Aprovar estorna as cobranças pagas e encerra a assinatura;
-    recusar exige um motivo da lista fechada e devolve o acesso como estava."""
+    recusar exige um motivo da lista fechada e devolve o acesso como estava.
+
+    `por_prazo` (só `aprovar_vencidos`, SEC-038): antes de estornar, refaz a conferência de reincidência sob a reserva
+    da conta. Se o pedido passou a ter reincidência, vira `revisao_manual = 1`, NADA é estornado nem decidido e a resposta
+    traz `enviado_para_equipe: True` (uso interno da rotina; nenhuma rota do cliente recebe isso)."""
     if ator.tipo == "cliente":
         raise ErroDeNegocio(403, "so_equipe", "Só a equipe decide pedidos de reembolso.")
     p = banco.um("SELECT usuario_id FROM pedidos_reembolso WHERE id = ?", pedido_id)
@@ -436,6 +497,8 @@ def decidir_reembolso(banco: Banco, asaas: AsaasClient, ator: Ator, pedido_id: i
         p = banco.um("SELECT * FROM pedidos_reembolso WHERE id = ?", pedido_id)
         if p["situacao"] != "em_analise":
             raise ErroDeNegocio(409, "ja_decidido", "Este pedido já foi decidido.")
+        if aprovar and por_prazo and (p["revisao_manual"] or _enviar_para_revisao_se_reincidente(banco, pedido_id, usuario_id)):
+            return {"pedido": pedido_de_reembolso(banco, usuario_id), "cobrancas_estornadas": [], "enviado_para_equipe": True}
         a = _assinatura(banco, usuario_id)
         pagas: list[dict] = []
         if aprovar:
@@ -479,15 +542,20 @@ def decidir_reembolso(banco: Banco, asaas: AsaasClient, ator: Ator, pedido_id: i
 
 
 def aprovar_vencidos(banco: Banco, asaas: AsaasClient, hoje: date | None = None) -> dict:
-    """Rotina: aprova os pedidos que passaram do prazo de análise sem decisão (ator sistema, "aprovado por prazo")."""
+    """Rotina: aprova os pedidos que passaram do prazo de análise sem decisão (ator sistema, "aprovado por prazo").
+    Pedido em revisão manual (SEC-021, `revisao_manual = 1`) nunca é aprovado por aqui: espera a decisão da equipe.
+    SEC-038: a reincidência é conferida de novo imediatamente antes de aprovar cada pedido (um aprovado nesta mesma rodada
+    já conta para o seguinte); quem passou a ter reincidência vira `revisao_manual = 1`, não é aprovado e não conta como falha."""
     hoje = hoje or date.today()
     ids = [r["id"] for r in banco.todos(
-        "SELECT id FROM pedidos_reembolso WHERE situacao = 'em_analise' AND prazo < ? ORDER BY id", hoje.isoformat())]
+        "SELECT id FROM pedidos_reembolso WHERE situacao = 'em_analise' AND revisao_manual = 0 AND prazo < ? ORDER BY id",
+        hoje.isoformat())]
     feitos = falhas = 0
     for i in ids:
         try:
-            decidir_reembolso(banco, asaas, Ator.sistema("aprovado por prazo"), i, aprovar=True)
-            feitos += 1
+            r = decidir_reembolso(banco, asaas, Ator.sistema("aprovado por prazo"), i, aprovar=True, por_prazo=True)
+            if not r.get("enviado_para_equipe"):
+                feitos += 1
         except ErroDeNegocio:
             falhas += 1
     return {"aprovados": feitos, "falhas": falhas}
@@ -508,10 +576,30 @@ def simular_pagamento(banco: Banco, asaas: AsaasClient, ator: Ator, usuario_id: 
     return resumo(banco, asaas, usuario_id)
 
 
+def _registrar_reembolso_externo(banco: Banco, subscription_id: str, sistema: Ator) -> None:
+    """ARES-QA-022: reembolso feito direto no Asaas (sem pedido nosso) entra no histórico como pedido `externo` aprovado.
+    Não grava quando o reembolso é nosso (acesso já `reembolsado` ou pedido em análise: o estorno que a decisão
+    pediu volta como PAYMENT_REFUNDED) nem repete para a mesma assinatura (um evento por cobrança estornada)."""
+    a = banco.um("SELECT usuario_id, status_acesso FROM assinaturas WHERE subscription_id = ?", subscription_id)
+    if not a or a["status_acesso"] in ("reembolsado", EM_ANALISE):
+        return
+    with banco.trava, banco.con:
+        if banco.con.execute(
+            "SELECT 1 FROM pedidos_reembolso WHERE subscription_id = ? AND origem = 'externo'", (subscription_id,)
+        ).fetchone():
+            return
+        banco.con.execute(
+            "INSERT INTO pedidos_reembolso (usuario_id, situacao, status_anterior, prazo, decidido_em, decidido_por_tipo,"
+            " decidido_por_id, subscription_id, origem) VALUES (?, 'aprovado', ?, ?, datetime('now'), ?, ?, ?, 'externo')",
+            (a["usuario_id"], a["status_acesso"], date.today().isoformat(), sistema.tipo, sistema.id, subscription_id),
+        )
+    registrar(banco, sistema, a["usuario_id"], "reembolso_externo", {"assinatura": subscription_id})
+
+
 def aplicar_evento(banco: Banco, nome: str, pagamento: dict, assinatura: dict) -> None:
     """Efeito de um evento do webhook do Asaas (ator = sistema)."""
     sid = pagamento.get("subscription") or assinatura.get("id")
-    if not sid:
+    if not sid or not isinstance(sid, str):  # ARES-QA-020: defesa em profundidade; a rota já recusa com 400
         return
     sistema = Ator.sistema("webhook_asaas")
     if nome in LIBERA:
@@ -519,6 +607,7 @@ def aplicar_evento(banco: Banco, nome: str, pagamento: dict, assinatura: dict) -
     elif nome in SUSPENDE:
         mudar_status(banco, sid, "suspenso", ator=sistema)
     elif nome == "PAYMENT_REFUNDED":
+        _registrar_reembolso_externo(banco, sid, sistema)  # antes do status mudar: precisa ver o estado de antes
         mudar_status(banco, sid, "reembolsado", ator=sistema)
     elif nome == "SUBSCRIPTION_DELETED":
         mudar_status(banco, sid, "cancelado", ator=sistema)

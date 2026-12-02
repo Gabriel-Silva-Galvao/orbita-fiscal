@@ -85,3 +85,99 @@ def test_banco_em_wal_e_com_espera(tmp_path):
 def test_a_api_sobe_com_o_banco_migrado(api):
     _, _, banco = api
     assert migracoes.versao_atual(banco.con) == migracoes.MIGRACOES[-1][0]
+
+
+def test_migracao_7_preserva_dados(tmp_path, monkeypatch):
+    """PLAN-002 / T7: banco já na versão 6, com assinatura e pedido de reembolso, recebe a 7 sem perder nada."""
+    completas = list(migracoes.MIGRACOES)
+    con = Banco(str(tmp_path / "v6.db")).con
+    monkeypatch.setattr(migracoes, "MIGRACOES", [m for m in completas if m[0] <= 6])
+    assert migracoes.aplicar(con) == [1, 2, 3, 4, 5, 6]
+    assert not {"assinaturas_anteriores"} & tabelas(con)
+    con.executescript(
+        """
+        INSERT INTO usuarios (id, email, nome, senha_hash) VALUES ('u1', 'ana@exemplo.test', 'Ana', 'h');
+        INSERT INTO assinantes (usuario_id, email, nome, cpf_cnpj, customer_id) VALUES ('u1', 'ana@exemplo.test', 'Ana', '52998224725', 'cus_1');
+        INSERT INTO assinaturas (usuario_id, subscription_id, plano, forma, status_acesso, primeira_paga_em, reembolso_em)
+            VALUES ('u1', 'sub_1', 'prata', 'cartao', 'reembolsado', '2026-11-20', '2026-11-22');
+        INSERT INTO pedidos_reembolso (usuario_id, situacao, status_anterior, prazo, decidido_em, decidido_por_tipo, decidido_por_id)
+            VALUES ('u1', 'aprovado', 'ativo', '2026-11-22', '2026-11-22', 'sistema', 'aprovado por prazo');
+        """
+    )
+    con.commit()
+    antes_assinaturas = con.execute("SELECT * FROM assinaturas").fetchall()
+    antes_colunas = migracoes._colunas(con, "pedidos_reembolso")
+
+    # Ajuste do PLAN-005 / C2: este teste é sobre a 7; com a 8 publicada, `completas` passa a ter a 8 também.
+    monkeypatch.setattr(migracoes, "MIGRACOES", [m for m in completas if m[0] <= 7])
+    assert migracoes.aplicar(con) == [7]
+    assert migracoes.versao_atual(con) == 7
+
+    assert "assinaturas_anteriores" in tabelas(con)
+    assert {"usuario_id", "subscription_id", "plano", "forma", "status_acesso", "criada_em", "primeira_paga_em",
+            "cancelada_em", "acesso_ate", "reembolso_em", "final_cartao", "arquivada_em"} <= migracoes._colunas(con, "assinaturas_anteriores")
+    assert con.execute("SELECT COUNT(*) FROM assinaturas_anteriores").fetchone()[0] == 0
+    # aditiva: nada que existia mudou, só ganhou duas colunas
+    assert migracoes._colunas(con, "pedidos_reembolso") == antes_colunas | {"subscription_id", "origem"}
+    assert con.execute("SELECT * FROM assinaturas").fetchall() == antes_assinaturas
+    pedido = con.execute("SELECT situacao, decidido_por_id, subscription_id, origem FROM pedidos_reembolso").fetchone()
+    assert tuple(pedido) == ("aprovado", "aprovado por prazo", None, "cliente")  # pedidos antigos viram origem 'cliente'
+    assert migracoes.aplicar(con) == []
+
+
+def test_migracao_8_preserva_dados(tmp_path, monkeypatch):
+    """PLAN-005 / C2 (SEC-021): banco já na versão 7, com pedidos de reembolso, recebe a 8 sem perder nada. A 8 só
+    acrescenta `revisao_manual` (0 nos pedidos antigos) e não grava cópia do CPF em lugar nenhum."""
+    completas = list(migracoes.MIGRACOES)
+    con = Banco(str(tmp_path / "v7.db")).con
+    monkeypatch.setattr(migracoes, "MIGRACOES", [m for m in completas if m[0] <= 7])
+    assert migracoes.aplicar(con) == [1, 2, 3, 4, 5, 6, 7]
+    assert "revisao_manual" not in migracoes._colunas(con, "pedidos_reembolso")
+    con.executescript(
+        """
+        INSERT INTO usuarios (id, email, nome, senha_hash) VALUES ('u1', 'ana@exemplo.test', 'Ana', 'h');
+        INSERT INTO assinantes (usuario_id, email, nome, cpf_cnpj, customer_id) VALUES ('u1', 'ana@exemplo.test', 'Ana', '52998224725', 'cus_1');
+        INSERT INTO assinaturas (usuario_id, subscription_id, plano, forma, status_acesso, primeira_paga_em, reembolso_em)
+            VALUES ('u1', 'sub_1', 'prata', 'cartao', 'reembolsado', '2026-11-20', '2026-11-22');
+        INSERT INTO pedidos_reembolso (usuario_id, situacao, status_anterior, prazo, decidido_em, decidido_por_tipo, decidido_por_id, subscription_id, origem)
+            VALUES ('u1', 'aprovado', 'ativo', '2026-11-22', '2026-11-22', 'sistema', 'aprovado por prazo', 'sub_1', 'cliente');
+        INSERT INTO pedidos_reembolso (usuario_id, situacao, status_anterior, prazo, subscription_id, origem)
+            VALUES ('u1', 'em_analise', 'ativo', '2026-12-03', 'sub_2', 'cliente');
+        """
+    )
+    con.commit()
+    antes_pedidos = con.execute("SELECT * FROM pedidos_reembolso ORDER BY id").fetchall()
+    antes_assinaturas = con.execute("SELECT * FROM assinaturas").fetchall()
+    antes_assinantes = con.execute("SELECT * FROM assinantes").fetchall()
+    antes_colunas = migracoes._colunas(con, "pedidos_reembolso")
+    antes_tabelas = tabelas(con)
+
+    monkeypatch.setattr(migracoes, "MIGRACOES", completas)
+    assert migracoes.aplicar(con) == [8]
+    assert migracoes.versao_atual(con) == 8
+
+    # aditiva: uma coluna nova em pedidos_reembolso, nenhuma tabela nova, nada que existia mudou
+    assert migracoes._colunas(con, "pedidos_reembolso") == antes_colunas | {"revisao_manual"}
+    assert tabelas(con) == antes_tabelas
+    por_nome = lambda r: {k: r[k] for k in r.keys() if k != "revisao_manual"}  # noqa: E731
+    depois = con.execute("SELECT * FROM pedidos_reembolso ORDER BY id").fetchall()
+    assert [tuple(por_nome(r).values()) for r in depois] == [tuple(r) for r in antes_pedidos]
+    assert [r["revisao_manual"] for r in depois] == [0, 0]  # pedidos antigos ficam 0
+    assert con.execute("SELECT * FROM assinaturas").fetchall() == antes_assinaturas
+    assert con.execute("SELECT * FROM assinantes").fetchall() == antes_assinantes  # o CPF não foi copiado nem alterado
+    info = {r[1]: r for r in con.execute("PRAGMA table_info(pedidos_reembolso)")}["revisao_manual"]
+    assert info[2] == "INTEGER" and info[3] == 1 and info[4] == "0"  # tipo, NOT NULL, DEFAULT 0
+    assert migracoes.aplicar(con) == []
+
+
+def test_as_migracoes_publicadas_nao_foram_alteradas():
+    """Nunca editar uma migração publicada: as de 1 a 6 mantêm a descrição e o número; a 7 é a nova."""
+    assert [(n, d) for n, d, _ in migracoes.MIGRACOES][:6] == [
+        (1, "Esquema inicial de 27/11/2026"),
+        (2, "Situação da conta e última atividade (passo 3 da preparação)"),
+        (3, "Histórico da conta e auditoria só de inserção (passo 4 da preparação)"),
+        (4, "Fila de e-mail e rotinas agendadas (passo 5 da preparação)"),
+        (5, "Reembolso como pedido aprovado pela equipe (passo 6 da preparação)"),
+        (6, "Equipe e sessões por área (passo 7 da preparação; o login vem depois)"),
+    ]
+    assert migracoes.MIGRACOES[6][0] == 7

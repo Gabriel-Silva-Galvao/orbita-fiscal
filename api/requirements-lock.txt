@@ -1,0 +1,41 @@
+# requirements-lock.txt: versoes EXATAS de tudo que a producao instala a partir de requirements.txt
+# (diretas e transitivas, extras incluidos). ARES-DEP-003 / PLAN-007 T1.
+# Gerado em 2026-12-01 17:52 UTC para win-amd64, CPython 3.11.0.
+# Metodo: leitura dos metadados instalados em api/.venv (importlib.metadata, Requires-Dist com marcadores e extras
+# avaliados). NAO chama o pip, NAO acessa a rede, NAO executa codigo de build. Nao inclui pip, setuptools nem wheel.
+# Sem hashes: o ambiente instalado nao guarda o hash do wheel (so o hash de cada arquivo, em RECORD). Hashes
+# exigiriam pip-compile/pip hash (dependencia nova ou download), o que precisa do ok do dono (regra 7 do projeto).
+# Usar:        pip install -r requirements.txt -c requirements-lock.txt   (constraints: so fixa versao, nao instala extra)
+# Regenerar:   num venv novo e limpo, instalar requirements.txt e gerar de novo (script do PLAN-007 T1);
+#              o teste tests/test_cadeia_de_suprimentos.py acusa drift entre este arquivo e o ambiente.
+# Plataforma:  este arquivo e o retrato de Windows. Dependencias que o marcador exclui aqui e que Linux exigiria
+#              NAO estao fixadas (lista abaixo, e as transitivas delas tambem nao). Se a producao for Linux, gerar
+#              este arquivo no Linux de producao (pendencia P5 do PLAN-007).
+# NAO-FIXADA (outra plataforma): uvloop ; (sys_platform != "win32" and (sys_platform != "cygwin" and platform_python_implementation != "PyPy")) and extra == "standard"  (pedido por uvicorn)
+# SO-NESTA-PLATAFORMA (instalado aqui, Linux nao exige; inofensivo em Linux): colorama
+#
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+certifi==2026.11.20
+click==8.5.1
+colorama==0.4.6
+fastapi==0.162.5
+h11==0.16.0
+httpcore==1.0.9
+httptools==0.9.0
+httpx==0.28.1
+idna==3.20
+opentelemetry-api==1.45.2
+pydantic==2.14.4
+pydantic-core==2.50.5
+pydantic-settings==2.7.0
+python-dotenv==1.2.4
+pyyaml==6.0.4
+segno==1.6.6
+starlette==1.10.0
+typing-extensions==4.16.0
+typing-inspection==0.4.5
+uvicorn==0.32.1
+watchfiles==1.3.0
+websockets==17.4

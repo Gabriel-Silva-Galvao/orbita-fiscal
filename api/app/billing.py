@@ -18,7 +18,7 @@ disponíveis aqui para quem já os importava (alertas, plugin, testes).
 from __future__ import annotations
 
 import hmac
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
@@ -94,6 +94,44 @@ def get_asaas(request: Request) -> AsaasClient:
     return request.app.state.asaas
 
 
+def _evento_invalido(mensagem: str) -> HTTPException:
+    return HTTPException(400, detail={"codigo": "evento_invalido", "mensagem": mensagem})
+
+
+async def _ler_evento(request: Request) -> tuple[dict, dict, dict]:
+    """ARES-QA-013 / QA-020: o corpo vem de fora (Asaas ou quem tiver o token). Corpo que não é JSON, que não é objeto, ou com
+    `id`/`event` que não são texto, `payment`/`subscription` que não são objetos (ausente ou null valem) ou
+    `payment.subscription` que não é texto: 400, nunca 500. Devolve (evento, payment, subscription)."""
+    try:
+        evento = await request.json()
+    except ValueError:  # JSONDecodeError e UnicodeDecodeError são subclasses
+        raise _evento_invalido("O corpo não é um JSON válido.") from None
+    if not isinstance(evento, dict):
+        raise _evento_invalido("O corpo precisa ser um objeto JSON.")
+    eid, nome = evento.get("id"), evento.get("event")
+    if not eid or not nome:
+        raise _evento_invalido("Evento sem id ou nome.")
+    if not isinstance(eid, str) or not isinstance(nome, str):
+        raise _evento_invalido("O id e o nome do evento precisam ser texto.")
+    payment, subscription = evento.get("payment"), evento.get("subscription")
+    payment = {} if payment is None else payment
+    subscription = {} if subscription is None else subscription
+    if not isinstance(payment, dict) or not isinstance(subscription, dict):
+        raise _evento_invalido("payment e subscription precisam ser objetos.")
+    for sid in (payment.get("subscription"), subscription.get("id")):
+        if sid is not None and not isinstance(sid, str):
+            raise _evento_invalido("O id da assinatura precisa ser texto.")
+    pago_em = payment.get("paymentDate")  # vira primeira_paga_em; um valor que não é data quebraria o reembolso depois
+    if pago_em is not None:
+        try:
+            if not isinstance(pago_em, str):
+                raise ValueError
+            date.fromisoformat(pago_em)
+        except ValueError:
+            raise _evento_invalido("paymentDate precisa ser uma data AAAA-MM-DD.") from None
+    return evento, payment, subscription
+
+
 def criar_router() -> APIRouter:
     router = APIRouter(tags=["Cobrança"])
 
@@ -157,16 +195,19 @@ def criar_router() -> APIRouter:
     @router.post("/webhooks/asaas", tags=["Webhooks"])
     async def webhook(request: Request, asaas_access_token: str | None = Header(default=None, alias="asaas-access-token"), banco: Banco = Depends(get_banco)):
         # Comparação em tempo constante (item 17, S2): não vaza quanto do token acertou.
-        if not asaas_access_token or not hmac.compare_digest(asaas_access_token, get_settings().asaas_webhook_token):
+        # ARES-QA-013: o cabeçalho chega como str (Starlette decodifica em latin-1); compare_digest de str só aceita ASCII
+        # e levantava TypeError (500) com qualquer outro caractere. Comparar em bytes mantém o tempo constante.
+        if not asaas_access_token or not hmac.compare_digest(
+            asaas_access_token.encode("utf-8", "surrogateescape"), get_settings().asaas_webhook_token.encode("utf-8")
+        ):
             raise HTTPException(401, detail={"codigo": "token_invalido", "mensagem": "Token do webhook inválido."})
-        evento = await request.json()
-        eid, nome = evento.get("id"), evento.get("event")
-        if not eid or not nome:
-            raise HTTPException(400, detail={"codigo": "evento_invalido", "mensagem": "Evento sem id ou nome."})
-        # Grava antes de processar: se o mesmo evento chegar de novo, responde 200 sem repetir nada.
+        evento, payment, subscription = await _ler_evento(request)
+        eid, nome = evento["id"], evento["event"]
+        # Só depois de validar o formato: um evento recusado não pode "queimar" o id (o reenvio do evento certo
+        # seria tratado como duplicado). Grava antes de processar: o mesmo evento de novo responde 200 sem repetir nada.
         if banco.executar("INSERT OR IGNORE INTO eventos_webhook (id, evento) VALUES (?, ?)", eid, nome) == 0:
             return {"ok": True, "duplicado": True}
-        servico.aplicar_evento(banco, nome, evento.get("payment") or {}, evento.get("subscription") or {})
+        servico.aplicar_evento(banco, nome, payment, subscription)
         return {"ok": True, "evento": nome, "processado_em": datetime.now().isoformat(timespec="seconds")}
 
     return router

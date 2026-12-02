@@ -22,6 +22,36 @@ def test_regex_aceita_e_recusa_o_que_deve():
         assert not EMAIL_RE.match(ruim), ruim
 
 
+def test_regex_recusa_lista_de_destinatarios_e_encoded_word():
+    """PLAN-002 T2 (ARES-SEC-009): o regex só aceita um endereço ASCII simples."""
+    for ruim in ("a,vitima@x.test", "a<vitima@x.test>", '"a"@x.test', "a;b@x.test", "a1@=?utf-8?q?x=2ecom=2cvitima=40y?=.com",
+                 "=?utf-8?q?vitima=40y=2ecom?=@x.com", "ana@exemplo.com\n", "ana@exemplo.çom", "ana@-x.com"):
+        assert not EMAIL_RE.match(ruim), ruim
+    for ok in ("nome.sobrenome+tag@dominio.com.br", "a@xn--80ak6aa92e.com", "a@exemplo.xn--p1ai", "O'Brien@exemplo.test"):
+        assert EMAIL_RE.match(ok), ok
+
+
+def test_regex_de_email_nao_volta_atras_com_os_casos_novos():
+    """Entradas adversariais de até 254 caracteres (o limite de EMAIL_MAX) e as gigantes: sempre rápido (< 50 ms)."""
+    ataques = [
+        "a@" + "a." * 126 + "a",  # 254: muitos rótulos curtos
+        "a@" + ("a" * 62 + ".") * 3 + "a" * 59 + "_",  # rótulos no limite, com um caractere proibido no fim
+        "a@" + "a" * 61 + "-" * 100 + "." + "a" * 60,  # hífens em sequência dentro do rótulo
+        "a" * 64 + "@" + "-" * 189,
+        "=?" * 32 + "@x.com",
+        "a." * 100 + "@x.com",  # parte local com muitos pontos
+        "a@" + "a-" * 120 + "!",
+        "a@" + "a." * 100_000 + " ",
+        "a" * 200_000 + "@",
+        "a@" + "-" * 200_000,
+        ("a." * 100_000) + "@x.com",
+    ]
+    for ataque in ataques:
+        t = time.perf_counter()
+        assert EMAIL_RE.match(ataque) is None, ataque[:40]
+        assert time.perf_counter() - t < 0.05, ataque[:40]
+
+
 def test_email_gigante_volta_422_sem_travar(api):
     http, *_ = api
     t = time.perf_counter()
