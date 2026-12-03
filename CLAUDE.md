@@ -3,7 +3,7 @@
 Este arquivo é lido automaticamente no começo de toda conversa sobre o projeto. Ele diz o que é a Órbita, como
 trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seção "Manter este arquivo").
 
-Última atualização: 03/12/2026 (PLAN-009: Demo, Nossa história, aparelhos; correção da SEC-035 e da SEC-004).
+Última atualização: 03/12/2026 (PLAN-009 e remediação, ciclo 1: Demo, Nossa história no ar, aparelhos; SEC-035 e SEC-004 verificadas; SEC-045 e QA-034/040/041 corrigidas; commit `ef92ac0` + DOC).
 
 ---
 
@@ -32,16 +32,16 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
   reiniciar o "api". A API da equipe é outro processo: **"api-equipe"** (porta 8001, origens 4322 e 4323).
 - **Conta de teste:** `fetch` em `/auth/cadastro` e `/auth/codigo` (o `codigo_dev` vem na resposta no
   desenvolvimento); `POST /billing/assinatura` com Pix e `POST /billing/assinatura/simular-pagamento`.
-- **Testes da API** (890 passando em 03/12/2026, evidência `audit/evidence/pytest/20261202-170834-plan009-b5-suite`): em `api/`,
+- **Testes da API** (910 passando em 03/12/2026, evidência `audit/evidence/pytest/20261203-163126-plan009-rem1-tv-suite`): em `api/`,
   `.venv/Scripts/python -m pytest -q -p no:cacheprovider --basetemp="$TEMP/orbita-pt-$RANDOM$RANDOM" -W ignore`
   (sempre um `basetemp` novo; reaproveitar dá erro no Windows).
 - **Produção do site:** `npm start` (= `node servidor/iniciar.mjs`, com `HOST`/`PORT` pelo ambiente) depois de `npm run build`.
   **Nunca** iniciar por `node dist/server/entry.mjs` nem expor `npm run preview`: não passam pela guarda do servidor
   (ARES-SEC-035; ver `docs/ciberseguranca.md`, 5.1, sexta rodada). A pasta `servidor/` vai junto com o `dist/`.
-- **Testes do site:** `npm run test:site` (90 passando em 03/12/2026, 10 arquivos; evidência
-  `audit/evidence/api-tests/plan009-sec035/20261203-180013-s3-site-completo`). **Testes do servidor:**
-  `npm run test:servidor` (30 passando contra `npm start` no build de 03/12/2026, `.../plan009-site/20261203-150949-tv-servidor-g2-involucro`; exige `npm run build`; contra o comando antigo continuam
-  vermelhos de propósito, `.../20261203-180012-s3-entry-cru-continua-vermelho`).
+- **Testes do site:** `npm run test:site` (107 passando em 03/12/2026; evidência
+  `audit/evidence/api-tests/plan009-site/20261203-163111-tv-rem1-test-site`). **Testes do servidor:**
+  `npm run test:servidor` (31 passando contra `npm start` no build de 03/12/2026, `.../plan009-site/20261203-163045-tv-rem1-g2-servidor`; exige `npm run build`; contra o comando antigo continuam
+  vermelhos de propósito, 13 falhas, `.../20261203-163109-tv-rem1-g3-entry-cru`).
 - Estilos com escopo do Astro não pegam em elementos criados por JS: use `:global()`.
 - Edições longas: script Python no scratchpad (heredoc com crase falha no bash).
 
@@ -84,10 +84,14 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
   equipe, a rotina aprova por prazo.
 - Plugin: download de demonstração, status ativo/inativo, contagem de perguntas por IA e downloads; cada reembolso
   grava a foto de uso do plugin.
-- Segurança: fase encerrada em 27/11/2026 (`docs/ciberseguranca.md`, seção 8). 99 fichas no registro. Em 03/12/2026
-  (PLAN-009, bloco S) a SEC-035 (redirect do servidor estático) e a SEC-004 (`?next=`) foram **corrigidas no código**
-  (commit `8355b5d`); a verificação independente (REVIEW-014) está pendente, então ainda não estão `fixed`. A SEC-004 só
-  chega ao site publicado depois de `npm run build`; a SEC-035 só depois de a produção iniciar por `npm start`.
+- Segurança: fase encerrada em 27/11/2026 (`docs/ciberseguranca.md`, seção 8). 120 fichas no registro. Em 03/12/2026
+  (PLAN-009, bloco S) a SEC-035 (redirect do servidor estático) e a SEC-004 (`?next=`) foram corrigidas (commit `8355b5d`) e
+  **verificadas no REVIEW-014** (3 concordâncias). A SEC-004 só chega ao site publicado depois de `npm run build`; a SEC-035
+  só depois de a produção iniciar por `npm start`. Na remediação (ciclo 1) foram corrigidas a SEC-045 (ex-assinante
+  recriando a conta ativava o Demo), a QA-034 (guarda recusa bytes de controle), a QA-040 (prazo de guarda de `demos`), a
+  QA-041 (e-mail fora dos logs) e a QA-036 (alegação "até 10x" sob checagem de fonte): **verificação do REVIEW-015 pendente**.
+  QA-035, QA-037 e a revisão jurídica da Nossa história são observação (ficha OBS-001); resíduos em OBS-002 a OBS-009,
+  QA-038, QA-039, QA-043 e DEP-008.
 - Rotinas: `python -m app.rotinas` (em `api/`) roda fila de e-mail, online, reembolsos vencidos e limpeza; em produção,
   agendar a cada minuto.
 
@@ -97,17 +101,18 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
   para a equipe, sem "entrar como o cliente", auditoria por 5 anos, chamados próprios pelo Portal e por e-mail,
   reembolso aprovado pela equipe, API da equipe em processo separado (30/11/2026).
 
-**Em andamento (ARES-2026-002, PLAN-009, 03/12/2026):** lado do site pronto em modo demonstração: plano Demo ao lado de
-Bronze/Prata/Ouro (só com `PUBLIC_DEMO_HABILITADO=true`) e página `/nossa-historia` com cartões e pop-up de currículo
-(rascunho: 404 em produção até revisão do dono e do advogado; "até 10x" é estimativa interna, sem medição). API pronta
+**Em andamento (ARES-2026-002, PLAN-009 e PLAN-009-REMEDIATION, 03/12/2026):** a **Nossa história está no ar em produção**
+(decisão do dono, sem trava de 404): página `/nossa-historia` com cartões, pop-up de currículo e gráfico interativo "até 10x"
+(estimativa interna do escritório, sem medição formal, com a fonte visível sob o gráfico), sem frases pessoais, Ana como
+"Engenheira de computação"; revisão do advogado e autorizações viraram observação, foto real só com `foto.autorizada: true`.
+O plano Demo aparece ao lado de Bronze/Prata/Ouro só com `PUBLIC_DEMO_HABILITADO=true`. API pronta
 (03/12/2026): migrações 9 e 10, `servicos/acesso_plugin.py` (credencial por plano com hash, rotação e reuso, limite de
 2 aparelhos, Demo 1) e `servicos/demo.py` (Demo de 7 dias, uma vez por conta e e-mail), rotas `POST /billing/demo`,
 `/plugin/aparelhos`, `/plugin/acesso`, `/plugin/credenciais/renovar`, rotinas `demos` e `aparelhos_parados`. Nenhuma rota
 pública emite credencial (depende do OAuth). Para ligar o Demo: `DEMO_HABILITADO=true` e `ANTIABUSO_CHAVE` (≥ 32
-caracteres) no `api/.env`, feitos pelo dono. Falta: telas do Portal lendo a API, build de produção, documentação,
-SAST, pentest e revisão final do PLAN-009.
+caracteres) no `api/.env`, feitos pelo dono. Falta: telas do Portal lendo a API e o REVIEW-015 com a revisão final.
 
-**Próximo passo:** fechar o PLAN-009 (build, suítes, SAST, pentest, revisão final) e depois o admin e o suporte, Fase 0
+**Próximo passo:** fechar o REVIEW-015 (verificação independente da remediação) e a revisão final do PLAN-009 e depois o admin e o suporte, Fase 0
 (base segura entre processos, formato de erro, testes por papel) e Fase 1 (login da equipe com senha + app autenticador).
 Rascunho do plano: `ARES/audit/reports/RASCUNHO-PLANO-admin-fase0-1-orbita-fiscal.md` (03/12/2026; decisões D-01 a D-05,
 D-07 e D-08 aceitas; DN-01 a DN-14 em aberto). Login da equipe: `docs/admin.md`, seção 9, passo 1. A preparação do app atual

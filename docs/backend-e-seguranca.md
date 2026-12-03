@@ -38,7 +38,7 @@ Navegador ──(cookie orbita_sessao)──> API FastAPI ──> SQLite
 | `app/auth.py` | Conta, login, código de 6 dígitos (2FA), sessões e aparelhos. |
 | `app/correio.py` | Envio do código por SMTP. |
 | `app/billing.py` | Assinatura, forma de pagamento, cancelamento, reembolso, webhook do Asaas. |
-| `app/plugin.py` | Link de download do plugin (15 min) e zip de demonstração. |
+| `app/plugin.py` | Link de download do plugin (15 min), zip de demonstração, aparelhos e credencial por plano (PLAN-009). |
 | `app/asaas/client.py` | Cliente HTTP do Asaas (igual para simulação, sandbox e produção). |
 | `app/asaas_sim/` | Simulação do Asaas: clientes, assinaturas, cobranças, Pix (BR Code + QR), boleto, webhooks. |
 | `tests/` | 66 testes (pytest): login, sessões, cobrança, webhook, simulação, Pix, download. |
@@ -104,6 +104,15 @@ de risco; encerra com reembolso ou exclusão da assinatura. Cancelado e reembols
 |---|---|
 | POST `/plugin/link` | Link de 15 min (exige assinatura com acesso; senão 403). |
 | GET `/plugin/baixar/{token}` | Zip de demonstração como anexo · 410 expirado · 404 desconhecido. |
+| GET `/plugin/aparelhos` · DELETE `/plugin/aparelhos/{id}` | Cookie. Aparelhos da própria conta (nunca token nem hash); desconectar dá 404 igual para "de outra conta" e "inexistente" e 429 depois de 3 desconexões em 30 dias. |
+| POST `/plugin/acesso` · POST `/plugin/credenciais/renovar` | Servidor MCP, cabeçalho `X-Orbita-Servidor`. Confere a credencial por plano e renova (a antiga morre). **Nenhuma rota pública emite credencial** (depende do OAuth, DN-16; ficha OBS-004). Sem limite por segredo ou IP (ARES-QA-039). |
+| POST `/plugin/uso` | **Obsoleta** (por e-mail, só conta perguntas; ficha OBS-005). |
+
+Demo (PLAN-009): `POST /billing/demo` ativa o Demo de 7 dias, 1 aparelho, só com o aceite dos Termos; desligado por padrão
+(`DEMO_HABILITADO`, com `ANTIABUSO_CHAVE` de 32 caracteres ou mais). Quem já pagou um plano recebe 409, mesmo excluindo e
+recriando a conta (ARES-SEC-045, marca HMAC do e-mail gravada no primeiro pagamento e na exclusão). A rotina de limpeza
+apaga as marcas vencidas e as linhas de `demos` de conta excluída 24 meses depois (ARES-QA-040). Os logs da API não gravam
+o e-mail do cliente (ARES-QA-041).
 
 ### Contato (`/contato`)
 
@@ -211,6 +220,10 @@ errado/expirado/sem tentativas, reenvio, limite de login, cookies HttpOnly, CORS
 aparelhos, sair de um, sair de todos, não encerrar sessão alheia), troca de nome, exclusão de conta, assinatura
 nas três formas, webhook (token, idempotência, eventos atrasados), cancelamento, reativação, reembolso no prazo e
 fora dele, Pix com BR Code e QR, plano para o header, download do plugin (acesso, zip, expiração).
+
+Atualização de 03/12/2026 (PLAN-009 e PLAN-009-REMEDIATION): a suíte da API tem **910 testes** (evidência
+`audit/evidence/pytest/20261203-163126-plan009-rem1-tv-suite`) e incluem Demo, credenciais, aparelhos, `test_log_sem_email.py`.
+Os testes do site são `npm run test:site` (107) e `npm run test:servidor` (31, contra `npm start`).
 
 Não cobertos por testes ainda: envio SMTP real (só com servidor falso), limite por IP (não existe), cabeçalhos
 de segurança (são do proxy).

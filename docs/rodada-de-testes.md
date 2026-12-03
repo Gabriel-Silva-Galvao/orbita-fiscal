@@ -1162,3 +1162,15 @@ produção (IP real, limite por IP, CAPTCHA, cabeçalhos das páginas estáticas
    faltam as decisões da seção 4.2 de `docs/ciberseguranca.md` (S3, upgrade, cadastro, proxy) e o resto do item 37 com o
    Sandbox; depois, a construção do suporte e da administração (`docs/suporte-e-admin.md`).
 9. Bloco D (só documentar) e, por último, a animação de explosão, que toca na abertura da boas-vindas.
+
+---
+
+## Atualização de 03/12/2026: PLAN-009 e PLAN-009-REMEDIATION (ciclo 1)
+
+Registro do que mudou e do que foi testado, em vez de teoria (detalhe em `docs/ciberseguranca.md`, 5.1, sétima rodada):
+
+- **Demo e ex-assinante (ARES-SEC-045):** quem já pagou não ativa o Demo nem excluindo e recriando a conta. Teste: `api/tests/test_demo.py`, seção 11.
+- **Limpeza de `demos` (QA-040), logs sem e-mail (QA-041):** `test_demo.py`, seção 12, e `api/tests/test_log_sem_email.py`.
+- **Guarda do servidor (SEC-035, QA-034):** `scripts/testes/guarda-servidor.test.ts` e `npm run test:servidor` (31, por `npm start`). Contra o comando antigo, 13 falham de propósito.
+- **Nossa história no ar (QA-035 a QA-037):** `npm run test:site` (107) e `node --test scripts/testes/comparativo-tarefas.test.ts`.
+- **Contagens da TV:** API 910/910 (`audit/evidence/pytest/20261203-163126-plan009-rem1-tv-suite`), site 107/107, servidor 31/31 (`audit/evidence/api-tests/plan009-site/`). **Não testado:** navegador real e produção real.

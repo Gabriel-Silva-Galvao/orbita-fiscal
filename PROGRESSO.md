@@ -453,6 +453,16 @@ Os pedidos da rodada, com diagnóstico, decisões e testes, estão em [docs/roda
 8. Levar o visual novo do Início para Plano, Plugin e Suporte.
 9. Fora do Portal, já no item 33: o Checkout ainda deixa quem assina o Prata comprar o Prata de novo.
 
+## 03/12/2026: PLAN-009 e remediação (ciclo 1)
+
+- [x] **Demo e aparelhos (API):** plano Demo de 7 dias, credencial por plano, limite de 2 aparelhos (1 no Demo); desligado por padrão. Nenhuma rota pública emite credencial (depende do OAuth).
+- [x] **Nossa história no ar** (decisão do dono, sem trava de 404), com o "até 10x" como estimativa interna em gráfico interativo, sem frases pessoais, Ana "Engenheira de computação"; fotos só com autorização.
+- [x] **Segurança corrigida e verificada (REVIEW-014):** SEC-035 (guarda do servidor; produção só por `npm start`) e SEC-004 (`?next=`; precisa de `npm run build`).
+- [x] **Corrigidas na remediação (verificação do REVIEW-015 pendente):** SEC-045 (ex-assinante recriando conta), QA-034 (bytes de controle na guarda), QA-040 (prazo de guarda de `demos`), QA-041 (e-mail fora dos logs), QA-036 (alegação "até 10x" sob checagem de fonte).
+- [x] **Registro de segurança:** 120 fichas, com observações para os resíduos (OAuth, `/plugin/uso`, formato de erro, autorizações da equipe).
+- Testes (03/12/2026): API 910, site 107, servidor 31 (por `npm start`).
+- Falta: REVIEW-015 e revisão final; depois o admin e o suporte, Fase 0 e Fase 1.
+
 ## Onde está cada coisa
 
 | Caminho | O que é |
