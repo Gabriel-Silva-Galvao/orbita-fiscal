@@ -11,6 +11,8 @@
  *   R2  contém "\"
  *   R3  contém "%5c" (qualquer combinação de maiúsculas e minúsculas)
  *   R4  não começa com "/" (forma absoluta "http://host/..." ou de autoridade "host:443"); "*" é aceito
+ *   R5  contém byte de controle ou espaço cru, [\x00-\x20\x7f] (ARES-QA-034; não depende do parser do Node;
+ *       "%09" e "%20" codificados continuam aceitos)
  *
  * Sem efeito colateral ao importar. Nenhuma regra faz log do request-target (evita injeção de log).
  */
@@ -33,6 +35,7 @@ export function alvoRecusado(alvo) {
   if (caminho.startsWith('//')) return true; // R1
   if (caminho.includes('\\')) return true; // R2
   if (/%5c/i.test(caminho)) return true; // R3 (linear: sem volta atrás)
+  if (/[\x00-\x20\x7f]/.test(caminho)) return true; // R5 (linear; não loga o alvo)
   return false;
 }
 

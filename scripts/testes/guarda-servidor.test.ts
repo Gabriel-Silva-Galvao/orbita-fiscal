@@ -47,6 +47,41 @@ test('caminhos normais não são recusados (a query não é inspecionada)', () =
   }
 });
 
+// ARES-QA-034 (REVIEW-014): hoje quem recusa TAB/VT/FF é o parser do Node; a guarda não pode depender disso.
+// Teste contra servidor real não é possível (o parser do Node recusa antes), por isso o teste é unitário.
+test('R5: recusa NUL, TAB, LF, VT, FF, CR, espaço e DEL no caminho', () => {
+  const bytes: Array<[string, string]> = [
+    ['NUL', '\x00'],
+    ['TAB', '\x09'],
+    ['LF', '\x0a'],
+    ['VT', '\x0b'],
+    ['FF', '\x0c'],
+    ['CR', '\x0d'],
+    ['espaço', '\x20'],
+    ['DEL', '\x7f'],
+  ];
+  for (const [nome, b] of bytes) {
+    assert.equal(alvoRecusado(`/a${b}b`), true, `${nome} no meio do caminho`);
+    assert.equal(alvoRecusado(`/planos${b}`), true, `${nome} no fim do caminho`);
+    assert.equal(alvoRecusado(`/${b}planos`), true, `${nome} logo depois da barra inicial`);
+  }
+});
+
+test('R5: caminho válido continua aceito; bytes codificados e a query não são inspecionados; OPTIONS * aceito', () => {
+  const aceitos = [
+    '/planos',
+    '/a%20b', // %20 codificado: não é o byte cru
+    '/a%09b', // %09 codificado
+    '/?q=a b', // espaço na query: só o caminho é inspecionado
+    '/x?y=\x09', // TAB na query
+    '/x#a\x20b', // espaço no fragmento
+    '*',
+  ];
+  for (const alvo of aceitos) {
+    assert.equal(alvoRecusado(alvo), false, JSON.stringify(alvo));
+  }
+});
+
 test('mostra o que o adaptador deixava passar: a única conferência dele é decodeURI não lançar', () => {
   // standalone.js: createStandaloneHandler só devolve 400 se decodeURI(req.url) lançar.
   for (const alvo of ['//evil.example/..%5c_astro/', '//_astro/', '/\\evil.example/', 'http://evil.example/../../_astro/']) {
