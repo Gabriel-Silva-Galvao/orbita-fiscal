@@ -112,7 +112,7 @@ Demo (PLAN-009): `POST /billing/demo` ativa o Demo de 7 dias, 1 aparelho, só co
 (`DEMO_HABILITADO`, com `ANTIABUSO_CHAVE` de 32 caracteres ou mais). Quem já pagou um plano recebe 409, mesmo excluindo e
 recriando a conta (ARES-SEC-045, marca HMAC do e-mail gravada no primeiro pagamento e na exclusão). A rotina de limpeza
 apaga as marcas vencidas e as linhas de `demos` de conta excluída 24 meses depois (ARES-QA-040). Os logs da API não gravam
-o e-mail do cliente (ARES-QA-041).
+o e-mail do cliente (ARES-QA-041). Risco operacional: trocar a `ANTIABUSO_CHAVE` invalida todas as marcas HMAC já gravadas (Demo e ex-pagante); não trocar sem um plano de remarcação (a tabela `assinantes` guarda o e-mail da compra e permite recalcular; ARES-QA-044, OBS-007).
 
 ### Contato (`/contato`)
 
