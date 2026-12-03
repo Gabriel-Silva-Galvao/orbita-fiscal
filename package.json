@@ -7,8 +7,10 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
+    "start": "node servidor/iniciar.mjs",
     "og": "node scripts/og/gerar.mjs",
-    "test:site": "node --test \"scripts/testes/*.test.ts\""
+    "test:site": "node --test \"scripts/testes/*.test.ts\"",
+    "test:servidor": "node --test \"scripts/testes-servidor/*.test.ts\""
   },
   "dependencies": {
     "@astrojs/node": "^11.1.14",
