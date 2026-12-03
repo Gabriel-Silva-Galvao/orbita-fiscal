@@ -20,6 +20,8 @@ class Ator:
     id: str | None = None
     papel: str | None = None
     motivo: str | None = None
+    # Área da sessão da equipe ("suporte" ou "admin"); None fora da equipe. Usada por `permissoes.conferir`.
+    area: str | None = None
 
     @staticmethod
     def cliente(usuario_id: str) -> "Ator":
