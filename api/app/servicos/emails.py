@@ -11,6 +11,7 @@ linhas com mais de 90 dias.
 """
 from __future__ import annotations
 
+import logging
 import time
 from email import message_from_bytes, policy
 from email.message import EmailMessage
@@ -23,6 +24,13 @@ MAX_TENTATIVAS = 5
 ESPERAS = [60, 5 * 60, 15 * 60, 60 * 60]  # segundos até a próxima tentativa, depois da 1ª, 2ª, 3ª e 4ª falha
 
 Enviar = Callable[[EmailMessage], bool]
+
+log = logging.getLogger("orbita.email")
+
+
+def _logar_falha(id_: int, tipo: str, tentativa: int) -> None:
+    """ARES-QA-041: a falha de envio se identifica pelo id da fila e pelo tipo, nunca pelo endereço."""
+    log.warning("Envio de e-mail falhou (id=%s, tipo=%s, tentativa=%s)", id_, tipo, tentativa)
 
 
 def _enviar_padrao(msg: EmailMessage) -> bool:
@@ -62,6 +70,8 @@ def enviar_agora(banco: Banco, msg: EmailMessage, tipo: str, enviar: Enviar | No
     if not get_settings().smtp_host and enviar is None:
         return False  # desenvolvimento sem SMTP: fica pendente, sem gastar tentativa
     ok = (enviar or _enviar_padrao)(msg)
+    if not ok:
+        _logar_falha(id_, tipo, 1)
     _anotar_resultado(banco, id_, ok, 1, time.time())
     return ok
 
@@ -82,7 +92,7 @@ def enviar_pendentes(banco: Banco, enviar: Enviar | None = None, agora: float | 
         return {"enviados": 0, "falhas": 0, "sem_smtp": True}
     agora = agora or time.time()
     linhas = banco.todos(
-        "SELECT id, mensagem, tentativas FROM emails_saida WHERE situacao='pendente' AND proxima_tentativa <= ?"
+        "SELECT id, tipo, mensagem, tentativas FROM emails_saida WHERE situacao='pendente' AND proxima_tentativa <= ?"
         " ORDER BY id LIMIT ?",
         agora, limite,
     )
@@ -90,6 +100,8 @@ def enviar_pendentes(banco: Banco, enviar: Enviar | None = None, agora: float | 
     for l in linhas:
         msg = message_from_bytes(l["mensagem"], policy=policy.default)
         ok = (enviar or _enviar_padrao)(msg)
+        if not ok:
+            _logar_falha(l["id"], l["tipo"], l["tentativas"] + 1)
         _anotar_resultado(banco, l["id"], ok, l["tentativas"] + 1, agora)
         enviados += ok
         falhas += not ok

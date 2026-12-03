@@ -65,7 +65,8 @@ def enviar(msg: EmailMessage) -> bool:
     válido ou se o envio falhar (fica no log)."""
     destino = _destinatario_unico(msg)
     if destino is None:
-        log.warning("Destino recusado no envio: %r", msg["To"])
+        # ARES-QA-041 (CWE-532): nenhum endereço de cliente no log.
+        log.warning("Destino recusado no envio (ausente, inválido ou mais de um endereço)")
         return False
     s = get_settings()
     if not s.smtp_host:
@@ -84,8 +85,10 @@ def enviar(msg: EmailMessage) -> bool:
                     c.login(s.smtp_user, s.smtp_password)
                 c.send_message(msg, to_addrs=[destino])
         return True
-    except (smtplib.SMTPException, OSError):
-        log.exception("Falha ao enviar e-mail para %r pelo SMTP", msg["To"])
+    except (smtplib.SMTPException, OSError) as e:
+        # ARES-QA-041: só o tipo da falha, sem `exc_info`: o texto de `SMTPRecipientsRefused` e o traceback levam o endereço.
+        # Quem tem o id da fila (`servicos/emails.py`) registra a falha com o id e o tipo do e-mail.
+        log.error("Falha ao enviar e-mail pelo SMTP (%s)", type(e).__name__)
         return False
 
 
@@ -111,10 +114,10 @@ def avisar_troca_de_email(antigo: str, novo: str, banco=None) -> None:
         from app.servicos import emails
 
         if not emails.enviar_agora(banco, msg, "aviso_troca_email"):
-            log.warning("Aviso de troca de e-mail para %r na fila (SMTP_HOST vazio ou falha no envio)", antigo)
+            log.warning("Aviso de troca de e-mail na fila (SMTP_HOST vazio ou falha no envio)")
         return
     if not enviar(msg):
-        log.warning("Aviso de troca de e-mail para %r (novo: %r) não enviado: SMTP_HOST vazio ou falha no envio", antigo, novo)
+        log.warning("Aviso de troca de e-mail não enviado: SMTP_HOST vazio ou falha no envio")
 
 
 def texto_simples(destino: str, assunto: str, texto: str, responder_para: str | None = None) -> EmailMessage:
@@ -130,7 +133,8 @@ def texto_simples(destino: str, assunto: str, texto: str, responder_para: str | 
 
 def enviar_codigo(destino: str, codigo: str) -> None:
     if not get_settings().smtp_host:
-        log.warning("Código de verificação para %r: %s (SMTP_HOST vazio: e-mail não enviado)", destino, codigo)
+        # Só chega aqui em desenvolvimento: `problemas_de_producao` (config.py) recusa SMTP_HOST vazio em produção. Sem o endereço.
+        log.warning("Código de verificação %s (SMTP_HOST vazio: e-mail não enviado)", codigo)
         return
     # Se o envio falhar, não derruba o login: a pessoa pode pedir o reenvio. O erro fica no log, sem o código.
     enviar(montar(destino, codigo))
