@@ -2,7 +2,7 @@
  * Conteúdo de "Nossa história" e do resumo "Quem faz a Órbita" (PLAN-009, RF-A02 a RF-A05, §5.8).
  *
  * Fonte dos fatos: entrevista com o dono, 02/12/2026 (audit/reports/ENTREVISTA-equipe-orbita-fiscal.md), e o
- * rascunho de texto (RASCUNHO-conteudo-nossa-historia-orbita-fiscal.md). Nada aqui foi inventado.
+ * rascunho de texto (RASCUNHO-conteudo-nossa-historia-orbita-fiscal.md). Nada aqui foi inventado: os trechos narrados sem caso real foram retirados por decisão do dono (03/12/2026).
  *
  * Situação de cada campo:
  *  - 'a-preencher': o dono ainda não deu o fato; o texto é "a preencher" e a `dica` diz o que entra;
@@ -13,7 +13,6 @@
  *
  * Regras de conteúdo: sem promessa de resultado, sem nomes de clientes, sem "melhor", sem símbolos da OAB, sem frase
  * pessoal por pessoa. Número de ganho exige `fonte`: o "até 10x" é estimativa interna do escritório (`solucao.comparativo`).
- * `generico: true` marca trecho narrado sem caso real, para trocar se alguém trouxer um fato.
  */
 export type Situacao = 'a-preencher' | 'rascunho' | 'revisado';
 
@@ -23,7 +22,6 @@ export type Campo = {
   revisadoEm?: string;
   fonte?: string;
   dica?: string;
-  generico?: boolean;
   /** Item de `trajetoria` já coberto por `curriculo`: continua no dado, mas o pop-up não o repete em "Na Órbita". */
   repetido?: boolean;
 };
@@ -84,10 +82,6 @@ const joao: Pessoa = {
       { repetido: true },
     ),
     rasc('Desde o começo do escritório, João enxergou que a IA seria o futuro e que precisava entrar na rotina o quanto antes.'),
-    rasc(
-      'Atrás de cada processo existe uma família, uma empresa, uma vida que depende de uma resposta.',
-      { generico: true },
-    ),
   ],
   desde: pend('há quanto tempo o João fundou o escritório (hoje só a estimativa de cerca de 5 anos)'),
   resumoLanding: rasc('Sócio Fundador, contencioso tributário'),
@@ -114,9 +108,6 @@ const mauro: Pessoa = {
       { repetido: true },
     ),
     rasc('Como o João, enxergou desde o começo do escritório que a IA seria o futuro.'),
-    rasc('Ser advogado e contador ao mesmo tempo muda o olhar: onde muitos veem só a lei, ele vê também os números e o caixa da empresa.', {
-      generico: true,
-    }),
   ],
   desde: pend('há quanto tempo o Mauro entrou no escritório (hoje só a estimativa de cerca de 5 anos, igual à do João)'),
   resumoLanding: rasc('Sócio, advogado e contador'),
@@ -148,7 +139,6 @@ const ana: Pessoa = {
       { repetido: true },
     ),
     rasc('Usa IA desde o início das IAs; no escritório, aprofundou o uso e se conectou ainda mais com o assunto.'),
-    rasc('Começou criando sistemas que facilitam a vida dos colegas e hoje cuida de toda a base que a Órbita consulta.', { generico: true }),
   ],
   desde: rasc('Há 2 anos.'),
   resumoLanding: rasc('Engenheira de computação, governança e implementação de IA'),

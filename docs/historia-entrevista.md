@@ -126,7 +126,7 @@ texto final e a fonte (diploma, ato, contrato) existe (seção 4). A pergunta es
 | `equipe[joao].trajetoria[0]` | linhas 22 e 23 | Repete o currículo (`repetido`). "Tributos federais e municipais" está certo? |
 | `equipe[joao].trajetoria[1]` | linha 24 | Repete o currículo (`repetido`). Mesmas perguntas do `curriculo[4]` e `[5]`. |
 | `equipe[joao].trajetoria[2]` | linha 26 | A visão de que a IA seria o futuro desde o começo: ele confirma a frase narrada? |
-| `equipe[joao].trajetoria[3]` | linhas 25 e 41 | Texto genérico (`generico`), sem caso real. Existe um caso real que ele possa contar, sem nome de cliente e com autorização e sigilo? Se não, mantém o genérico? |
+| `equipe[joao].trajetoria[3]` | linhas 25 e 41 | Trecho genérico "Atrás de cada processo existe uma família…", retirado em 03/12/2026 por decisão do dono (PLAN-010, T-bio); a chave `generico` deixou de existir. Existe um caso real que ele possa contar, sem nome de cliente e com autorização e sigilo? Se sim, o trecho volta com o fato. |
 | `equipe[joao].frase` | linha 43 (escolha A) | Ele aprova esta frase como dele? "Quem já decidiu em conselhos de recursos" é alegação de experiência: precisa de comprovante e do advogado (N4). |
 
 ### 2.2 Mauro
@@ -144,7 +144,7 @@ texto final e a fonte (diploma, ato, contrato) existe (seção 4). A pergunta es
 | `equipe[mauro].curriculo[4]` | linha 33 | "Tributos federais, estaduais e municipais" e "consultoria estratégica": ele confirma o alcance? |
 | `equipe[mauro].trajetoria[0]` | linhas 32 e 33 | Repete o currículo (`repetido`). Mesmas perguntas dos itens acima. |
 | `equipe[mauro].trajetoria[1]` | linha 35 | A visão de que a IA seria o futuro desde o começo: ele confirma a frase narrada? |
-| `equipe[mauro].trajetoria[2]` | linhas 34 e 41 | Texto genérico (`generico`), sem caso real. Existe um exemplo contábil-tributário real (linha 37) que ele possa contar, sem nome de cliente e com autorização? Se não, mantém o genérico? |
+| `equipe[mauro].trajetoria[2]` | linhas 34 e 41 | Trecho genérico "Ser advogado e contador ao mesmo tempo muda o olhar…", retirado em 03/12/2026 por decisão do dono (PLAN-010, T-bio). Existe um exemplo contábil-tributário real (linha 37) que ele possa contar, sem nome de cliente e com autorização? Se sim, o trecho volta com o fato. |
 | `equipe[mauro].frase` | linha 43 (escolha B) | Ele aprova esta frase como dele? "Eficiência que a tecnologia nos permite" é alegação a revisar (N2). |
 
 ### 2.3 Ana
@@ -164,7 +164,7 @@ texto final e a fonte (diploma, ato, contrato) existe (seção 4). A pergunta es
 | `equipe[ana].trajetoria[0]` | linhas 7, 8 e 11 | Repete o currículo (`repetido`). Mesmas perguntas dos itens acima. |
 | `equipe[ana].trajetoria[1]` | linha 9 | Repete o currículo (`repetido`). Quais bases ela cuida hoje? |
 | `equipe[ana].trajetoria[2]` | linha 13 | "Usa IA desde o início das IAs": ela confirma a frase narrada? |
-| `equipe[ana].trajetoria[3]` | linha 12 | Texto genérico (`generico`). A entrevista deixou "qual sistema, para quem, o que mudou" a confirmar. Qual foi o primeiro sistema que ela criou e para quem? "Toda a base que a Órbita consulta" é exato? |
+| `equipe[ana].trajetoria[3]` | linha 12 | Trecho genérico "Começou criando sistemas…", retirado em 03/12/2026 por decisão do dono (PLAN-010, T-bio). A entrevista deixou "qual sistema, para quem, o que mudou" a confirmar. Qual foi o primeiro sistema que ela criou e para quem? "Toda a base que a Órbita consulta" é exato? |
 | `equipe[ana].frase` | linha 16 | A redação do arquivo difere da dita na entrevista. Ela aprova o texto final? |
 
 ### 2.4 Escritório e página
@@ -195,8 +195,9 @@ Cada pessoa citada assina uma autorização antes de a página ir ao ar. Pergunt
   serão guardados e por quem?
 - **A2. Texto final.** Cada pessoa leu e aprovou o texto final de nome, cargo, currículo, trajetória e frase? A frase entre
   aspas é declaração dela: ela precisa concordar com a redação exata.
-- **A3. Trajetória.** A trajetória hoje é narrada pela Órbita, com três trechos genéricos (`equipe[joao].trajetoria[3]`,
-  `equipe[mauro].trajetoria[2]`, `equipe[ana].trajetoria[3]`). A DN-22 (primeira pessoa ou narrada) segue em aberto: qual
+- **A3. Trajetória.** Os três trechos genéricos (antes em `equipe[joao].trajetoria[3]`, `equipe[mauro].trajetoria[2]` e
+  `equipe[ana].trajetoria[3]`) foram **retirados em 03/12/2026 por decisão do dono (PLAN-010, T-bio)**; a trajetória que
+  sobra é narrada pela Órbita só com fatos da entrevista. A pergunta "existe um caso real?" continua aberta. A DN-22 (primeira pessoa ou narrada) segue em aberto: qual
   será? Se um caso real entrar, o cliente autorizou e o sigilo está preservado (ENTREVISTA, João, linha 25)? Sem nome de
   cliente em nenhum caso.
 - **A4. Foto.** Hoje o retrato é uma ilustração neutra, não foto de pessoa, e `foto.autorizada` está `false`:
