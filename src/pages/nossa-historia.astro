@@ -1,12 +1,13 @@
 ---
 /**
- * Nossa história (PLAN-009, RF-A01 a RF-A05). Todo o texto vem de src/data/equipe-historia.ts.
- * Trava de publicação: em produção a página só existe se `publicavel(dados)` (tudo revisado pelo dono, com data);
- * antes disso responde 404. No `astro dev` aparece como rascunho, com marcadores "a preencher" e noindex.
+ * Nossa história (PLAN-009, RF-A01 a RF-A05; PLAN-009-REMEDIATION, R5). Todo o texto vem de src/data/equipe-historia.ts.
+ * Decisão do dono (03/12/2026): a página está no ar em produção (200, indexável). A revisão do dono e o parecer jurídico
+ * são observação, não trava. No `astro dev` aparece a faixa de rascunho, o noindex e os marcadores "a preencher";
+ * em produção o campo "a preencher" não é renderizado.
  * O conteúdo entra só por interpolação do Astro (escapada); não usar HTML cru aqui.
  * Estilo editorial (PLAN-009, §5.8): cartões com retrato e pop-up "Ler currículo" (CartaoEquipe), sem enfeites orbitais.
+ * O ganho "até N vezes" é o comparativo interativo (ComparativoTarefas), com a fonte "estimativa interna" visível sob o gráfico.
  * Movimento: entrada suave (data-reveal do motor, scripts/motion.ts) e a do cartão (CartaoEquipe). Sem marca-texto.
- * As frases de cada pessoa aparecem só como texto simples no pop-up (seção "Na Órbita").
  */
 import Base from '../layouts/Base.astro';
 import Nav from '../components/Nav.astro';
@@ -15,15 +16,13 @@ import Footer from '../components/Footer.astro';
 import Button from '../components/Button.astro';
 import CampoTexto from '../components/CampoTexto.astro';
 import CartaoEquipe from '../components/CartaoEquipe.astro';
+import ComparativoTarefas from '../components/ComparativoTarefas.astro';
 import { dados } from '../data/equipe-historia';
-import { publicavel } from '../scripts/publicacao';
 import { dividirFrases } from '../scripts/destaque';
 
 export const prerender = false;
 
-if (import.meta.env.PROD && !publicavel(dados)) return new Response(null, { status: 404 });
-
-const pronto = publicavel(dados);
+const rascunho = import.meta.env.DEV;
 const [problema, naoPensada] = dados.aprendizados;
 
 /* "Três anos" em parágrafos: uma frase por parágrafo (só recorte do texto; campo a preencher fica inteiro). */
@@ -31,15 +30,12 @@ const marcos =
   dados.tresAnos.situacao === 'a-preencher'
     ? [dados.tresAnos]
     : dividirFrases(dados.tresAnos.texto).map((texto) => ({ ...dados.tresAnos, texto }));
-/* Gráfico "sem x com a Órbita": 1x de referência contra o "até 10x" da frase (valores em dados.solucao.grafico). */
-const { sem: valorSem, com: valorCom } = dados.solucao.grafico;
-const larguraSem = (valorSem / valorCom) * 100;
 ---
 
 <Base
   title="Nossa história · Órbita"
   description="Quem criou a Órbita e por quê: advogados, contador e engenheira de computação que usam IA no direito tributário todos os dias."
-  noindex={!pronto}
+  noindex={rascunho}
 >
   <div class="page-sheet">
     <Nav signIn="/entrar" cta={{ href: '/planos', label: 'Assinar' }} />
@@ -47,10 +43,10 @@ const larguraSem = (valorSem / valorCom) * 100;
       <div class="wrap caminho-topo"><Caminho itens={[{ label: 'Órbita', href: '/' }, { label: 'Nossa história' }]} /></div>
 
       {
-        !pronto && (
+        rascunho && (
           <div class="wrap">
             <p class="small mute faixa-rascunho" role="note">
-              Rascunho: não publicado. Esta página dá 404 em produção até o dono revisar o texto; os marcadores tracejados são o que ainda falta.
+              Rascunho: revisão do dono pendente. Esta faixa e os marcadores tracejados aparecem só no ambiente de desenvolvimento.
             </p>
           </div>
         )
@@ -77,7 +73,7 @@ const larguraSem = (valorSem / valorCom) * 100;
             {
               dados.equipe.map((p, i) => (
                 <li>
-                  <CartaoEquipe pessoa={p} indice={i} rascunho={!pronto} />
+                  <CartaoEquipe pessoa={p} indice={i} rascunho={rascunho} />
                 </li>
               ))
             }
@@ -97,7 +93,7 @@ const larguraSem = (valorSem / valorCom) * 100;
             ))
           }
           {
-            !pronto && dados.linhaDoTempo.length > 0 && (
+            rascunho && dados.linhaDoTempo.length > 0 && (
               <ol class="nh-tempo">
                 {dados.linhaDoTempo.map((m) => (
                   <li>
@@ -129,27 +125,8 @@ const larguraSem = (valorSem / valorCom) * 100;
           </div>
           <p class="lead nh-leitura" data-reveal><CampoTexto campo={dados.solucao.texto} /></p>
           <div class="nh-prova" data-reveal>
-            <figure class="nh-grafico">
-              <figcaption class="nh-grafico-tit">Eficiência do escritório, sem e com a Órbita (estimativa interna)</figcaption>
-              <ul class="nh-linhas" role="list">
-                <li class="nh-linha">
-                  <span class="nh-rotulo">Sem a Órbita</span>
-                  <span class="nh-barra-linha">
-                    <span class="nh-barra nh-barra-sem" style={`--w:${larguraSem}%`}></span>
-                    <span class="nh-valor">{valorSem}x</span>
-                  </span>
-                </li>
-                <li class="nh-linha" style="--i:1">
-                  <span class="nh-rotulo">Com a Órbita</span>
-                  <span class="nh-barra-linha">
-                    <span class="nh-barra nh-barra-com" style="--w:100%"></span>
-                    <span class="nh-valor nh-valor-com">até {valorCom}x</span>
-                  </span>
-                </li>
-              </ul>
-            </figure>
             <p class="nh-leitura"><CampoTexto campo={dados.solucao.eficiencia} /></p>
-            <p class="small mute"><CampoTexto campo={dados.solucao.baseEficiencia} /></p>
+            <ComparativoTarefas comparativo={dados.solucao.comparativo} />
           </div>
         </div>
       </section>
@@ -248,102 +225,6 @@ const larguraSem = (valorSem / valorCom) * 100;
   }
   .nh-prova p {
     margin: 0;
-  }
-  /* Gráfico de barras: fontes citadas por pergunta, sem e com a Órbita */
-  .nh-grafico {
-    display: grid;
-    gap: var(--space-4);
-    margin: 0;
-  }
-  .nh-grafico-tit {
-    font: var(--text-body);
-    color: var(--ink);
-  }
-  .nh-legenda {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2) var(--space-5);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    font: var(--text-small);
-    color: var(--mute);
-  }
-  .nh-legenda li {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-  }
-  .nh-chave {
-    width: 14px;
-    height: 14px;
-    border-radius: 2px;
-  }
-  .nh-barra-sem {
-    background: var(--line-strong);
-  }
-  .nh-barra-com {
-    background: var(--brand);
-  }
-  .nh-linhas {
-    display: grid;
-    gap: var(--space-4);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .nh-linha {
-    display: grid;
-    grid-template-columns: minmax(0, 12rem) 1fr;
-    gap: var(--space-2) var(--space-4);
-    align-items: center;
-  }
-  .nh-rotulo {
-    font: var(--text-small);
-    color: var(--ink);
-  }
-  .nh-par {
-    display: grid;
-    gap: 4px;
-  }
-  .nh-barra-linha {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-  }
-  .nh-barra {
-    display: block;
-    height: 14px;
-    width: var(--w);
-    min-width: 2px;
-    border-radius: 2px;
-    transform-origin: left;
-    animation: nh-cresce 0.9s var(--ease-out) both;
-    animation-delay: calc(var(--i, 0) * 0.08s);
-  }
-  .nh-valor {
-    font: var(--text-small);
-    font-variant-numeric: tabular-nums;
-    color: var(--mute);
-  }
-  .nh-valor-com {
-    color: var(--brand);
-    font-weight: 600;
-  }
-  @keyframes nh-cresce {
-    from {
-      transform: scaleX(0);
-    }
-  }
-  @media (max-width: 560px) {
-    .nh-linha {
-      grid-template-columns: 1fr;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .nh-barra {
-      animation: none;
-    }
   }
 
   /* Convite */

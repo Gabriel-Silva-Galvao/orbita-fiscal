@@ -177,7 +177,8 @@ Padrão único: o do cartão de currículo (`CartaoEquipe.astro` + `src/scripts/
 - Português do Brasil, segunda pessoa, direto, sem exclamação. Títulos dizem o resultado, não a categoria.
 - Evitar: "melhor", promessa de resultado, símbolo da OAB, linguagem de IA ("revolucionário", "inteligente").
 - Número de ganho ("10x", "N%", "vezes mais") exige `fonte` no dado; hoje o único em uso é o "até 10x" de
-  "Nossa história", dito como **estimativa interna**, ainda em rascunho (CDC art. 37; revisão do advogado).
+  "Nossa história", publicado como **estimativa interna**, com a fonte visível sob o gráfico; a revisão jurídica
+  (CDC art. 37) e a do dono são observação, não trava.
 - Citação legal curta e explícita quando relevante ("Reembolso integral em até 7 dias da compra (CDC, art. 49)").
 - Texto de interface nunca usa o nome de cliente nem exemplo com dado real.
 - Texto do dono ainda não revisado fica como `rascunho`; o que falta é `a preencher` com dica do que entra.
@@ -221,7 +222,9 @@ as antigas fica para uma etapa de limpeza (não está no PLAN-009).
 ## 14. Componentes e arquivos de referência
 
 Reaproveite antes de criar: `Button`, `Icon`, `Logo`, `Symbol`, `Photo`, `Caminho` (breadcrumb com JSON-LD), `Faq`,
-`Pending`, `CampoTexto`, `CartaoEquipe`, `FormaPagamento`; layouts `Base`, `Portal`, `Focus`, `Equipe`, `Legal`;
+`Pending`, `CampoTexto`, `CartaoEquipe`, `FormaPagamento`, `ComparativoTarefas` (barras "sem x com" por tarefa:
+`<fieldset>` de rádios nativos, tabela equivalente para leitor de tela, fonte visível, movimento só com `html.anim`;
+script `src/scripts/comparativo-tarefas.ts`); layouts `Base`, `Portal`, `Focus`, `Equipe`, `Legal`;
 estilos `tokens.css`, `global.css`, `forms.css`; motor `src/scripts/motion.ts`; modal `equipe-modal.ts`.
 
 Estrutura de página de aplicação: menu lateral de 248 a 264 px com itens de 40 a 42 px (atual com marcador de 3 px em

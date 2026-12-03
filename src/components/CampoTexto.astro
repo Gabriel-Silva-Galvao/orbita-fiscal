@@ -1,7 +1,7 @@
 ---
 /**
  * Mostra o texto de um campo de src/data/equipe-historia.ts. Campo "a-preencher" aparece como marcador tracejado
- * com a dica (só pode ser visto no `astro dev`: em produção a página só existe com tudo revisado).
+ * com a dica só no `astro dev`; em produção não é renderizado (decisão do dono D-R4, 03/12/2026).
  * O conteúdo entra por interpolação do Astro (escapada), nunca como HTML. Sem marca-texto (removido por decisão do dono).
  */
 import Pending from './Pending.astro';
@@ -17,10 +17,13 @@ const maiuscula = (t: string) => t.charAt(0).toLocaleUpperCase('pt-BR') + t.slic
 
 {
   campo.situacao === 'a-preencher' ? (
-    <>
-      <Pending kind="preencher" dica={campo.dica} inicio />
-      {campo.dica && <span class="dica-campo small mute"> {maiuscula(campo.dica ?? '')}</span>}
-    </>
+    /* Decisão do dono (D-R4): campo "a preencher" fica oculto em produção; o marcador existe só no `astro dev`. */
+    import.meta.env.DEV && (
+      <>
+        <Pending kind="preencher" dica={campo.dica} inicio />
+        {campo.dica && <span class="dica-campo small mute"> {maiuscula(campo.dica ?? '')}</span>}
+      </>
+    )
   ) : (
     maiuscula(campo.texto)
   )

@@ -18,7 +18,7 @@ interface Props {
   compacto?: boolean;
   /** Posição na grade: escalona a entrada. */
   indice?: number;
-  /** Mostra os marcadores "a preencher" do rascunho (só fora da publicação). */
+  /** Mostra os marcadores "a preencher" do rascunho (só no `astro dev`; em produção ficam ocultos). */
   rascunho?: boolean;
 }
 const { pessoa: p, compacto = false, indice = 0, rascunho = false } = Astro.props;
@@ -47,7 +47,7 @@ const restoTrajetoria = p.trajetoria.filter((t) => !t.repetido);
       <h3 class="nome"><CampoTexto campo={p.nome} /></h3>
       <p class="cargo"><CampoTexto campo={p.papel} /></p>
       {
-        p.cargoFormal && p.cargoFormal.situacao === 'a-preencher' && rascunho && (
+        p.cargoFormal && (p.cargoFormal.situacao !== 'a-preencher' || rascunho) && (
           <p class="small mute"><CampoTexto campo={p.cargoFormal} /></p>
         )
       }
@@ -79,8 +79,7 @@ const restoTrajetoria = p.trajetoria.filter((t) => !t.repetido);
               <li><CampoTexto campo={t} /></li>
             ))
           }
-          <li>No escritório desde: <CampoTexto campo={p.desde} /></li>
-          {p.frase && <li><CampoTexto campo={p.frase} /></li>}
+          {(p.desde.situacao !== 'a-preencher' || rascunho) && <li>No escritório: <CampoTexto campo={p.desde} /></li>}
         </ul>
         {
           rascunho && !p.foto?.autorizada && p.fotoCampo.situacao === 'a-preencher' && (

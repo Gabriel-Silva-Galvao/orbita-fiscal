@@ -1,0 +1,273 @@
+---
+/**
+ * Comparativo "sem x com a Órbita" por tarefa (PLAN-009-REMEDIATION, R5b; decisão do dono D-R3, 03/12/2026).
+ * Todo o texto vem de dados.solucao.comparativo (src/data/equipe-historia.ts) e entra por interpolação do Astro (escapada);
+ * o script só usa textContent. Não há número por tarefa: a escala é a mesma nas 4 (a estimativa é do trabalho como um todo)
+ * e a fonte "estimativa interna" fica visível sob o gráfico.
+ * Acessibilidade: tarefa escolhida por <fieldset> com rádios nativos (Tab entra no grupo, setas trocam); o visual das barras
+ * é aria-hidden e a tabela equivalente (sr-only) diz o mesmo; a descrição da tarefa é aria-live="polite".
+ * Movimento (docs/design-orbita.md, seção 9): só com <html>.anim (sem prefers-reduced-motion); sem JS ou com movimento reduzido
+ * as barras já aparecem no valor final e nada some. Hover só troca a borda.
+ */
+import CampoTexto from './CampoTexto.astro';
+import { larguraPercentual, rotuloDoValor } from '../scripts/comparativo-tarefas';
+import type { Dados } from '../data/equipe-historia';
+
+interface Props {
+  comparativo: Dados['solucao']['comparativo'];
+}
+const { comparativo } = Astro.props;
+const { escala, tarefas } = comparativo;
+const maiuscula = (t: string) => t.charAt(0).toLocaleUpperCase('pt-BR') + t.slice(1);
+const larguraSem = larguraPercentual(escala, escala.sem);
+const larguraCom = larguraPercentual(escala, escala.com);
+const valorSem = `${escala.sem}x`;
+const valorCom = rotuloDoValor(escala, escala.com);
+---
+
+<div class="cmp" data-comparativo data-sem={escala.sem} data-com={escala.com}>
+  <h3 class="title cmp-titulo"><CampoTexto campo={comparativo.titulo} /></h3>
+
+  <fieldset class="cmp-tarefas">
+    <legend class="small mute">Escolha uma tarefa</legend>
+    <div class="cmp-ops">
+      {
+        tarefas.map((t, i) => (
+          <label class="cmp-op">
+            <input type="radio" name="cmp-tarefa" value={t.id} checked={i === 0} data-descricao={maiuscula(t.descricao.texto)} />
+            <span><CampoTexto campo={t.rotulo} /></span>
+          </label>
+        ))
+      }
+    </div>
+  </fieldset>
+
+  <p class="cmp-desc" aria-live="polite" data-cmp-desc>{maiuscula(tarefas[0].descricao.texto)}</p>
+
+  <ul class="cmp-linhas" role="list" aria-hidden="true">
+    <li class="cmp-linha">
+      <span class="cmp-rotulo"><CampoTexto campo={comparativo.rotuloSem} /></span>
+      <span class="cmp-barra-linha">
+        <span class="cmp-barra cmp-barra-sem" data-cmp-barra style={`--w:${larguraSem}%`}></span>
+        <span class="cmp-valor">{valorSem}</span>
+      </span>
+    </li>
+    <li class="cmp-linha">
+      <span class="cmp-rotulo"><CampoTexto campo={comparativo.rotuloCom} /></span>
+      <span class="cmp-barra-linha">
+        <span class="cmp-barra cmp-barra-com" data-cmp-barra style={`--w:${larguraCom}%`}></span>
+        <span class="cmp-valor cmp-valor-com" data-cmp-valor-com>{valorCom}</span>
+      </span>
+    </li>
+  </ul>
+
+  <table class="sr-only">
+    <caption><CampoTexto campo={comparativo.titulo} /></caption>
+    <thead>
+      <tr>
+        <th scope="col">Tarefa</th>
+        <th scope="col"><CampoTexto campo={comparativo.rotuloSem} /></th>
+        <th scope="col"><CampoTexto campo={comparativo.rotuloCom} /></th>
+      </tr>
+    </thead>
+    <tbody>
+      {
+        tarefas.map((t) => (
+          <tr>
+            <th scope="row"><CampoTexto campo={t.rotulo} /></th>
+            <td>{valorSem}</td>
+            <td>{valorCom}</td>
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+
+  <p class="small mute cmp-fonte"><CampoTexto campo={comparativo.fonte} /> <CampoTexto campo={comparativo.nota} /></p>
+</div>
+
+<script>
+  import { valorNoProgresso, rotuloDoValor } from '../scripts/comparativo-tarefas';
+
+  const DURACAO_CONTAGEM = 800;
+
+  document.querySelectorAll<HTMLElement>('[data-comparativo]').forEach((raiz) => {
+    const escala = { sem: Number(raiz.dataset.sem), com: Number(raiz.dataset.com) };
+    if (!Number.isFinite(escala.sem) || !Number.isFinite(escala.com) || escala.com <= escala.sem) return;
+    const descricao = raiz.querySelector<HTMLElement>('[data-cmp-desc]');
+    const valorCom = raiz.querySelector<HTMLElement>('[data-cmp-valor-com]');
+    const barras = raiz.querySelectorAll<HTMLElement>('[data-cmp-barra]');
+    const textoFinal = valorCom?.textContent ?? '';
+    let quadro = 0;
+
+    const animar = () => {
+      cancelAnimationFrame(quadro);
+      barras.forEach((barra) => {
+        barra.classList.remove('is-cresce');
+        void barra.offsetWidth;
+        barra.classList.add('is-cresce');
+      });
+      if (!valorCom) return;
+      const inicio = performance.now();
+      const passo = (agora: number) => {
+        const progresso = (agora - inicio) / DURACAO_CONTAGEM;
+        valorCom.textContent = progresso >= 1 ? textoFinal : rotuloDoValor(escala, valorNoProgresso(escala, progresso));
+        if (progresso < 1) quadro = requestAnimationFrame(passo);
+      };
+      quadro = requestAnimationFrame(passo);
+    };
+
+    raiz.addEventListener('change', (e) => {
+      const alvo = e.target;
+      if (!(alvo instanceof HTMLInputElement) || alvo.type !== 'radio') return;
+      if (descricao) descricao.textContent = alvo.dataset.descricao ?? '';
+      /* Sem <html>.anim (movimento reduzido ou motor não carregado) vai direto ao valor final. */
+      if (document.documentElement.classList.contains('anim')) animar();
+    });
+  });
+</script>
+
+<style>
+  .cmp {
+    display: grid;
+    gap: var(--space-4);
+  }
+  .cmp > * {
+    margin: 0;
+  }
+  .cmp-titulo {
+    color: var(--ink);
+  }
+  .cmp-tarefas {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+    display: grid;
+    gap: var(--space-2);
+  }
+  .cmp-tarefas legend {
+    padding: 0;
+    margin-bottom: var(--space-2);
+  }
+  .cmp-ops {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .cmp-op {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 44px;
+    padding: 0 var(--space-4);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    color: var(--ink);
+    font: var(--text-small);
+    cursor: pointer;
+  }
+  .cmp-op input {
+    accent-color: var(--brand);
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    flex: none;
+  }
+  .cmp-op:has(input:checked) {
+    border-color: var(--brand);
+    background: color-mix(in srgb, var(--brand) 12%, transparent);
+  }
+  .cmp-op:has(input:focus-visible) {
+    outline: 3px solid var(--brand);
+    outline-offset: 2px;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .cmp-op:hover {
+      border-color: var(--brand);
+    }
+  }
+  .cmp-desc {
+    color: var(--ink);
+    max-width: 65ch;
+  }
+  .cmp-linhas {
+    display: grid;
+    gap: var(--space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .cmp-linha {
+    display: grid;
+    gap: var(--space-2);
+    align-items: center;
+  }
+  .cmp-rotulo {
+    font: var(--text-small);
+    color: var(--ink);
+  }
+  .cmp-barra-linha {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+  .cmp-barra {
+    display: block;
+    height: 14px;
+    width: var(--w);
+    min-width: 2px;
+    border-radius: var(--radius-sm);
+    transform-origin: left;
+  }
+  .cmp-barra-sem {
+    background: var(--line-strong);
+  }
+  .cmp-barra-com {
+    background: var(--brand);
+  }
+  .cmp-valor {
+    font: var(--text-small);
+    font-variant-numeric: tabular-nums;
+    color: var(--mute);
+    white-space: nowrap;
+  }
+  .cmp-valor-com {
+    color: var(--brand);
+    font-weight: 600;
+  }
+  .cmp-fonte {
+    max-width: 65ch;
+  }
+  @media (min-width: 560px) {
+    .cmp-ops {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 768px) {
+    .cmp-linha {
+      grid-template-columns: minmax(0, 14rem) 1fr;
+      gap: var(--space-4);
+    }
+  }
+  @media (min-width: 960px) {
+    .cmp-ops {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  /* A barra só cresce quando o script marca .is-cresce, e só com <html>.anim; sem isso fica no valor final. */
+  :global(html.anim) .cmp-barra.is-cresce {
+    animation: cmp-cresce 400ms var(--ease-out) both;
+  }
+  @keyframes cmp-cresce {
+    from {
+      transform: scaleX(0);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :global(html.anim) .cmp-barra.is-cresce {
+      animation: none;
+    }
+  }
+</style>

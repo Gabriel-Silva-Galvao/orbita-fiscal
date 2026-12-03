@@ -106,9 +106,10 @@ test('sem grifo/marca-texto em nenhum lugar e sem a seção de citações em des
   assert.doesNotMatch(ler('src/pages/nossa-historia.astro'), /Uma palavra de cada um|nh-frase|<blockquote/);
 });
 
-test('frases ficam só como texto simples no pop-up (Na Órbita), sem aspas decorativas nem blockquote', () => {
+// Substituído: mudança de contrato decidida pelo dono em 03/12/2026, PLAN-009-REMEDIATION R5d (sem frases pessoais).
+test('sem frase pessoal: o cartão não renderiza p.frase e continua sem aspas decorativas nem blockquote', () => {
   const c = ler('src/components/CartaoEquipe.astro');
-  assert.match(c, /p\.frase/);
+  assert.doesNotMatch(c, /p\.frase/);
   assert.doesNotMatch(c, /<blockquote|cv-frase|u201C|\\201C/i);
 });
 
@@ -143,15 +144,17 @@ test('hover minimalista: sem faixa, zoom, tilt, brilho nem movimento do conteúd
   assert.doesNotMatch(c, /dashed|animation:[^;]*spin|orbit/i);
 });
 
-test('com e sem o plugin em gráfico de barras: 1x contra "até 10x", em volta da frase da eficiência', () => {
+// Substituído: mudança de contrato decidida pelo dono em 03/12/2026, PLAN-009-REMEDIATION R5b (comparativo interativo
+// por tarefa no lugar do gráfico fixo; a fonte "estimativa interna" fica no componente).
+test('comparativo interativo "sem x com a Órbita" no lugar do gráfico fixo, em volta da frase da eficiência', () => {
   const p = ler('src/pages/nossa-historia.astro');
-  assert.match(p, /class="nh-grafico"/);
-  assert.match(p, /dados\.solucao\.grafico/);
-  assert.match(p, /até \{valorCom\}x/);
+  assert.match(p, /<ComparativoTarefas comparativo=\{dados\.solucao\.comparativo\}/);
+  assert.doesNotMatch(p, /nh-grafico|dados\.solucao\.grafico|baseEficiencia|nh-numeros|nh-num-com/);
   assert.match(p, /campo=\{dados\.solucao\.eficiencia\}/);
-  assert.match(p, /campo=\{dados\.solucao\.baseEficiencia\}/);
-  assert.match(p, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.nh-barra/);
-  assert.doesNotMatch(p, /nh-numeros|nh-num-com/);
+  const comp = ler('src/components/ComparativoTarefas.astro');
+  assert.match(comp, /data-comparativo/);
+  assert.match(comp, /comparativo\.fonte/);
+  assert.match(comp, /@media \(prefers-reduced-motion: reduce\)/);
 });
 
 test('pop-up sem imagem', () => {

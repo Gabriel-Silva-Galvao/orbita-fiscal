@@ -78,19 +78,40 @@ after(async () => {
   await saiu;
 });
 
-type Resposta = { status: string; codigo: number; location: string | null; cabecalhos: string[] };
+type Resposta = { status: string; codigo: number; location: string | null; cabecalhos: string[]; corpo: string };
+
+/** Corpo em UTF-8: junta os pedaços de "Transfer-Encoding: chunked" e decodifica os bytes (o socket lê em latin1). */
+function lerCorpo(cabecalhos: string[], bruto: string): string {
+  let bytes = bruto;
+  if (cabecalhos.some((l) => /^transfer-encoding:\s*chunked/i.test(l))) {
+    let resto = bytes;
+    let junto = '';
+    for (;;) {
+      const fim = resto.indexOf('\r\n');
+      if (fim < 0) break;
+      const tamanho = parseInt(resto.slice(0, fim).split(';')[0], 16);
+      if (!Number.isFinite(tamanho) || tamanho === 0) break;
+      junto += resto.slice(fim + 2, fim + 2 + tamanho);
+      resto = resto.slice(fim + 2 + tamanho + 2);
+    }
+    bytes = junto;
+  }
+  return Buffer.from(bytes, 'latin1').toString('utf8');
+}
 
 function lerRespostas(bruto: string): Resposta[] {
   const respostas: Resposta[] = [];
   for (const trecho of bruto.split(/(?=HTTP\/1\.1 \d{3} )/)) {
     if (!trecho.startsWith('HTTP/1.1 ')) continue;
-    const cabeca = trecho.split('\r\n\r\n')[0].split('\r\n');
+    const separador = trecho.indexOf('\r\n\r\n');
+    const cabeca = (separador < 0 ? trecho : trecho.slice(0, separador)).split('\r\n');
     const loc = cabeca.find((l) => /^location:/i.test(l));
     respostas.push({
       status: cabeca[0],
       codigo: Number(cabeca[0].slice(9, 12)),
       location: loc ? loc.slice(loc.indexOf(':') + 1).trim() : null,
       cabecalhos: cabeca.slice(1),
+      corpo: separador < 0 ? '' : lerCorpo(cabeca.slice(1), trecho.slice(separador + 4)),
     });
   }
   return respostas;
@@ -231,19 +252,42 @@ function lerPaginaDoBuild(relativo: string): string {
   return readFileSync(arquivo, 'utf8');
 }
 
-test('PLAN-009: GET /nossa-historia -> 404 em produção (rascunho não publicável, sem Location)', async () => {
+// PLAN-009-REMEDIATION, R5a (decisão do dono, 03/12/2026): a página e o resumo vão ao ar. Substituem os casos de 404/ausência.
+test('PLAN-009-REM: GET /nossa-historia -> 200 em produção, sem Location, noindex, "a preencher", "Rascunho" nem frase pessoal', async () => {
   for (let rodada = 1; rodada <= RODADAS; rodada++) {
     const r = await pedir('/nossa-historia');
-    assert.equal(r.codigo, 404, `rodada ${rodada}: /nossa-historia veio "${r.status}"`);
-    assert.equal(r.location, null, `rodada ${rodada}: 404 não pode ter Location`);
+    const rotulo = `rodada ${rodada}: /nossa-historia veio "${r.status}"`;
+    assert.equal(r.codigo, 200, rotulo);
+    assert.equal(r.location, null, `${rotulo}: 200 não pode ter Location`);
+    assert.ok(!/noindex/i.test(r.corpo), `${rotulo}: a página é indexável (D-R5), sem noindex`);
+    assert.ok(!/a preencher/i.test(r.corpo), `${rotulo}: campo "a preencher" aparece em produção (D-R4)`);
+    assert.ok(!/Rascunho/.test(r.corpo), `${rotulo}: faixa "Rascunho" aparece em produção`);
+    for (const frase of ['Fique à vontade', 'Sinta-se em casa', 'Tudo é feito para o seu uso']) {
+      assert.ok(!r.corpo.includes(frase), `${rotulo}: frase pessoal "${frase}"`);
+    }
   }
 });
 
-test('PLAN-009: dist/client/index.html não contém o resumo da equipe (data-equipe-resumo)', () => {
+test('PLAN-009-REM: a página publicada mostra o gráfico com a fonte "estimativa interna" e a tabela equivalente', async () => {
+  const r = await pedir('/nossa-historia');
+  assert.equal(r.codigo, 200);
+  assert.ok(r.corpo.includes('data-comparativo'), 'o comparativo interativo está na página');
+  assert.ok(/estimativa interna/i.test(r.corpo), 'a fonte "estimativa interna" está visível');
+  assert.ok(/<table[\s>]/.test(r.corpo) && /<caption/.test(r.corpo), 'a tabela equivalente (com caption) está na página');
+  assert.ok(/type="radio"/.test(r.corpo), 'a escolha de tarefa é por rádios nativos');
+  assert.ok(/Engenheira de computação/.test(r.corpo), 'Ana aparece como engenheira de computação');
+  assert.ok(!/Graduanda/.test(r.corpo), 'sem "Graduanda"');
+});
+
+test('PLAN-009-REM: dist/client/index.html contém o resumo da equipe (data-equipe-resumo, quem-faz e o link), sem marcador de rascunho', () => {
   const html = lerPaginaDoBuild('index.html');
   assert.ok(html.includes('data-plan="bronze"'), 'controle: a landing do build precisa ter o card Bronze (arquivo certo)');
-  assert.ok(!html.includes('data-equipe-resumo'), 'o resumo da equipe saiu no HTML de produção');
-  assert.ok(!html.includes('id="quem-faz"'), 'a seção quem-faz saiu no HTML de produção');
+  assert.ok(html.includes('data-equipe-resumo'), 'o resumo da equipe está no HTML de produção');
+  assert.ok(html.includes('id="quem-faz"'), 'a seção quem-faz está no HTML de produção');
+  assert.ok(html.includes('/nossa-historia'), 'o link para /nossa-historia está no HTML de produção');
+  const secao = html.slice(html.indexOf('id="quem-faz"'));
+  const resumo = secao.slice(0, secao.indexOf('</section>'));
+  assert.ok(!/a preencher/i.test(resumo) && !/Rascunho/.test(resumo), 'sem marcador de rascunho no resumo');
 });
 
 for (const pagina of ['index.html', 'planos/index.html']) {

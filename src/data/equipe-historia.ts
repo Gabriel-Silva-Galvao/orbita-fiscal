@@ -7,12 +7,12 @@
  * Situação de cada campo:
  *  - 'a-preencher': o dono ainda não deu o fato; o texto é "a preencher" e a `dica` diz o que entra;
  *  - 'rascunho': texto com fato do dono, ainda sem a revisão dele e do advogado;
- *  - 'revisado': só o dono marca, depois do advogado, e com `revisadoEm`. NENHUM campo está revisado nesta rodada:
- *    por isso a página dá 404 em produção e a seção da landing não é gerada (src/scripts/publicacao.ts).
+ *  - 'revisado': só o dono marca, depois do advogado, e com `revisadoEm`. NENHUM campo está revisado nesta rodada.
+ *    Decisão do dono (03/12/2026): a página e o resumo vão ao ar mesmo assim; a revisão do dono e o parecer jurídico são
+ *    observação (publicavel() em src/scripts/publicacao.ts é só o indicador). Campo 'a-preencher' não é exibido em produção.
  *
- * Regras de conteúdo: sem promessa de resultado, sem nomes de clientes, sem "melhor", sem símbolos da OAB.
- * Número de ganho deveria ter `fonte`. Exceção pedida pelo dono (03/12/2026): o "até 10x" entra na seção da solução, mas
- * sem fonte; a página só pode ir ao ar depois que `solucao.baseEficiencia` for preenchida e o advogado revisar.
+ * Regras de conteúdo: sem promessa de resultado, sem nomes de clientes, sem "melhor", sem símbolos da OAB, sem frase
+ * pessoal por pessoa. Número de ganho exige `fonte`: o "até 10x" é estimativa interna do escritório (`solucao.comparativo`).
  * `generico: true` marca trecho narrado sem caso real, para trocar se alguém trouxer um fato.
  */
 export type Situacao = 'a-preencher' | 'rascunho' | 'revisado';
@@ -43,7 +43,6 @@ export type Pessoa = {
   trajetoria: Campo[];
   /** Desde quando está no escritório. */
   desde: Campo;
-  frase?: Campo;
   /** Uma linha para a landing. */
   resumoLanding: Campo;
   /**
@@ -90,8 +89,7 @@ const joao: Pessoa = {
       { generico: true },
     ),
   ],
-  desde: pend('data em que o João fundou o escritório (hoje só a estimativa de cerca de 5 anos)'),
-  frase: rasc('Fique à vontade. Aqui o seu problema recebe a atenção e o rigor de quem já decidiu em conselhos de recursos.'),
+  desde: pend('há quanto tempo o João fundou o escritório (hoje só a estimativa de cerca de 5 anos)'),
   resumoLanding: rasc('Sócio Fundador, contencioso tributário'),
   foto: foto('joao', 'João Galvão'),
   fotoCampo: pend('foto do João, com autorização de uso'),
@@ -120,8 +118,7 @@ const mauro: Pessoa = {
       generico: true,
     }),
   ],
-  desde: pend('data de entrada do Mauro no escritório (hoje só a estimativa de cerca de 5 anos, igual à do João)'),
-  frase: rasc('Sinta-se em casa: cuidamos do seu caso com técnica, atenção e a eficiência que a tecnologia nos permite.'),
+  desde: pend('há quanto tempo o Mauro entrou no escritório (hoje só a estimativa de cerca de 5 anos, igual à do João)'),
   resumoLanding: rasc('Sócio, advogado e contador'),
   foto: foto('mauro', 'Mauro Galvão'),
   fotoCampo: pend('foto do Mauro, com autorização de uso'),
@@ -132,10 +129,10 @@ const ana: Pessoa = {
   nome: rasc('Ana Flávia'),
   iniciais: 'AF',
   papel: rasc('Governança e implementação de IA'),
-  cargoFormal: pend('título formal do cargo da Ana no escritório'),
+  cargoFormal: rasc('Engenheira de computação'),
   contribuicao: rasc('a tecnologia e a IA'),
   curriculo: [
-    rasc('Graduanda em Engenharia de Computação no CEFET-MG'),
+    rasc('Engenheira de Computação pelo CEFET-MG'),
     rasc('Cerca de 2 anos em TI: desenvolvimento, automação e infraestrutura'),
     rasc('Primeiro emprego na área; foi no escritório que mergulhou na IA'),
     rasc('Responsável pela governança e implementação de IA no escritório: capacitação de equipes, curadoria de bases jurídico-tributárias e soluções de IA para o setor tributário'),
@@ -143,7 +140,7 @@ const ana: Pessoa = {
   ],
   trajetoria: [
     rasc(
-      'Graduanda em Engenharia de Computação no CEFET-MG, com cerca de 2 anos em TI: desenvolvimento de software, automação de processos e administração de infraestrutura. Esse é o primeiro emprego dela na área, e foi no escritório que ela mergulhou na IA.',
+      'Engenheira de Computação pelo CEFET-MG, com cerca de 2 anos em TI: desenvolvimento de software, automação de processos e administração de infraestrutura. Esse é o primeiro emprego dela na área, e foi no escritório que ela mergulhou na IA.',
       { repetido: true },
     ),
     rasc(
@@ -153,9 +150,8 @@ const ana: Pessoa = {
     rasc('Usa IA desde o início das IAs; no escritório, aprofundou o uso e se conectou ainda mais com o assunto.'),
     rasc('Começou criando sistemas que facilitam a vida dos colegas e hoje cuida de toda a base que a Órbita consulta.', { generico: true }),
   ],
-  desde: rasc('Está no escritório há 2 anos.'),
-  frase: rasc('Tudo é feito para o seu uso, para facilitar a nossa vida e evoluir sempre.'),
-  resumoLanding: rasc('Governança e implementação de IA'),
+  desde: rasc('Há 2 anos.'),
+  resumoLanding: rasc('Engenheira de computação, governança e implementação de IA'),
   foto: foto('ana', 'Ana Flávia'),
   fotoCampo: pend('foto da Ana, com autorização de uso'),
 };
@@ -205,10 +201,43 @@ export const dados = {
       'Na prática do nosso escritório, com a Órbita a eficiência aumenta em até 10x, pelos imensos benefícios e facilidades que ela traz ao nosso dia a dia.',
       { fonte: 'estimativa interna do escritório, sem medição formal (informada pelo dono em 03/12/2026)' },
     ),
-    /** Valores do gráfico "sem x com a Órbita": referência 1x contra o "até 10x" da frase acima (não é medição). */
-    grafico: { sem: 1, com: 10 },
-    /** Base do "até 10x": estimativa interna (resposta do dono, 03/12/2026). Aparece sob o gráfico; o advogado ainda precisa revisar. */
-    baseEficiencia: rasc('Estimativa interna do nosso escritório, feita no uso diário da Órbita; não é uma medição formal e o resultado varia de caso para caso.'),
+    /**
+     * Comparativo interativo "sem x com a Órbita" (PLAN-009-REMEDIATION, R5b; decisões D-R3 e D-R4 do dono, 03/12/2026).
+     * A única fonte é a estimativa interna do "até 10x" no total: NÃO há número por tarefa. As 4 tarefas mostram a mesma
+     * escala (1x contra "até 10x") e a nota diz isso ao leitor. A fonte aparece sob o gráfico. Tudo em `rascunho`.
+     */
+    comparativo: {
+      titulo: rasc('Onde a Órbita poupa tempo no dia a dia do escritório'),
+      rotuloSem: rasc('Sem a Órbita'),
+      rotuloCom: rasc('Com a Órbita: até 10x', {
+        fonte: 'estimativa interna do escritório, sem medição formal (informada pelo dono em 03/12/2026)',
+      }),
+      escala: { sem: 1, com: 10 },
+      fonte: rasc('Fonte: estimativa interna do nosso escritório, feita no uso diário da Órbita, sem medição formal. O resultado varia de caso para caso.'),
+      nota: rasc('A estimativa é do trabalho como um todo, não medida por tarefa; a escala é a mesma em todas.'),
+      tarefas: [
+        {
+          id: 'lei-vigente',
+          rotulo: rasc('Achar a lei vigente'),
+          descricao: rasc('Encontrar o texto atual da norma, com a data e a fonte para conferir.'),
+        },
+        {
+          id: 'julgado',
+          rotulo: rasc('Achar o julgado'),
+          descricao: rasc('Localizar a decisão que trata do tema, com o tribunal e a fonte.'),
+        },
+        {
+          id: 'conferir-fonte',
+          rotulo: rasc('Conferir a fonte'),
+          descricao: rasc('Abrir a fonte indicada e confirmar que o trecho citado existe.'),
+        },
+        {
+          id: 'fundamentacao',
+          rotulo: rasc('Montar a fundamentação'),
+          descricao: rasc('Reunir a lei e os julgados conferidos em um texto para revisão.'),
+        },
+      ],
+    },
   },
   convite: {
     titulo: rasc('Use a base que nós mesmos usamos.'),

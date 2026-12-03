@@ -1,6 +1,8 @@
 /**
- * Trava de publicação (PLAN-009, RF-A04/RF-A05). Funções puras, sem dependência do Astro.
- * Nada do que depende de revisão do dono vai ao ar enquanto `publicavel()` for falso.
+ * Indicador de revisão e checagem de alegações (PLAN-009, RF-A04/RF-A05; PLAN-009-REMEDIATION, R5). Funções puras, sem Astro.
+ * Decisão do dono (03/12/2026): `publicavel()` NÃO é mais trava de página. Ele só diz se a revisão completa do dono (campos
+ * `revisado`, com data, fotos autorizadas) já existe, como indicador da observação. `alegacoesSemFonte()` continua valendo:
+ * número de ganho sem `fonte` reprova o teste.
  */
 export type Situacao = 'a-preencher' | 'rascunho' | 'revisado';
 

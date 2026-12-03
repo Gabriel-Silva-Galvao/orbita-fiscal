@@ -11,7 +11,26 @@ Criado em 03/12/2026 (PLAN-009, tarefa A3). Serve para o dono completar, com a e
 2. Quem decide o que entra é o dono. Quem marca um campo como `revisado` (com `revisadoEm`) é só o dono, depois do
    parecer do advogado. Esta tarefa não marcou nada.
 3. Sem número sem medição (DN-17) e sem foto sem autorização assinada (DN-21): seções 3 e 4.
-4. A página só vai ao ar com todos os campos `revisado`, nenhuma foto sem autorização e o parecer do advogado (DN-18).
+4. ~~A página só vai ao ar com todos os campos `revisado`, nenhuma foto sem autorização e o parecer do advogado (DN-18).~~
+   **Substituída em 03/12/2026 pela decisão do dono** (ver "Atualização de 03/12/2026" abaixo): a página vai ao ar sem essa
+   trava; a revisão do dono, o parecer do advogado e as autorizações viram observação.
+
+**Atualização de 03/12/2026 (PLAN-009-REMEDIATION, decisões do dono).** Onde este roteiro disser o contrário, vale isto:
+
+- **Frases pessoais retiradas.** João, Mauro e Ana não têm mais `frase` (o campo saiu do tipo, dos dados e do cartão). As
+  perguntas sobre `equipe[joao].frase`, `equipe[mauro].frase` e `equipe[ana].frase` (seção 2) e a parte "e frase" da A2
+  (seção 3) não precisam mais ser respondidas.
+- **Ana aparece como "Engenheira de computação"** (cargo formal e resumo da landing), e não mais como graduanda. A pergunta
+  sobre período e declaração de matrícula (`equipe[ana].curriculo[0]`) fica como confirmação do dono: a conclusão do curso
+  é fato dele.
+- **"Até 10x"** é publicado como estimativa interna do escritório, sem medição formal, com a fonte visível sob o gráfico
+  interativo (`solucao.comparativo`, que substitui `solucao.grafico`). A seção 4 continua valendo para qualquer número novo.
+- **Autorizações viram observação** (ARES-QA-035 e ARES-QA-037; ficha geral OBS-001 no `docs/seguranca/registro.json`):
+  a autorização de cada pessoa (João, Mauro e Ana) para nome, biografia e foto não trava a página. O que continua valendo
+  no código é que **foto real só com `foto.autorizada: true`**, marcada só pelo dono. Os termos assinados seguem fora do
+  repositório e continuam a cargo do dono; a seção 3 permanece como a lista do que perguntar a cada pessoa.
+- **Parecer do advogado** (A6): passa a ser observação, não trava (risco de CDC/CONAR e de LGPD ficam com o dono; FINAL-REVIEW-6,
+  seção 8).
 
 **Como ler os caminhos.** Os caminhos entre crases são os do objeto `dados` do arquivo de dados. As três pessoas ficam em
 `equipe[<id>]` com `id` = `joao`, `mauro` ou `ana` (a lista `fundadores` repete as mesmas pessoas e não é contada de novo).

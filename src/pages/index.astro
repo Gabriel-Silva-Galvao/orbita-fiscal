@@ -13,11 +13,6 @@ import { vitrineAtual, aPartirDe } from '../data/plans';
 import Faq from '../components/Faq.astro';
 import Footer from '../components/Footer.astro';
 import EquipeResumo from '../components/EquipeResumo.astro';
-import { dados as dadosEquipe } from '../data/equipe-historia';
-import { publicavel as equipePublicavel } from '../scripts/publicacao';
-
-/* Mesma condição do EquipeResumo: o item "Equipe" da barra de seções só existe se a seção for renderizada. */
-const mostrarEquipe = equipePublicavel(dadosEquipe) || import.meta.env.DEV;
 import AiConnections from '../components/AiConnections.astro';
 import StructuredData from '../components/StructuredData.astro';
 
@@ -76,7 +71,7 @@ const steps = [
       { href: '#exemplo', label: 'Com e sem a Órbita' },
       { href: '#como-funciona', label: 'Como funciona' },
       { href: '#ias', label: 'Funciona com' },
-      ...(mostrarEquipe ? [{ href: '#quem-faz', label: 'Equipe' }] : []),
+      { href: '#quem-faz', label: 'Equipe' },
       { href: '#planos', label: 'Planos' },
       { href: '#duvidas', label: 'Dúvidas' },
     ]}
