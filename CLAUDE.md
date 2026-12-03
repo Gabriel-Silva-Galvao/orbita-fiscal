@@ -40,7 +40,7 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
   (ARES-SEC-035; ver `docs/ciberseguranca.md`, 5.1, sexta rodada). A pasta `servidor/` vai junto com o `dist/`.
 - **Testes do site:** `npm run test:site` (90 passando em 03/12/2026, 10 arquivos; evidência
   `audit/evidence/api-tests/plan009-sec035/20261203-180013-s3-site-completo`). **Testes do servidor:**
-  `npm run test:servidor` (26 passando contra `npm start`; exige `npm run build`; contra o comando antigo continuam
+  `npm run test:servidor` (30 passando contra `npm start` no build de 03/12/2026, `.../plan009-site/20261203-150949-tv-servidor-g2-involucro`; exige `npm run build`; contra o comando antigo continuam
   vermelhos de propósito, `.../20261203-180012-s3-entry-cru-continua-vermelho`).
 - Estilos com escopo do Astro não pegam em elementos criados por JS: use `:global()`.
 - Edições longas: script Python no scratchpad (heredoc com crase falha no bash).

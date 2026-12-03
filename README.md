@@ -15,7 +15,7 @@ npm run build    # gera dist/client (estático) e dist/server (Node)
 npm run preview  # só para ver o build localmente; NÃO expor (ver o aviso abaixo)
 npm start        # produção: node servidor/iniciar.mjs (HOST, PORT, SERVER_CERT_PATH e SERVER_KEY_PATH pelo ambiente)
 npm run test:site      # testes do site (90 testes)
-npm run test:servidor  # integração do servidor de produção (26 testes; exige npm run build antes)
+npm run test:servidor  # integração do servidor de produção (30 testes; exige npm run build antes)
 ```
 
 **Produção: inicie sempre por `npm start`** (`node servidor/iniciar.mjs`, que leva a pasta `servidor/` junto com o `dist/`). Não inicie por `node dist/server/entry.mjs` nem exponha o `npm run preview`: o servidor estático do `@astrojs/node` monta o redirect da barra final com o caminho cru e não passa pela guarda do projeto (ARES-SEC-035, `docs/ciberseguranca.md`, seção 5.1). Rode `npm run build` antes de publicar.

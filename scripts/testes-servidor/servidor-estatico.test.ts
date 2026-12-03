@@ -9,7 +9,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -218,5 +218,42 @@ for (const alvo of [...RECUSADOS, ...SO_INVARIANTE, ...NORMAIS]) {
     for (let rodada = 1; rodada <= RODADAS; rodada++) {
       invarianteLocation(await pedir(alvo), `rodada ${rodada} GET ${alvo}`);
     }
+  });
+}
+
+// PLAN-009, TV-a: o que o build de produção (sem PUBLIC_DEMO_HABILITADO no ambiente) não pode conter nem servir.
+// Escritos antes do build da TV. Lêem o dist/client gerado e perguntam ao servidor já iniciado.
+const CLIENTE = path.resolve(RAIZ, 'dist/client');
+
+function lerPaginaDoBuild(relativo: string): string {
+  const arquivo = path.resolve(CLIENTE, relativo);
+  assert.ok(existsSync(arquivo), `${relativo} não existe em dist/client: rode npm run build`);
+  return readFileSync(arquivo, 'utf8');
+}
+
+test('PLAN-009: GET /nossa-historia -> 404 em produção (rascunho não publicável, sem Location)', async () => {
+  for (let rodada = 1; rodada <= RODADAS; rodada++) {
+    const r = await pedir('/nossa-historia');
+    assert.equal(r.codigo, 404, `rodada ${rodada}: /nossa-historia veio "${r.status}"`);
+    assert.equal(r.location, null, `rodada ${rodada}: 404 não pode ter Location`);
+  }
+});
+
+test('PLAN-009: dist/client/index.html não contém o resumo da equipe (data-equipe-resumo)', () => {
+  const html = lerPaginaDoBuild('index.html');
+  assert.ok(html.includes('data-plan="bronze"'), 'controle: a landing do build precisa ter o card Bronze (arquivo certo)');
+  assert.ok(!html.includes('data-equipe-resumo'), 'o resumo da equipe saiu no HTML de produção');
+  assert.ok(!html.includes('id="quem-faz"'), 'a seção quem-faz saiu no HTML de produção');
+});
+
+for (const pagina of ['index.html', 'planos/index.html']) {
+  test(`PLAN-009: sem PUBLIC_DEMO_HABILITADO, ${pagina} não contém o card Demo`, () => {
+    const html = lerPaginaDoBuild(pagina);
+    for (const slug of ['bronze', 'prata', 'ouro']) {
+      assert.ok(html.includes(`data-plan="${slug}"`), `controle: ${pagina} precisa ter o card ${slug}`);
+    }
+    assert.ok(!html.includes('data-plan="demo"'), `${pagina}: card com data-plan="demo" presente`);
+    assert.ok(!/<article[^>]*plan-demo/.test(html), `${pagina}: <article> com a classe plan-demo presente`);
+    assert.ok(!html.includes('Ativar o Demo'), `${pagina}: botão "Ativar o Demo" presente`);
   });
 }
