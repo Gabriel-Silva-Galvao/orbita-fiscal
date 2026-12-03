@@ -156,11 +156,41 @@ MIGRACOES: list[tuple[int, str, Passo]] = [
         "CREATE TABLE plugin_liberacoes (id INTEGER PRIMARY KEY AUTOINCREMENT, usuario_id TEXT NOT NULL, quando REAL NOT NULL);"
         "CREATE INDEX plugin_liberacoes_janela ON plugin_liberacoes (usuario_id, quando)",
     ),
+    (
+        11,
+        "Identidade da equipe (PLAN-010)",
+        # Só tabelas novas; tempos em REAL (epoch), como na 9 e na 10. `equipe.totp_segredo` (migração 6) fica OBSOLETA:
+        # não é lida nem gravada; o segredo do TOTP não fica no banco (só o `sal` de `equipe_fator`). A coluna não é
+        # removida (migração publicada). `chave_hash` = SHA-256 de "conta:"+equipe_id, "email:"+e-mail normalizado ou
+        # "ip:"+ip: nunca e-mail ou IP em claro. REFERENCES mantidos mesmo com foreign_keys OFF (documentam o vínculo).
+        "CREATE TABLE equipe_fator ("
+        " equipe_id TEXT PRIMARY KEY REFERENCES equipe(id), versao INTEGER NOT NULL DEFAULT 1, sal TEXT NOT NULL,"
+        " ultimo_passo INTEGER NOT NULL DEFAULT 0, ativado_em REAL NOT NULL);"
+        "CREATE TABLE equipe_recuperacao ("
+        " id INTEGER PRIMARY KEY AUTOINCREMENT, equipe_id TEXT NOT NULL REFERENCES equipe(id),"
+        " codigo_hash TEXT NOT NULL UNIQUE, criado_em REAL NOT NULL, usado_em REAL);"
+        "CREATE INDEX equipe_recuperacao_vivos ON equipe_recuperacao (equipe_id) WHERE usado_em IS NULL;"
+        # Um convite vivo por e-mail (índice parcial único); o fluxo web vem na Fase 3.
+        "CREATE TABLE equipe_convites ("
+        " token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, nome TEXT,"
+        " papel TEXT NOT NULL CHECK (papel IN ('suporte','financeiro','admin')),"
+        " tipo TEXT NOT NULL CHECK (tipo IN ('novo','refazer_fator')), equipe_id TEXT,"
+        " criado_por TEXT, criado_em REAL NOT NULL, expira REAL NOT NULL, usado_em REAL,"
+        " CHECK (expira > criado_em));"
+        "CREATE UNIQUE INDEX equipe_convites_um_vivo ON equipe_convites (email) WHERE usado_em IS NULL;"
+        "CREATE TABLE equipe_tentativas ("
+        " id INTEGER PRIMARY KEY AUTOINCREMENT, chave_hash TEXT NOT NULL,"
+        " tipo TEXT NOT NULL CHECK (tipo IN ('conta','ip')), quando REAL NOT NULL);"
+        "CREATE INDEX equipe_tentativas_janela ON equipe_tentativas (chave_hash, quando);"
+        "CREATE TABLE equipe_bloqueios (chave_hash TEXT PRIMARY KEY, ate REAL NOT NULL, avisado_em REAL)",
+    ),
 ]
 
-# Reversão manual (nunca roda na subida nem pela API). Só existe para as migrações do PLAN-009; as anteriores não
+# Reversão manual (nunca roda na subida nem pela API). Só existe para as migrações do PLAN-009 e PLAN-010 (9 a 11); as anteriores não
 # têm reversão e `reverter` recusa descer abaixo da 8. Os índices caem junto com as tabelas.
 REVERSOES: dict[int, str] = {
+    11: "DROP TABLE equipe_bloqueios; DROP TABLE equipe_tentativas; DROP TABLE equipe_convites;"
+        " DROP TABLE equipe_recuperacao; DROP TABLE equipe_fator",
     10: "DROP TABLE plugin_liberacoes; DROP TABLE plugin_credenciais; DROP TABLE plugin_aparelhos",
     9: "DROP TABLE demo_marcas; DROP TABLE demos",
 }

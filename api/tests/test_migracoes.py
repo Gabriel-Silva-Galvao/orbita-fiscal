@@ -221,6 +221,8 @@ def test_as_migracoes_publicadas_nao_foram_alteradas():
 # ---------------------------------------------------------------------------------------------------------------------
 TABELAS_V9 = {"demos", "demo_marcas"}
 TABELAS_V10 = {"plugin_aparelhos", "plugin_credenciais", "plugin_liberacoes"}
+TABELAS_V11 = {"equipe_fator", "equipe_recuperacao", "equipe_convites", "equipe_tentativas", "equipe_bloqueios"}
+INDICES_V11 = {"equipe_recuperacao_vivos", "equipe_convites_um_vivo", "equipe_tentativas_janela"}
 INDICES_NOVOS = {
     "demos_abertos", "plugin_aparelhos_vaga_viva", "plugin_aparelhos_usuario", "plugin_credenciais_uma_viva",
     "plugin_credenciais_usuario", "plugin_liberacoes_janela",
@@ -266,8 +268,19 @@ def banco_v8(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def banco_v10(tmp_path):
+def banco_v10(tmp_path, monkeypatch):
+    """Banco na versão 10 (ajuste do PLAN-010 / F1-T1: a 11 existe; este fixture para na 10). MIGRACOES volta completa."""
+    completas = list(migracoes.MIGRACOES)
     con = Banco(str(tmp_path / "v10.db")).con
+    monkeypatch.setattr(migracoes, "MIGRACOES", [m for m in completas if m[0] <= 10])
+    migracoes.aplicar(con)
+    monkeypatch.setattr(migracoes, "MIGRACOES", completas)
+    return con
+
+
+@pytest.fixture
+def banco_v11(tmp_path):
+    con = Banco(str(tmp_path / "v11.db")).con
     migracoes.aplicar(con)
     return con
 
@@ -288,20 +301,20 @@ def test_migracao_9_e_10_preservam_os_dados_da_v8(banco_v8):
     tabelas_antes = tabelas(con)
     assert not (TABELAS_V9 | TABELAS_V10) & tabelas_antes
 
-    assert migracoes.aplicar(con) == [9, 10]
-    assert migracoes.versao_atual(con) == 10
-    assert tabelas(con) == tabelas_antes | TABELAS_V9 | TABELAS_V10
+    assert migracoes.aplicar(con) == [9, 10, 11]
+    assert migracoes.versao_atual(con) == 11
+    assert tabelas(con) == tabelas_antes | TABELAS_V9 | TABELAS_V10 | TABELAS_V11
     assert {t: dados(con, t) for t in TABELAS_COM_DADOS_V8} == antes  # nada mudou nas tabelas existentes
-    for t in TABELAS_V9 | TABELAS_V10:
+    for t in TABELAS_V9 | TABELAS_V10 | TABELAS_V11:
         assert con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] == 0
     indices = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
     assert INDICES_NOVOS <= indices
-    assert [r[0] for r in con.execute("SELECT versao FROM migracoes ORDER BY versao")] == list(range(1, 11))
+    assert [r[0] for r in con.execute("SELECT versao FROM migracoes ORDER BY versao")] == list(range(1, 12))
 
 
 def test_reaplicar_9_e_10_nao_faz_nada(banco_v8):
     con = banco_v8
-    assert migracoes.aplicar(con) == [9, 10]
+    assert migracoes.aplicar(con) == [9, 10, 11]
     foto = esquema(con)
     linhas = con.execute("SELECT versao, descricao, aplicada_em FROM migracoes ORDER BY versao").fetchall()
     assert migracoes.aplicar(con) == []
@@ -321,7 +334,7 @@ def test_reverter_ate_8_volta_ao_esquema_v8_com_os_dados_intactos(tmp_path, monk
     versoes_v8 = [r[0] for r in con.execute("SELECT versao FROM migracoes ORDER BY versao")]
 
     monkeypatch.setattr(migracoes, "MIGRACOES", completas)
-    assert migracoes.aplicar(con) == [9, 10]
+    assert migracoes.aplicar(con) == [9, 10, 11]
     con.execute("INSERT INTO demos (usuario_id, ativado_em, termina_em) VALUES ('u1', 1000, 2000)")
     con.commit()
 
@@ -329,12 +342,12 @@ def test_reverter_ate_8_volta_ao_esquema_v8_com_os_dados_intactos(tmp_path, monk
     assert migracoes.versao_atual(con) == 8
     assert [r[0] for r in con.execute("SELECT versao FROM migracoes ORDER BY versao")] == versoes_v8
     assert esquema(con) == esquema_v8  # inclusive índices
-    assert not (TABELAS_V9 | TABELAS_V10) & tabelas(con)
+    assert not (TABELAS_V9 | TABELAS_V10 | TABELAS_V11) & tabelas(con)
     assert {t: dados(con, t) for t in TABELAS_COM_DADOS_V8} == dados_v8
 
     # e a subida de novo funciona (aplicar -> reverter -> aplicar)
-    assert migracoes.aplicar(con) == [9, 10]
-    assert (TABELAS_V9 | TABELAS_V10) <= tabelas(con)
+    assert migracoes.aplicar(con) == [9, 10, 11]
+    assert (TABELAS_V9 | TABELAS_V10 | TABELAS_V11) <= tabelas(con)
 
 
 def test_reverter_so_uma_etapa_e_sem_nada_a_reverter(banco_v10):
@@ -378,9 +391,9 @@ def test_a_reversao_so_roda_pela_entrada_manual_e_a_api_nunca_a_chama():
     assert ajuda.returncode == 0 and "--reverter-ate" in ajuda.stdout
 
 
-def test_aplicar_nao_reverte_nada(banco_v10):
-    assert migracoes.aplicar(banco_v10) == []
-    assert migracoes.versao_atual(banco_v10) == 10
+def test_aplicar_nao_reverte_nada(banco_v11):
+    assert migracoes.aplicar(banco_v11) == []
+    assert migracoes.versao_atual(banco_v11) == 11
 
 
 def test_nenhuma_tabela_nova_guarda_ip_nem_user_agent(banco_v10):
@@ -526,3 +539,228 @@ def test_indices_de_consulta_sao_usados(banco_v10):
     assert "plugin_credenciais_usuario" in plano("SELECT * FROM plugin_credenciais WHERE usuario_id = 'u1'")
     assert "plugin_liberacoes_janela" in plano("SELECT * FROM plugin_liberacoes WHERE usuario_id = 'u1' AND quando > 5")
     assert "demos_abertos" in plano("SELECT * FROM demos WHERE encerrado_em IS NULL AND termina_em < 10")
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# PLAN-010 / F1-T1: migração 11 "Identidade da equipe" (cinco tabelas novas) e sua reversão manual.
+# ---------------------------------------------------------------------------------------------------------------------
+SEMEAR_V10 = SEMEAR_V8 + """
+    INSERT INTO equipe (id, nome, email, papel, senha_hash, totp_segredo)
+        VALUES ('a1', 'Admin Teste', 'a1@orbita.test', 'admin', 'h', 'segredo-antigo');
+    INSERT INTO equipe (id, nome, email, papel) VALUES ('s1', 'Suporte Teste', 's1@orbita.test', 'suporte');
+    INSERT INTO equipe_sessoes (token_hash, equipe_id, area, criada_em, ultimo_uso) VALUES ('t1', 'a1', 'admin', 1000, 1000);
+    INSERT INTO auditoria (quando, equipe_id, papel, acao, hash_anterior, hash)
+        VALUES ('2026-12-01 10:00:00', 'a1', 'admin', 'teste', '0', 'h1');
+    INSERT INTO historico_conta (usuario_id, ator_tipo, acao) VALUES ('u1', 'sistema', 'teste');
+    INSERT INTO demos (usuario_id, ativado_em, termina_em) VALUES ('u1', 1000, 2000);
+    INSERT INTO plugin_aparelhos (id, usuario_id, vaga, nome, conectado_em) VALUES ('ap1', 'u1', 1, 'Claude', 1000);
+"""
+TABELAS_COM_DADOS_V10 = TABELAS_COM_DADOS_V8 + (
+    "equipe", "equipe_sessoes", "auditoria", "historico_conta", "demos", "plugin_aparelhos", "migracoes")
+
+
+@pytest.fixture
+def banco_v10_com_dados(banco_v10):
+    banco_v10.executescript(SEMEAR_V10)
+    banco_v10.commit()
+    return banco_v10
+
+
+def _versoes(con) -> list[int]:
+    return [r[0] for r in con.execute("SELECT versao FROM migracoes ORDER BY versao")]
+
+
+def test_migracao_11_existe_e_as_anteriores_seguem_iguais():
+    lista = [(n, d) for n, d, _ in migracoes.MIGRACOES]
+    assert lista[10] == (11, "Identidade da equipe (PLAN-010)")
+    assert [n for n, _, _ in migracoes.MIGRACOES][:11] == list(range(1, 12))
+    assert 11 in migracoes.REVERSOES
+
+
+def test_migracao_11_preserva_os_dados_da_v10_e_cria_as_cinco_tabelas(banco_v10_com_dados):
+    con = banco_v10_com_dados
+    antes = {t: dados(con, t) for t in TABELAS_COM_DADOS_V10}
+    assert all(antes[t] for t in TABELAS_COM_DADOS_V10)
+    esquema_antes = esquema(con)
+    assert migracoes.versao_atual(con) == 10
+    assert not TABELAS_V11 & tabelas(con)
+
+    assert migracoes.aplicar(con) == [11]
+    assert migracoes.versao_atual(con) == 11
+    assert TABELAS_V11 <= tabelas(con)
+    indices = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
+    assert INDICES_V11 <= indices
+    # nada se perdeu e nada existente mudou: só as linhas da própria 11 entram em `migracoes`
+    depois = {t: dados(con, t) for t in TABELAS_COM_DADOS_V10 if t != "migracoes"}
+    assert depois == {t: v for t, v in antes.items() if t != "migracoes"}
+    assert _versoes(con) == list(range(1, 12))
+    assert {e for e in esquema(con) if e[2] not in TABELAS_V11} == esquema_antes
+    for t in TABELAS_V11:
+        assert con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] == 0
+    assert migracoes.aplicar(con) == []
+    # `equipe.totp_segredo` continua existindo (obsoleta, nunca removida) e com o valor de antes
+    assert "totp_segredo" in migracoes._colunas(con, "equipe")
+    assert con.execute("SELECT totp_segredo FROM equipe WHERE id = 'a1'").fetchone()[0] == "segredo-antigo"
+
+
+def test_estrutura_das_tabelas_da_migracao_11(banco_v11):
+    col = lambda t: migracoes._colunas(banco_v11, t)  # noqa: E731
+    assert col("equipe_fator") == {"equipe_id", "versao", "sal", "ultimo_passo", "ativado_em"}
+    assert col("equipe_recuperacao") == {"id", "equipe_id", "codigo_hash", "criado_em", "usado_em"}
+    assert col("equipe_convites") == {
+        "token_hash", "email", "nome", "papel", "tipo", "equipe_id", "criado_por", "criado_em", "expira", "usado_em"}
+    assert col("equipe_tentativas") == {"id", "chave_hash", "tipo", "quando"}
+    assert col("equipe_bloqueios") == {"chave_hash", "ate", "avisado_em"}
+    # nenhuma coluna guarda IP ou e-mail em claro nas tentativas e bloqueios (só `chave_hash`)
+    for t in ("equipe_tentativas", "equipe_bloqueios", "equipe_fator"):
+        assert not {c.lower() for c in col(t)} & (COLUNAS_PROIBIDAS | {"email"}), t
+    # o segredo do TOTP não fica no banco: só o sal
+    assert not {c for c in col("equipe_fator") if "segredo" in c or "secret" in c}
+    # tipos de tempo em REAL, como na 9 e na 10
+    tipos = {r[1]: r[2] for r in banco_v11.execute("PRAGMA table_info(equipe_tentativas)")}
+    assert tipos["quando"] == "REAL"
+    tipos = {r[1]: r[2] for r in banco_v11.execute("PRAGMA table_info(equipe_bloqueios)")}
+    assert tipos["ate"] == "REAL" and tipos["avisado_em"] == "REAL"
+
+
+def convite(con, token, email="x@orbita.test", papel="suporte", tipo="novo", criado_em=1000, expira=2000, usado_em=None):
+    con.execute(
+        "INSERT INTO equipe_convites (token_hash, email, papel, tipo, criado_em, expira, usado_em)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?)", (token, email, papel, tipo, criado_em, expira, usado_em))
+
+
+@pytest.mark.parametrize("sql", [
+    "INSERT INTO equipe_convites (token_hash, email, papel, tipo, criado_em, expira)"
+    " VALUES ('h', 'a@orbita.test', 'dono', 'novo', 1, 2)",                      # papel fora do enum
+    "INSERT INTO equipe_convites (token_hash, email, papel, tipo, criado_em, expira)"
+    " VALUES ('h', 'a@orbita.test', 'admin', 'outro', 1, 2)",                    # tipo fora do enum
+    "INSERT INTO equipe_convites (token_hash, email, papel, tipo, criado_em, expira)"
+    " VALUES ('h', 'a@orbita.test', 'admin', 'novo', 2, 2)",                     # expira == criado_em
+    "INSERT INTO equipe_convites (token_hash, email, papel, tipo, criado_em, expira)"
+    " VALUES ('h', 'a@orbita.test', 'admin', 'novo', 3, 2)",                     # expira < criado_em
+    "INSERT INTO equipe_convites (token_hash, email, papel, tipo, criado_em, expira)"
+    " VALUES ('h', NULL, 'admin', 'novo', 1, 2)",                                # e-mail obrigatório
+    "INSERT INTO equipe_convites (token_hash, email, papel, tipo, criado_em, expira)"
+    " VALUES ('h', 'a@orbita.test', NULL, 'novo', 1, 2)",                        # papel obrigatório
+    "INSERT INTO equipe_tentativas (chave_hash, tipo, quando) VALUES ('c', 'email', 1)",   # tipo fora do enum
+    "INSERT INTO equipe_tentativas (chave_hash, tipo, quando) VALUES (NULL, 'ip', 1)",
+    "INSERT INTO equipe_tentativas (chave_hash, tipo, quando) VALUES ('c', 'ip', NULL)",
+    "INSERT INTO equipe_bloqueios (chave_hash, ate) VALUES ('c', NULL)",
+    "INSERT INTO equipe_fator (equipe_id, sal, ativado_em) VALUES ('a1', NULL, 1)",
+    "INSERT INTO equipe_fator (equipe_id, sal, ativado_em) VALUES ('a1', 's', NULL)",
+    "INSERT INTO equipe_recuperacao (equipe_id, codigo_hash, criado_em) VALUES ('a1', NULL, 1)",
+    "INSERT INTO equipe_recuperacao (equipe_id, codigo_hash, criado_em) VALUES (NULL, 'c', 1)",
+])
+def test_restricoes_da_migracao_11_rejeitam_dados_invalidos(banco_v11, sql):
+    with pytest.raises(sqlite3.IntegrityError):
+        banco_v11.execute(sql)
+
+
+def test_papeis_e_tipos_validos_dos_convites_sao_aceitos(banco_v11):
+    for i, papel in enumerate(("suporte", "financeiro", "admin")):
+        convite(banco_v11, f"p{i}", email=f"p{i}@orbita.test", papel=papel)
+    for i, tipo in enumerate(("novo", "refazer_fator")):
+        convite(banco_v11, f"t{i}", email=f"t{i}@orbita.test", tipo=tipo)
+    for tipo in ("conta", "ip"):
+        banco_v11.execute("INSERT INTO equipe_tentativas (chave_hash, tipo, quando) VALUES ('c', ?, 1)", (tipo,))
+
+
+def test_um_convite_vivo_por_email_mas_novo_convite_depois_de_usado(banco_v11):
+    con = banco_v11
+    convite(con, "h1", email="novo@orbita.test")
+    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+        convite(con, "h2", email="novo@orbita.test", papel="admin")          # segundo vivo para o mesmo e-mail
+    convite(con, "h3", email="outro@orbita.test")                               # outro e-mail: ok
+    con.execute("UPDATE equipe_convites SET usado_em = 1500 WHERE token_hash = 'h1'")
+    convite(con, "h4", email="novo@orbita.test")                                # o anterior foi usado: ok
+    convite(con, "h5", email="novo@orbita.test", usado_em=1600)                 # vários usados convivem
+    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+        convite(con, "h4", email="zz@orbita.test")                              # token_hash é a chave primária
+
+
+def test_chaves_unicas_da_migracao_11(banco_v11):
+    con = banco_v11
+    con.execute("INSERT INTO equipe_fator (equipe_id, sal, ativado_em) VALUES ('a1', 's', 1)")
+    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+        con.execute("INSERT INTO equipe_fator (equipe_id, sal, ativado_em) VALUES ('a1', 's2', 2)")
+    con.execute("INSERT INTO equipe_recuperacao (equipe_id, codigo_hash, criado_em) VALUES ('a1', 'c1', 1)")
+    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+        con.execute("INSERT INTO equipe_recuperacao (equipe_id, codigo_hash, criado_em) VALUES ('s1', 'c1', 1)")
+    con.execute("INSERT INTO equipe_bloqueios (chave_hash, ate) VALUES ('c', 9)")
+    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+        con.execute("INSERT INTO equipe_bloqueios (chave_hash, ate) VALUES ('c', 10)")
+    fator = {r[1]: (r[2], r[4]) for r in con.execute("PRAGMA table_info(equipe_fator)")}
+    assert fator["versao"][1] == "1" and fator["ultimo_passo"][1] == "0"          # padrões do plano
+
+
+def test_referencias_para_equipe_estao_declaradas_e_valem_com_chaves_estrangeiras_ligadas(banco_v11):
+    con = banco_v11
+    for tabela in ("equipe_fator", "equipe_recuperacao"):
+        alvos = {(r[2], r[4]) for r in con.execute(f"PRAGMA foreign_key_list({tabela})")}
+        assert alvos == {("equipe", "id")}, tabela
+    con.execute("PRAGMA foreign_keys = ON")
+    try:
+        with pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"):
+            con.execute("INSERT INTO equipe_fator (equipe_id, sal, ativado_em) VALUES ('nao-existe', 's', 1)")
+    finally:
+        con.execute("PRAGMA foreign_keys = OFF")
+
+
+def test_indices_da_migracao_11_sao_usados(banco_v11):
+    con = banco_v11
+
+    def plano(sql):
+        return " ".join(str(r[3]) for r in con.execute("EXPLAIN QUERY PLAN " + sql))
+
+    assert "equipe_tentativas_janela" in plano(
+        "SELECT COUNT(*) FROM equipe_tentativas WHERE chave_hash = 'c' AND quando > 5")
+    assert "equipe_recuperacao_vivos" in plano(
+        "SELECT * FROM equipe_recuperacao WHERE equipe_id = 'a1' AND usado_em IS NULL")
+    assert "equipe_convites_um_vivo" in plano("SELECT * FROM equipe_convites WHERE email = 'a' AND usado_em IS NULL")
+
+
+def test_reverter_ate_10_apaga_so_as_cinco_tabelas_e_subir_de_novo_volta_a_11(banco_v10_com_dados):
+    con = banco_v10_com_dados
+    esquema_v10 = esquema(con)
+    assert migracoes.aplicar(con) == [11]
+    con.execute("INSERT INTO equipe_fator (equipe_id, sal, ativado_em) VALUES ('a1', 's', 1)")
+    con.execute("INSERT INTO equipe_bloqueios (chave_hash, ate) VALUES ('c', 9)")
+    con.commit()
+    dados_v10 = {t: dados(con, t) for t in TABELAS_COM_DADOS_V10 if t != "migracoes"}
+
+    assert migracoes.reverter(con, ate=10) == [11]
+    assert migracoes.versao_atual(con) == 10
+    assert _versoes(con) == list(range(1, 11))
+    assert not TABELAS_V11 & tabelas(con)
+    assert not INDICES_V11 & {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
+    assert esquema(con) == esquema_v10                                           # inclusive índices e gatilhos
+    assert {t: dados(con, t) for t in TABELAS_COM_DADOS_V10 if t != "migracoes"} == dados_v10
+    assert "totp_segredo" in migracoes._colunas(con, "equipe")
+
+    assert migracoes.aplicar(con) == [11]                                        # up -> down -> up
+    assert migracoes.versao_atual(con) == 11
+    assert TABELAS_V11 <= tabelas(con)
+    assert all(con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] == 0 for t in TABELAS_V11)
+
+
+def test_reversao_11_e_atomica_e_reverter_continua_recusando_abaixo_de_8(banco_v11, monkeypatch):
+    con = banco_v11
+    foto = esquema(con)
+    for alvo in (7, 6, 0):
+        with pytest.raises((ValueError, KeyError)):
+            migracoes.reverter(con, ate=alvo)
+        assert esquema(con) == foto and migracoes.versao_atual(con) == 11
+    assert set(migracoes.REVERSOES) == {9, 10, 11}                               # nada abaixo de 9 tem reversão
+    # reversão que falha no meio da 11 desfaz tudo (nenhuma tabela some, a linha de `migracoes` fica)
+    monkeypatch.setattr(migracoes, "REVERSOES", {**migracoes.REVERSOES,
+                        11: "DROP TABLE equipe_bloqueios; DROP TABLE equipe_tentativas; DROP TABLE nao_existe"})
+    with pytest.raises(sqlite3.OperationalError):
+        migracoes.reverter(con, ate=10)
+    assert esquema(con) == foto and migracoes.versao_atual(con) == 11
+
+
+def test_reverter_ate_8_desfaz_11_10_e_9(banco_v11):
+    con = banco_v11
+    assert migracoes.reverter(con, ate=8) == [11, 10, 9]
+    assert migracoes.versao_atual(con) == 8
+    assert not (TABELAS_V9 | TABELAS_V10 | TABELAS_V11) & tabelas(con)
