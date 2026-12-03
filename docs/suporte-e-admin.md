@@ -2,6 +2,12 @@
 
 Itens 51 e 52 da rodada de testes. Documento de desenho, aberto em 26/11/2026.
 
+**Atualizado em 03/12/2026 (PLAN-010, F0-T7):** este texto foi conferido com `admin.md`, com o código e com as
+decisões do dono de 03/12/2026, que estão em [decisoes-admin-suporte.md](decisoes-admin-suporte.md). O que mudou:
+endereço e cookie (seção 2), segundo fator só por app (seção 2), quem decide reembolso e onde (seções 1 e 8), motivo
+(seção 3). Onde este texto fala em login, TOTP ou permissões centralizadas, isso é **planejado** (PLAN-010, Fase 1) e
+ainda não existe no código.
+
 **Estrutura para discussão (27/11/2026):** as telas existem em `src/pages/equipe/` (layout `src/layouts/Equipe.astro`,
 dados de exemplo em `src/data/equipe-exemplo.ts`), só no `astro dev` (404 em produção, ficha F-12). Sem login e sem
 API: os botões estão desligados e o seletor "Ver como" mostra o que Suporte, Financeiro e Admin veriam. Cada tela
@@ -18,27 +24,32 @@ ou faz fica registrado.**
 | Papel | Quem é | Pode | Não pode |
 |---|---|---|---|
 | **Suporte** | Atendimento ao cliente | Buscar cliente, ver a ficha resumida, ver e responder chamados, reenviar e-mail de verificação, ver aparelhos conectados e encerrar sessões a pedido do cliente | Ver CPF/CNPJ inteiro, mudar plano, dar reembolso, apagar conta, ver os temas de alerta |
-| **Financeiro** | Cobrança e notas | Tudo do suporte + ver assinatura, faturas e notas, pedir reembolso e trocar a forma de pagamento a pedido do cliente | Mudar papel de alguém, apagar conta |
-| **Admin** | Responsável pela Órbita | Tudo + gerenciar a equipe e os papéis, suspender ou apagar conta, ver o registro de auditoria, ver as métricas | Ver a senha de alguém (ela não existe em claro), entrar na conta do cliente sem registro |
+| **Financeiro** | Cobrança e notas | Tudo do suporte + ver assinatura, faturas e notas, **aprovar ou recusar** pedidos de reembolso (quem pede é o cliente, nunca a equipe) e trocar a forma de pagamento a pedido do cliente | Mudar papel de alguém, suspender ou apagar conta |
+| **Admin** | Responsável pela Órbita | Tudo + gerenciar a equipe e os papéis, suspender ou apagar conta, ver o registro de auditoria, ver as métricas | Ver a senha de alguém (ela não existe em claro). Não existe "entrar como o cliente", nem com registro |
 
 Nenhum papel enxerga senhas, códigos de verificação ou tokens: eles só existem como hash.
 
 ## 2. Acesso da equipe (o mais importante)
 
-- **Login separado**, em endereço próprio (ex.: `equipe.` do domínio), com cookie próprio (`orbita_equipe`), que não serve
-  no site nem no Portal do cliente, e vice-versa.
-- **2FA obrigatório e mais forte** que o do cliente: app autenticador (TOTP) ou chave física (WebAuthn/passkey). Código
-  por e-mail não basta para a equipe.
+- **Login separado por área**, em endereço próprio: `suporte.<domínio>` (cookie `__Host-orbita_suporte`) e
+  `admin.<domínio>` (cookie `__Host-orbita_admin`, só Admin). Esses cookies não servem no site nem no Portal do
+  cliente, e vice-versa. (Versões antigas deste texto falavam em `equipe.` e `orbita_equipe`; isso foi abandonado, ver
+  [admin.md](admin.md), seção 2.)
+- **2FA obrigatório e mais forte** que o do cliente: **só app autenticador (TOTP)** na v1, com 10 códigos de
+  recuperação. Chave física (WebAuthn/passkey) ficou de fora da v1 (decisão D-07, 03/12/2026): fica para quando
+  houver mais de uma pessoa na equipe. Código por e-mail não basta para a equipe.
 - **Sessão curta**: 30 minutos sem uso e no máximo 8 horas; sai de todos os aparelhos ao trocar a senha ou ser removido.
 - **Ações sensíveis pedem a senha de novo** (reautenticação): reembolso, suspensão, exclusão, mudança de papel.
-- **Lista de IPs permitidos** opcional para o papel Admin.
+- **Lista de IPs permitidos** para a área `admin.` (`ADMIN_IPS`, D-07): vazia só no desenvolvimento; em produção é
+  obrigatória. Planejada na Fase 1.
 - **Contas da equipe** só são criadas por um Admin, por convite que vale 24 horas. Não há cadastro aberto.
 - **Limite de tentativas** por IP e por conta, guardado no banco, com bloqueio temporário e aviso ao Admin.
 - **Rotas próprias** (`/equipe/...`), cada uma conferindo o papel no servidor. A tela só esconde; quem decide é a API.
 
 ## 3. Registro de auditoria
 
-Toda tela aberta e toda ação da equipe vira uma linha que ninguém edita nem apaga (nem o Admin):
+Toda tela aberta e toda ação da equipe vira uma linha que ninguém edita nem apaga (nem o Admin). Só a rotina apaga o
+que passou de **5 anos**, e só isso (`admin.md`, seção 5):
 
 | Campo | Exemplo |
 |---|---|
@@ -46,10 +57,14 @@ Toda tela aberta e toda ação da equipe vira uma linha que ninguém edita nem a
 | Quem | id da pessoa da equipe e o papel |
 | O quê | `ver_ficha`, `reenviar_codigo`, `reembolso`, `mudar_papel`… |
 | Sobre quem | id do cliente (nunca o e-mail no log) |
-| Motivo | obrigatório nas ações sensíveis (ex.: "pedido no chamado 123") |
+| Motivo | obrigatório nas escritas (ex.: "pedido no chamado 123"), sempre no corpo do pedido. Ver uma ficha, buscar ou abrir um chamado **não pedem motivo digitado**: a abertura é registrada sozinha (D-05, D-08) |
 | De onde | IP e aparelho |
 
 O cliente pode pedir, pela LGPD, quem acessou os dados dele; o registro responde isso.
+
+**Situação do código (03/12/2026):** hoje só as **mudanças** são gravadas, e o código recusa qualquer linha sem motivo
+(`api/app/servicos/registro.py`, função `auditar`), o que impede registrar leituras. A auditoria de leitura sem motivo
+digitado (D-05) e o motivo no corpo em vez do cabeçalho `X-Motivo` (D-08) estão planejados no PLAN-010, Fase 1.
 
 ## 4. Telas do suporte (item 51)
 
@@ -130,13 +145,16 @@ da equipe (seção 7, passo 1); até lá, todo pedido é aprovado por prazo.
 1. O cliente confirma o pedido. A API cria a linha em `pedidos_reembolso` com situação `em_analise`, a foto do uso e o
    questionário. Nada é estornado ainda. O Portal mostra "Pedido em análise" na trilha do reembolso.
 2. O acesso fica suspenso enquanto o pedido está em análise (evita usar e devolver).
-3. Na tela **Assinaturas › Pedidos de reembolso** (papel Financeiro ou Admin), a equipe vê o pedido com a foto do uso,
-   o questionário e o histórico de pagamentos.
+3. Na tela **Reembolsos** (papel Financeiro ou Admin), que vive na área `suporte.` (D-01; o Admin que usa o `admin.`
+   recebe um link para lá), a equipe vê o pedido com a foto do uso, o questionário e o histórico de pagamentos.
+   Quem pede o reembolso é sempre o cliente; a equipe só decide.
 4. **Aprovar**: a API estorna pelo Asaas (mesma regra de hoje), cancela a assinatura e avisa o cliente por e-mail.
    **Recusar**: só com motivo da lista fechada (fora do prazo de 7 dias, pagamento não identificado, pedido repetido ou
    indício de fraude), escrito para o cliente; o acesso volta. Ambas pedem reautenticação e entram na auditoria.
-5. **Prazo máximo de análise**: 2 dias úteis. Passou do prazo sem decisão, a API aprova sozinha e registra
-   "aprovado por prazo".
+5. **Prazo máximo de análise**: 2 dias úteis. Passou do prazo sem decisão, a API hoje aprova sozinha e registra
+   "aprovado por prazo". **Decidido em 03/12/2026 (D-03), para a Fase 2:** pedido em revisão manual **não** será
+   aprovado sozinho; o Admin recebe alerta no prazo e resumo diário, e decide em até 2 dias úteis. Até a tela existir,
+   continua valendo o comportamento atual.
 
 **Limite legal:** dentro de 7 dias da compra (CDC, art. 49) o reembolso é direito do cliente e não depende de motivo,
 de uso ou de resposta ao questionário. A análise serve para conferir prazo e pagamento e para tentar reter com uma
@@ -154,7 +172,13 @@ oferta, **nunca** para negar por "usou demais" ou "não respondeu". Validar este
   auditoria, como qualquer acesso a dado de cliente.
 - **Privacidade:** não guardar IP nem página visitada para isso; apagar as contagens com mais de 90 dias.
 
-## 10. Decisões (27/11/2026)
+## 10. Decisões (27/11/2026 e 03/12/2026)
+
+As decisões de 03/12/2026 (D-01 a D-05, D-07, D-08 e DN-01 a DN-14) estão listadas, com onde cada uma entra, em
+[decisoes-admin-suporte.md](decisoes-admin-suporte.md). Em termos usados nestes documentos: "Reembolsos" é a tela; "pedido
+de reembolso" é o que o cliente cria; "Equipe e papéis" é o nome da tela (o arquivo do protótipo se chama `time.astro`).
+
+Decisões de 27/11/2026:
 
 - Endereço: subdomínios próprios, `admin.<domínio>` e `suporte.<domínio>`; nada da equipe abre pelo site.
 - Segundo fator da equipe: app autenticador.

@@ -10,9 +10,9 @@ export const prerender = false;
   pagina="time"
   papeis={['admin']}
   decidir={[
-    'Endereço da área da equipe: subdomínio próprio (equipe.) ou caminho no site?',
-    'Segundo fator: só app autenticador, ou chave física obrigatória para o Admin?',
-    'Lista de IPs permitidos para o Admin: sim ou não?',
+    'Domínio definitivo: os endereços suporte. e admin. (decididos) dependem dele.',
+    'Chave física para o Admin: fora da v1 (decidido em 03/12/2026); reavaliar quando houver mais de uma pessoa na equipe.',
+    'Lista de IPs do admin.: a lista é obrigatória em produção (decidido em 03/12/2026); falta informar os IPs de casa e do escritório.',
   ]}
 >
   <section class="cx" aria-labelledby="t-t">
@@ -44,7 +44,7 @@ export const prerender = false;
           <tr><td>Responder chamados</td><td>Sim</td><td>Sim</td><td>Sim</td></tr>
           <tr><td>Ver faturas e trocar a forma de pagamento</td><td>Não</td><td>Sim</td><td>Sim</td></tr>
           <tr><td>Aprovar ou recusar reembolso</td><td>Não</td><td>Sim</td><td>Sim</td></tr>
-          <tr><td>Ver CPF/CNPJ inteiro</td><td>Não</td><td>Não</td><td>Com motivo</td></tr>
+          <tr><td>Ver CPF/CNPJ inteiro</td><td>Não</td><td>Não</td><td>Com motivo e senha de novo</td></tr>
           <tr><td>Suspender ou apagar conta</td><td>Não</td><td>Não</td><td>Sim</td></tr>
           <tr><td>Equipe, auditoria, segurança e painel</td><td>Não</td><td>Não</td><td>Sim</td></tr>
         </tbody>

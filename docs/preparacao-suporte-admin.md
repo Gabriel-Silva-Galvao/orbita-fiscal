@@ -2,7 +2,13 @@
 
 Documento de planejamento, aberto em 27/11/2026. Diz o que precisa mudar **no app atual** (API e site) para que o
 suporte ([suporte.md](suporte.md)) e a administração ([admin.md](admin.md)) funcionem bem quando forem construídos:
-as conexões entre as partes e a reorganização interna. Nada disto está feito.
+as conexões entre as partes e a reorganização interna.
+
+**Atualizado em 03/12/2026 (PLAN-010, F0-T7).** Os sete passos da seção 11 foram **feitos** (27 a 30/11/2026); as
+seções 1 a 10 abaixo são o desenho original e ficam como histórico. Onde o nome mudou na construção: as migrações viraram
+um arquivo, `api/app/migracoes.py` (não uma pasta `migracoes/*.sql`), e a auditoria ficou em `servicos/registro.py`
+(não `servicos/auditoria.py`). O que **falta** (login da equipe, rotas `/equipe/v1`, telas reais) é a Fase 1 do PLAN-010
+e continua planejado. As decisões de 03/12/2026 estão em [decisoes-admin-suporte.md](decisoes-admin-suporte.md).
 
 A ideia central: hoje cada rota do cliente faz tudo sozinha (confere, chama o Asaas, grava). A equipe vai precisar
 fazer as **mesmas operações** sobre a conta de outra pessoa, com registro de quem fez. Então as regras saem das rotas
@@ -10,7 +16,7 @@ e vão para funções reutilizáveis, e toda mudança passa a saber **quem a ped
 
 ---
 
-## 1. Como a API está hoje (27/11/2026)
+## 1. Como a API estava em 27/11/2026 (histórico)
 
 | Módulo | O que faz | Linhas |
 |---|---|---|
@@ -42,7 +48,7 @@ api/app/
     assinaturas.py     assinar, trocar plano/forma, cancelar, reativar, pedir/aprovar/recusar reembolso
     plugin.py          resumo de uso, status
     chamados.py        abrir, responder, mudar situação (novo)
-    auditoria.py       registrar (novo)
+    auditoria.py       registrar (novo; na construção virou registro.py, que também grava o histórico da conta)
   rotas/               só HTTP: valida a entrada, pega o ator, chama o serviço
     cliente/           as rotas de hoje (/auth, /billing, /plugin, /alertas, /contato, /suporte)
     equipe/            rotas da equipe (/equipe/...), novas
@@ -62,7 +68,8 @@ api/app/
 ## 3. Banco de dados
 
 **Migrações numeradas**
-- Tabela `migracoes (versao, aplicada_em)` e uma pasta `api/migracoes/` com arquivos `0001_…sql`, `0002_…sql`.
+- Tabela `migracoes (versao, aplicada_em)` e uma lista numerada de migrações. **Na construção** a lista ficou em
+  `api/app/migracoes.py` (hoje vai até a migração 10), e não em arquivos `.sql`.
 - Na subida, a API aplica as que faltam, em ordem, dentro de uma transação. Substitui os `ALTER` soltos de `db.py` e
   `auth.migrar`.
 - A primeira migração registra o esquema de hoje como está (bancos existentes não perdem nada).
@@ -149,8 +156,11 @@ trava no banco para nunca rodar duas vezes ao mesmo tempo. Cada rotina é idempo
   uma área não vale na outra.
 - Configuração nova (`api/.env` e `problemas_de_producao`): `SUPORTE_URL`, `ADMIN_URL`, `EQUIPE_CHAVE_TOTP` (cifra
   do segredo do app autenticador), e a API não sobe em produção com essas faltando ou com `http://`.
-- **Decisão pendente** (admin.md, seção 10): a API da equipe no mesmo processo, com rotas presas ao host, ou num
-  processo separado. A camada de serviços serve aos dois jeitos.
+- **Decidido em 30/11/2026:** a API da equipe é um processo separado (`api/app/equipe/`, porta 8001 no
+  desenvolvimento). A camada de serviços serve aos dois jeitos.
+- **`EQUIPE_CHAVE_TOTP` (decisão DN-02, 03/12/2026):** em vez de cifrar um segredo guardado no banco, o segredo do app
+  de cada pessoa será **derivado** dessa chave e de um sal por pessoa; o segredo em si não fica no banco. Trocar a chave
+  obriga a recadastrar o app de todos. Planejado na Fase 1 do PLAN-010.
 
 ## 9. O site da equipe
 
@@ -216,7 +226,9 @@ Cada passo é um commit testado; nenhum muda o que o cliente vê, exceto o 6.
 
 ## 12. Para decidir
 
-- API da equipe no mesmo processo ou separado (seção 8).
+- ~~API da equipe no mesmo processo ou separado (seção 8).~~ **Decidido em 30/11/2026: separado.**
 - Se a suspensão da conta também cancela a cobrança no Asaas ou só bloqueia o acesso.
 - Onde roda o processo de rotinas em produção (depende da hospedagem).
-- Quando trocar o SQLite pelo PostgreSQL (antes ou depois de ligar a área da equipe).
+- Quando trocar o SQLite pelo PostgreSQL (antes ou depois de ligar a área da equipe). **Posição de 03/12/2026
+  (DN-14):** continua SQLite em um host, com até 3 processos no mesmo arquivo; o risco de o processo do cliente poder
+  escrever nas tabelas da equipe fica registrado como `futura` e deve ser decidido antes de ir para produção.
