@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import sqlite3
 import threading
+from contextlib import contextmanager
+from typing import Iterator
 
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS assinantes (
@@ -75,3 +77,20 @@ class Banco:
     def executar(self, sql: str, *args) -> int:
         with self.trava, self.con:
             return self.con.execute(sql, args).rowcount
+
+
+@contextmanager
+def transacao(banco: Banco) -> Iterator[sqlite3.Connection]:
+    """Uma transação de escrita no padrão do `Banco` (trava do processo + `con`), com `BEGIN IMMEDIATE`: pega o bloqueio de
+    escrita do ARQUIVO já no começo (espera até o `busy_timeout`), então leitura e escrita da regra não se intercalam com outra
+    conexão (outro processo da API). Erro -> rollback e nada fica. Não aninhar, e não chamar `banco.executar` de dentro (ele
+    confirma a transação). Para auditar junto com a ação, use `registro.auditar_em(con, ...)` (RF-02, PLAN-010)."""
+    with banco.trava:
+        con = banco.con
+        con.execute("BEGIN IMMEDIATE")
+        try:
+            yield con
+        except BaseException:
+            con.rollback()
+            raise
+        con.commit()

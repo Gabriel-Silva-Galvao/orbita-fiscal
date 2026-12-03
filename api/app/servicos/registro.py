@@ -12,8 +12,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sqlite3
 
-from app.db import Banco
+from app.db import Banco, transacao
 from app.servicos.base import Ator, ErroDeNegocio
 
 GUARDA_AUDITORIA_ANOS = 5  # decisão de 27/11/2026 (admin.md, seção 1)
@@ -25,34 +26,69 @@ def _hash(anterior: str, linha: dict) -> str:
     return hashlib.sha256("\x1f".join(campos).encode()).hexdigest()
 
 
-def auditar(banco: Banco, ator: Ator, acao: str, alvo_tipo: str | None = None, alvo_id: str | None = None,
-            ip: str | None = None, aparelho: str | None = None) -> None:
-    """Grava uma ação da equipe na auditoria. Sem motivo, a ação não acontece (422)."""
+def _motivo_da_equipe(ator: Ator) -> str | None:
+    """None para quem não é da equipe (não audita). Para a equipe, o motivo normalizado; sem motivo, 422."""
     if ator.tipo != "equipe":
-        return
+        return None
     motivo = " ".join((ator.motivo or "").split())
     if len(motivo) < 3:
         raise ErroDeNegocio(422, "motivo_obrigatorio", "Ações da equipe precisam de um motivo.")
-    with banco.trava, banco.con:
-        ultima = banco.con.execute("SELECT hash FROM auditoria ORDER BY id DESC LIMIT 1").fetchone()
-        anterior = ultima[0] if ultima else ""
-        quando = banco.con.execute("SELECT datetime('now')").fetchone()[0]
-        linha = {"quando": quando, "equipe_id": ator.id, "papel": ator.papel, "acao": acao, "alvo_tipo": alvo_tipo,
-                 "alvo_id": alvo_id, "motivo": motivo[:300], "ip": ip, "aparelho": aparelho}
-        banco.con.execute(
-            "INSERT INTO auditoria (quando, equipe_id, papel, acao, alvo_tipo, alvo_id, motivo, ip, aparelho, hash_anterior, hash) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-            (quando, ator.id, ator.papel, acao, alvo_tipo, alvo_id, linha["motivo"], ip, aparelho, anterior, _hash(anterior, linha)),
-        )
+    return motivo
+
+
+def _recusar_transacao_aberta(banco: Banco, quem: str) -> None:
+    # Com uma transação de fora aberta, `transacao` (ou o `with con`) a confirmaria sem querer. Falha alto, sem tocar nela.
+    if banco.con.in_transaction:
+        raise RuntimeError(f"{quem} não pode rodar dentro de uma transação aberta: use auditar_em(con, ...) na transação da ação.")
+
+
+def auditar_em(con: sqlite3.Connection, *, equipe_id: str | None, papel: str | None, acao: str, alvo_tipo: str | None,
+               alvo_id: str | None, motivo: str, ip: str | None, aparelho: str | None) -> None:
+    """Grava uma linha da auditoria NA transação aberta de `con` (de `app.db.transacao`, com `BEGIN IMMEDIATE`): a leitura do
+    hash anterior e o INSERT ficam sob o mesmo bloqueio de escrita, então duas auditorias ao mesmo tempo (threads ou processos)
+    nunca partem do mesmo `hash_anterior`. Não confirma nem desfaz: quem abriu a transação decide, junto com a ação (RF-02)."""
+    if not con.in_transaction:
+        raise RuntimeError("auditar_em exige uma transação aberta (app.db.transacao).")
+    ultima = con.execute("SELECT hash FROM auditoria ORDER BY id DESC LIMIT 1").fetchone()
+    anterior = ultima[0] if ultima else ""
+    quando = con.execute("SELECT datetime('now')").fetchone()[0]
+    linha = {"quando": quando, "equipe_id": equipe_id, "papel": papel, "acao": acao, "alvo_tipo": alvo_tipo,
+             "alvo_id": alvo_id, "motivo": motivo[:300], "ip": ip, "aparelho": aparelho}
+    con.execute(
+        "INSERT INTO auditoria (quando, equipe_id, papel, acao, alvo_tipo, alvo_id, motivo, ip, aparelho, hash_anterior, hash) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        (quando, equipe_id, papel, acao, alvo_tipo, alvo_id, linha["motivo"], ip, aparelho, anterior, _hash(anterior, linha)),
+    )
+
+
+def auditar(banco: Banco, ator: Ator, acao: str, alvo_tipo: str | None = None, alvo_id: str | None = None,
+            ip: str | None = None, aparelho: str | None = None) -> None:
+    """Grava uma ação da equipe na auditoria, em transação própria. Sem motivo, a ação não acontece (422).
+    Dentro de uma transação já aberta levanta `RuntimeError` (use `auditar_em`)."""
+    motivo = _motivo_da_equipe(ator)
+    if motivo is None:
+        return
+    with banco.trava:
+        _recusar_transacao_aberta(banco, "auditar")
+        with transacao(banco) as con:
+            auditar_em(con, equipe_id=ator.id, papel=ator.papel, acao=acao, alvo_tipo=alvo_tipo, alvo_id=alvo_id,
+                       motivo=motivo, ip=ip, aparelho=aparelho)
 
 
 def registrar(banco: Banco, ator: Ator, usuario_id: str, acao: str, detalhe: dict | None = None) -> None:
-    """Uma linha no histórico da conta e, se quem fez foi a equipe, uma na auditoria."""
-    auditar(banco, ator, acao, "conta", usuario_id)
-    banco.executar(
-        "INSERT INTO historico_conta (usuario_id, ator_tipo, ator_id, acao, detalhe) VALUES (?,?,?,?,?)",
-        usuario_id, ator.tipo, ator.id, acao, json.dumps(detalhe, ensure_ascii=False) if detalhe else None,
-    )
+    """Uma linha no histórico da conta e, se quem fez foi a equipe, uma na auditoria: as duas na MESMA transação (ou as
+    duas, ou nenhuma). Dentro de uma transação já aberta levanta `RuntimeError`."""
+    motivo = _motivo_da_equipe(ator)
+    with banco.trava:
+        _recusar_transacao_aberta(banco, "registrar")
+        with transacao(banco) as con:
+            if motivo is not None:
+                auditar_em(con, equipe_id=ator.id, papel=ator.papel, acao=acao, alvo_tipo="conta", alvo_id=usuario_id,
+                           motivo=motivo, ip=None, aparelho=None)
+            con.execute(
+                "INSERT INTO historico_conta (usuario_id, ator_tipo, ator_id, acao, detalhe) VALUES (?,?,?,?,?)",
+                (usuario_id, ator.tipo, ator.id, acao, json.dumps(detalhe, ensure_ascii=False) if detalhe else None),
+            )
 
 
 def historico(banco: Banco, usuario_id: str, limite: int = 100) -> list[dict]:

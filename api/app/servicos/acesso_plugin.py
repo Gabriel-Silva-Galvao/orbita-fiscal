@@ -40,13 +40,11 @@ import hmac
 import secrets
 import sqlite3
 import time
-from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Iterator
 
 from app.config import get_settings
-from app.db import Banco
+from app.db import Banco, transacao  # noqa: F401  (`transacao` mudou para app.db no PLAN-010; reexportada aqui)
 from app.servicos.assinaturas import tem_acesso
 from app.servicos.base import Ator, ErroDeNegocio
 from app.servicos.registro import registrar
@@ -117,23 +115,6 @@ def _hash(token: str) -> str:
 
 def _agora(agora: float | None) -> float:
     return time.time() if agora is None else agora
-
-
-@contextmanager
-def transacao(banco: Banco) -> Iterator[sqlite3.Connection]:
-    """Uma transação de escrita no padrão do `Banco` (trava do processo + `con`), com `BEGIN IMMEDIATE`: pega o bloqueio de
-    escrita do ARQUIVO já no começo (espera até o `busy_timeout`), então leitura e escrita da regra não se intercalam com outra
-    conexão (outro processo da API). Erro -> rollback e nada fica. Não aninhar, e não chamar `registrar`/`banco.executar`
-    de dentro (eles confirmam a transação): registre depois que o bloco terminou."""
-    with banco.trava:
-        con = banco.con
-        con.execute("BEGIN IMMEDIATE")
-        try:
-            yield con
-        except BaseException:
-            con.rollback()
-            raise
-        con.commit()
 
 
 def _brasilia(ts: float) -> str:
