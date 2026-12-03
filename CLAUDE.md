@@ -3,7 +3,7 @@
 Este arquivo é lido automaticamente no começo de toda conversa sobre o projeto. Ele diz o que é a Órbita, como
 trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seção "Manter este arquivo").
 
-Última atualização: 30/11/2026 (passo 7: preparação concluída).
+Última atualização: 03/12/2026 (PLAN-009: Demo, Nossa história, aparelhos; correção da SEC-035 e da SEC-004).
 
 ---
 
@@ -35,7 +35,13 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
 - **Testes da API** (890 passando em 03/12/2026, evidência `audit/evidence/pytest/20261202-170834-plan009-b5-suite`): em `api/`,
   `.venv/Scripts/python -m pytest -q -p no:cacheprovider --basetemp="$TEMP/orbita-pt-$RANDOM$RANDOM" -W ignore`
   (sempre um `basetemp` novo; reaproveitar dá erro no Windows).
-- **Testes do site:** `npm run test:site` (79 passando; cobrem Demo, rotas por plano e a página "Nossa história").
+- **Produção do site:** `npm start` (= `node servidor/iniciar.mjs`, com `HOST`/`PORT` pelo ambiente) depois de `npm run build`.
+  **Nunca** iniciar por `node dist/server/entry.mjs` nem expor `npm run preview`: não passam pela guarda do servidor
+  (ARES-SEC-035; ver `docs/ciberseguranca.md`, 5.1, sexta rodada). A pasta `servidor/` vai junto com o `dist/`.
+- **Testes do site:** `npm run test:site` (90 passando em 03/12/2026, 10 arquivos; evidência
+  `audit/evidence/api-tests/plan009-sec035/20261203-180013-s3-site-completo`). **Testes do servidor:**
+  `npm run test:servidor` (26 passando contra `npm start`; exige `npm run build`; contra o comando antigo continuam
+  vermelhos de propósito, `.../20261203-180012-s3-entry-cru-continua-vermelho`).
 - Estilos com escopo do Astro não pegam em elementos criados por JS: use `:global()`.
 - Edições longas: script Python no scratchpad (heredoc com crase falha no bash).
 
@@ -78,7 +84,10 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
   equipe, a rotina aprova por prazo.
 - Plugin: download de demonstração, status ativo/inativo, contagem de perguntas por IA e downloads; cada reembolso
   grava a foto de uso do plugin.
-- Segurança: fase encerrada em 27/11/2026 (`docs/ciberseguranca.md`, seção 8). 64 fichas no registro.
+- Segurança: fase encerrada em 27/11/2026 (`docs/ciberseguranca.md`, seção 8). 99 fichas no registro. Em 03/12/2026
+  (PLAN-009, bloco S) a SEC-035 (redirect do servidor estático) e a SEC-004 (`?next=`) foram **corrigidas no código**
+  (commit `8355b5d`); a verificação independente (REVIEW-014) está pendente, então ainda não estão `fixed`. A SEC-004 só
+  chega ao site publicado depois de `npm run build`; a SEC-035 só depois de a produção iniciar por `npm start`.
 - Rotinas: `python -m app.rotinas` (em `api/`) roda fila de e-mail, online, reembolsos vencidos e limpeza; em produção,
   agendar a cada minuto.
 
@@ -98,7 +107,10 @@ pública emite credencial (depende do OAuth). Para ligar o Demo: `DEMO_HABILITAD
 caracteres) no `api/.env`, feitos pelo dono. Falta: telas do Portal lendo a API, build de produção, documentação,
 SAST, pentest e revisão final do PLAN-009.
 
-**Próximo passo:** o login da equipe (`docs/admin.md`, seção 9, passo 1). A preparação do app atual
+**Próximo passo:** fechar o PLAN-009 (build, suítes, SAST, pentest, revisão final) e depois o admin e o suporte, Fase 0
+(base segura entre processos, formato de erro, testes por papel) e Fase 1 (login da equipe com senha + app autenticador).
+Rascunho do plano: `ARES/audit/reports/RASCUNHO-PLANO-admin-fase0-1-orbita-fiscal.md` (03/12/2026; decisões D-01 a D-05,
+D-07 e D-08 aceitas; DN-01 a DN-14 em aberto). Login da equipe: `docs/admin.md`, seção 9, passo 1. A preparação do app atual
 (`docs/preparacao-suporte-admin.md`, seção 11) está concluída, passos 1 (migrações numeradas e WAL), 2 (cobrança em `api/app/servicos/assinaturas.py`, com `Ator`) e 3
 (conta e plugin em `servicos/contas.py` e `servicos/plugin.py`; conta pode ser suspensa; `ultima_atividade`) e 4
 (`servicos/registro.py`: histórico da conta e auditoria só de inserção, com cadeia de hashes) e 5 (fila de e-mail em
@@ -125,6 +137,7 @@ SAST, pentest e revisão final do PLAN-009.
 | `docs/backend-e-seguranca.md` | Rotas da API e riscos S1 a S18 |
 | `docs/design-orbita.md` | Hábitos e costumes de design da Órbita (cores, texto, botões, formulários, pop-ups, movimento) para todo design novo |
 | `docs/suporte.md`, `docs/admin.md`, `docs/suporte-e-admin.md` | Planos do suporte e da administração |
+| `docs/historia-entrevista.md` | Roteiro da entrevista da página "Nossa história": uma pergunta por texto não revisado, autorizações e fontes |
 | `docs/revisao-oficial.md` | Pedidos de revisão dos textos do site: o que mudou e o que fica para rever depois |
 | `docs/revisao-juridica.docx` | Word para o advogado: Termos, Privacidade, Reembolso na íntegra, frases com efeito jurídico, decisões e exemplos |
 | `docs/preparacao-suporte-admin.md` | O que muda no app atual (API e site) antes de construir suporte e admin |
