@@ -181,8 +181,18 @@ def aplicar(con: sqlite3.Connection) -> list[int]:
     for numero, descricao, passo in MIGRACOES:
         if numero in feitas:
             continue
+        # BEGIN IMMEDIATE pega a trava de escrita já aqui: dois processos subindo juntos (API e rotinas) se enfileiram
+        # (busy_timeout) em vez de aplicarem a mesma versão. Quem entra depois relê `migracoes` dentro da trava e pula
+        # o que o outro já aplicou. Cada comando roda com `execute` (nunca `executescript`, que faria COMMIT antes),
+        # então tudo da migração fica nesta transação e o ROLLBACK desfaz tudo.
+        con.execute("BEGIN IMMEDIATE")
         try:
-            con.execute("BEGIN")
+            # Relê todas as versões de uma vez (dentro da trava): se outro processo já aplicou esta, é provável que
+            # tenha aplicado as seguintes também, e as próximas voltas pulam sem pedir a trava de novo.
+            feitas = {r[0] for r in con.execute("SELECT versao FROM migracoes")}
+            if numero in feitas:
+                con.execute("COMMIT")
+                continue
             if callable(passo):
                 passo(con)
             else:

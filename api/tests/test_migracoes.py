@@ -69,6 +69,38 @@ def test_migracao_que_falha_nao_deixa_nada_pela_metade(tmp_path, monkeypatch):
     assert migracoes.versao_atual(con) == antes
 
 
+def test_versao_aplicada_por_outro_processo_depois_da_leitura_inicial_e_pulada(tmp_path, monkeypatch):
+    """RF-01: outro processo aplica a versão V entre a leitura inicial de `migracoes` e o passo de V. `aplicar` relê
+    dentro da transação, pula V sem erro e só devolve o que ele mesmo aplicou."""
+    caminho = str(tmp_path / "corrida.db")
+    con = Banco(caminho).con
+    migracoes.aplicar(con)
+    base = migracoes.versao_atual(con)
+    v, w = base + 1, base + 2
+    todas = [*migracoes.MIGRACOES,
+             (v, "Aplicada pelo outro", "CREATE TABLE da_corrida (x INTEGER)"),
+             (w, "Aplicada por este", "CREATE TABLE so_deste (x INTEGER)")]
+
+    class ListaComOutroProcesso(list):
+        disparou = False
+
+        def __iter__(self):  # primeira iteração acontece depois de `feitas` ter sido lido
+            if not ListaComOutroProcesso.disparou:
+                ListaComOutroProcesso.disparou = True
+                outro = sqlite3.connect(caminho)
+                outro.execute("CREATE TABLE da_corrida (x INTEGER)")
+                outro.execute("INSERT INTO migracoes (versao, descricao) VALUES (?, 'Aplicada pelo outro')", (v,))
+                outro.commit()
+                outro.close()
+            return super().__iter__()
+
+    monkeypatch.setattr(migracoes, "MIGRACOES", ListaComOutroProcesso(todas))
+    assert migracoes.aplicar(con) == [w]
+    assert not con.in_transaction
+    assert [r[0] for r in con.execute("SELECT versao FROM migracoes WHERE versao > ? ORDER BY versao", (base,))] == [v, w]
+    assert {"da_corrida", "so_deste"} <= tabelas(con)
+
+
 def test_numeros_repetidos_sao_recusados(tmp_path, monkeypatch):
     con = Banco(str(tmp_path / "rep.db")).con
     monkeypatch.setattr(migracoes, "MIGRACOES", [*migracoes.MIGRACOES, (1, "Repetida", "SELECT 1")])
