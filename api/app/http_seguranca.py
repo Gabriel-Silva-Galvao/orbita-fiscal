@@ -1,6 +1,15 @@
 """Middlewares de segurança HTTP usados pela API do cliente e pela API da equipe (processos separados)."""
 from __future__ import annotations
 
+import json
+
+from app.erros import corpo_plano
+
+
+def _corpo(codigo: str, descricao: str) -> bytes:
+    """Corpo JSON das recusas dos middlewares: chaves planas de sempre + `detail` (DN-01 aditivo)."""
+    return json.dumps(corpo_plano(codigo, descricao), separators=(",", ":")).encode()
+
 
 class LimiteDeCorpo:
     """Recusa com 413 o pedido cujo corpo passa do limite, pelo Content-Length ou contando o que chega aos pedaços."""
@@ -32,7 +41,7 @@ class LimiteDeCorpo:
 
     @staticmethod
     async def _recusar(send):
-        corpo = b'{"codigo":"pedido_grande","descricao":"O pedido passou do tamanho permitido."}'
+        corpo = _corpo("pedido_grande", "O pedido passou do tamanho permitido.")
         await send({"type": "http.response.start", "status": 413,
                     "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(corpo)).encode())]})
         await send({"type": "http.response.body", "body": corpo})
@@ -57,7 +66,7 @@ class ConfereOrigem:
         if scope["type"] == "http" and scope["method"] in self.MUDAM_ESTADO:
             origem = next((v.decode("latin-1") for n, v in scope.get("headers", []) if n == b"origin"), None)
             if origem is not None and origem.rstrip("/").lower() not in self.permitidas:
-                corpo = b'{"codigo":"origem_recusada","descricao":"Pedido de outro site recusado."}'
+                corpo = _corpo("origem_recusada", "Pedido de outro site recusado.")
                 await send({"type": "http.response.start", "status": 403,
                             "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(corpo)).encode())]})
                 await send({"type": "http.response.body", "body": corpo})

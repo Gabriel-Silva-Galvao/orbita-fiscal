@@ -20,6 +20,7 @@ from app.asaas_sim.store import SimError, Store
 from app.config import get_settings, problemas_de_producao
 from app.db import Banco
 from app.http_seguranca import CabecalhosDeSeguranca, ConfereOrigem, LimiteDeCorpo
+from app.erros import instalar_handlers
 from app.servicos.base import ErroDeNegocio
 
 # Eventos que a Órbita assina no webhook do Asaas.
@@ -75,6 +76,8 @@ def create_app(store: Store | None = None, banco: Banco | None = None, asaas: As
     @app.exception_handler(SimError)
     async def _sim_error(_: Request, exc: SimError) -> JSONResponse:
         return erro(exc.status, exc.code, exc.description)
+
+    instalar_handlers(app)  # PLAN-010 F0-T3: 422 sem ecoar valores, HTTPException e 500 no formato {detail:{codigo,mensagem}}
 
     @app.get("/saude", tags=["Sistema"])
     def saude():

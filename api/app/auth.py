@@ -52,6 +52,7 @@ from pydantic import BaseModel, Field
 
 from app.config import get_settings
 from app.correio import avisar_troca_de_email, enviar_codigo
+from app.erros import corpo_plano
 from app.servicos import emails
 from app.servicos import contas
 from app.servicos.base import Ator, ErroDeNegocio
@@ -393,7 +394,7 @@ class Limitador:
 
 
 def _erro(status: int, codigo: str, descricao: str, **extra) -> JSONResponse:
-    return JSONResponse({"codigo": codigo, "descricao": descricao, **extra}, status_code=status)
+    return JSONResponse(corpo_plano(codigo, descricao, **extra), status_code=status)  # DN-01 aditivo: chaves planas + detail
 
 
 def criar_router(enviar: Callable[[str, str], None] | None = None) -> APIRouter:

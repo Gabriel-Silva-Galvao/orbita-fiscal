@@ -14,6 +14,7 @@ from app import migracoes
 from app.config import get_settings, problemas_da_equipe
 from app.db import Banco
 from app.equipe.sessao import equipe_logada
+from app.erros import instalar_handlers
 from app.http_seguranca import CabecalhosDeSeguranca, ConfereOrigem, LimiteDeCorpo
 from app.servicos.base import Ator, ErroDeNegocio
 
@@ -46,6 +47,8 @@ def create_equipe_app(banco: Banco | None = None) -> FastAPI:
     @app.exception_handler(ErroDeNegocio)
     async def erro_de_negocio(_: Request, e: ErroDeNegocio):
         return JSONResponse({"detail": {"codigo": e.codigo, "mensagem": e.mensagem}}, status_code=e.status)
+
+    instalar_handlers(app)  # PLAN-010 F0-T3
 
     @app.get("/saude")
     def saude():

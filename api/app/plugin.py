@@ -44,6 +44,7 @@ from fastapi.responses import JSONResponse, Response
 from app.auth import usuario_logado
 from app.billing import tem_acesso  # noqa: F401  (reexportado para quem importava de app.plugin)
 from app.config import get_settings
+from app.erros import corpo_plano
 from app.servicos import acesso_plugin
 from app.servicos.acesso_plugin import ErroLimiteDeAparelhos
 from app.servicos.base import Ator, ErroDeNegocio
@@ -152,10 +153,8 @@ class Renovacao(BaseModel):
 def _erro_de_negocio(e: ErroDeNegocio) -> JSONResponse:
     """Formato do módulo plugin: `{codigo, descricao}` na raiz (o handler global devolveria `{detail: ...}`). O 409 de
     limite de aparelhos leva a lista na chave `aparelhos`."""
-    corpo: dict = {"codigo": e.codigo, "descricao": e.mensagem}
-    if isinstance(e, ErroLimiteDeAparelhos):
-        corpo["aparelhos"] = e.aparelhos
-    return JSONResponse(corpo, status_code=e.status)
+    extra = {"aparelhos": e.aparelhos} if isinstance(e, ErroLimiteDeAparelhos) else {}
+    return JSONResponse(corpo_plano(e.codigo, e.mensagem, **extra), status_code=e.status)  # DN-01 aditivo: + detail
 
 
 def _conferir_servidor(x_orbita_servidor: str | None) -> JSONResponse | None:
@@ -163,11 +162,11 @@ def _conferir_servidor(x_orbita_servidor: str | None) -> JSONResponse | None:
     tempo constante: um cabeçalho com caractere fora do ASCII não pode virar 500)."""
     segredo = get_settings().plugin_servidor_token
     if not segredo:
-        return JSONResponse({"codigo": "desligada", "descricao": "Rota do servidor MCP desligada."}, status_code=503)
+        return JSONResponse(corpo_plano("desligada", "Rota do servidor MCP desligada."), status_code=503)
     if not x_orbita_servidor or not hmac.compare_digest(
         x_orbita_servidor.encode("utf-8", "surrogateescape"), segredo.encode("utf-8")
     ):
-        return JSONResponse({"codigo": "nao_autorizado", "descricao": "Segredo do servidor inválido."}, status_code=401)
+        return JSONResponse(corpo_plano("nao_autorizado", "Segredo do servidor inválido."), status_code=401)
     return None
 
 
@@ -179,9 +178,7 @@ def criar_router() -> APIRouter:
         banco = req.app.state.banco
         # PLAN-009: a regra única de acesso (assinatura com acesso OU Demo vigente), não só `tem_acesso`.
         if acesso_plugin.plano_efetivo(banco, u["id"]) is None:
-            return JSONResponse(
-                {"codigo": "sem_acesso", "descricao": "O download fica disponível com a assinatura ativa."}, status_code=403
-            )
+            return JSONResponse(corpo_plano("sem_acesso", "O download fica disponível com a assinatura ativa."), status_code=403)
         token, agora = secrets.token_urlsafe(32), time.time()
         banco.executar("DELETE FROM downloads WHERE expira < ?", agora)  # limpa links vencidos
         banco.executar("INSERT INTO downloads VALUES (?,?,?,?)", _sha(token), u["id"], agora + VALIDADE, agora)
@@ -192,9 +189,9 @@ def criar_router() -> APIRouter:
     def baixar(token: str, req: Request):
         d = req.app.state.banco.um("SELECT expira, usuario_id FROM downloads WHERE token_hash = ?", _sha(token))
         if not d:
-            return JSONResponse({"codigo": "link_invalido", "descricao": "Link de download desconhecido."}, status_code=404)
+            return JSONResponse(corpo_plano("link_invalido", "Link de download desconhecido."), status_code=404)
         if d["expira"] < time.time():
-            return JSONResponse({"codigo": "link_expirado", "descricao": "O link expirou. Gere outro na página Instalar."}, status_code=410)
+            return JSONResponse(corpo_plano("link_expirado", "O link expirou. Gere outro na página Instalar."), status_code=410)
         req.app.state.banco.executar("INSERT INTO plugin_downloads_feitos (usuario_id, quando) VALUES (?, ?)", d["usuario_id"], time.time())
         return Response(
             montar_zip(),
@@ -212,9 +209,9 @@ def criar_router() -> APIRouter:
         banco = req.app.state.banco
         u = banco.um("SELECT id, situacao FROM usuarios WHERE email = ?", dados.email.strip().lower())
         if not u:
-            return JSONResponse({"codigo": "conta_desconhecida", "descricao": "Conta não encontrada."}, status_code=404)
+            return JSONResponse(corpo_plano("conta_desconhecida", "Conta não encontrada."), status_code=404)
         if u["situacao"] != "ativa":  # passo 3: o servidor MCP recusa a pergunta de conta suspensa
-            return JSONResponse({"codigo": "conta_suspensa", "descricao": "Conta suspensa."}, status_code=403)
+            return JSONResponse(corpo_plano("conta_suspensa", "Conta suspensa."), status_code=403)
         registrar_conexao(banco, u["id"], dados.ia)
         return Response(status_code=204)
 
@@ -280,7 +277,7 @@ def criar_router() -> APIRouter:
     @r.post("/simular-conexao", status_code=204)
     def simular_conexao(req: Request, u: dict = Depends(usuario_logado)):
         if not get_settings().asaas_sim_enabled:
-            return JSONResponse({"codigo": "indisponivel", "descricao": "Só no ambiente de desenvolvimento."}, status_code=404)
+            return JSONResponse(corpo_plano("indisponivel", "Só no ambiente de desenvolvimento."), status_code=404)
         banco = req.app.state.banco
         if acesso_plugin.plano_efetivo(banco, u["id"]) is not None:
             # Com plano efetivo a conexão nasce como aparelho (o limite vale); o token não sai desta rota (DN-16).

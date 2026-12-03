@@ -52,7 +52,8 @@ def formato_auth(r, status: int, codigo: str) -> dict:
     assert r.status_code == status, (r.status_code, r.text)
     assert r.headers["content-type"].startswith("application/json"), r.headers.get("content-type")
     corpo = r.json()
-    assert isinstance(corpo, dict) and "detail" not in corpo, corpo
+    assert isinstance(corpo, dict), corpo
+    assert "detail" not in corpo or (corpo["detail"]["codigo"] == codigo and isinstance(corpo["detail"]["mensagem"], str) and corpo["detail"]["mensagem"]), corpo
     assert corpo["codigo"] == codigo, corpo
     assert isinstance(corpo["descricao"], str) and corpo["descricao"], corpo
     return corpo
@@ -144,7 +145,7 @@ def test_429_muitos_envios_no_cadastro_tem_so_codigo_e_descricao(api, enviados):
     rs = [cadastro(http, "alvo@exemplo.test") for _ in range(4)]
     assert [r.status_code for r in rs] == [202, 202, 202, 429]
     corpo = formato_auth(rs[3], 429, "muitos_envios")
-    assert set(corpo) == {"codigo", "descricao"}, corpo
+    assert set(corpo) - {"detail"} == {"codigo", "descricao"}, corpo
     assert "alvo@exemplo.test" not in rs[3].text
     assert len(enviados) == 3
 
@@ -156,7 +157,7 @@ def test_429_muitos_envios_no_reenvio(api, enviados, monkeypatch):
     assert http.post("/auth/codigo/reenviar").status_code == 202
     assert http.post("/auth/codigo/reenviar").status_code == 202
     r = http.post("/auth/codigo/reenviar")
-    assert set(formato_auth(r, 429, "muitos_envios")) == {"codigo", "descricao"}
+    assert set(formato_auth(r, 429, "muitos_envios")) - {"detail"} == {"codigo", "descricao"}
     assert len(enviados) == 3
 
 
@@ -174,7 +175,7 @@ def test_429_muitos_envios_na_troca_de_email(api, enviados):
     entrar(http, banco, "u1", DONO)
     rs = [http.post("/auth/email/trocar", json={"email": "nova@exemplo.test", "senha": SENHA}) for _ in range(4)]
     assert [r.status_code for r in rs] == [202, 202, 202, 429]
-    assert set(formato_auth(rs[3], 429, "muitos_envios")) == {"codigo", "descricao"}
+    assert set(formato_auth(rs[3], 429, "muitos_envios")) - {"detail"} == {"codigo", "descricao"}
 
 
 def test_429_muitos_envios_por_ip_soma_destinos_e_nao_vaza_o_ip(api, enviados):
@@ -244,7 +245,7 @@ def test_login_429_por_email_e_ip_tem_o_formato_e_o_dono_de_outro_ip_entra(api, 
         formato_auth(r, 401, "credenciais")
     bloqueado = atacante.post("/auth/login", json={"email": DONO, "senha": SENHA})  # nem a senha certa passa, deste IP
     corpo = formato_auth(bloqueado, 429, "muitas_tentativas")
-    assert set(corpo) == {"codigo", "descricao"} and DONO not in bloqueado.text
+    assert set(corpo) - {"detail"} == {"codigo", "descricao"} and DONO not in bloqueado.text
     r = dono.post("/auth/login", json={"email": DONO, "senha": SENHA})
     assert r.status_code == 202, (r.status_code, r.text)
     assert set(r.json()) >= {"enviado_para", "validade_segundos"}

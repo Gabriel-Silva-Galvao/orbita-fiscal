@@ -135,7 +135,8 @@ def erro_plugin(r, status: int, codigo: str) -> dict:
     """`{"codigo", "descricao"}` na raiz (formato do módulo plugin)."""
     assert r.status_code == status, (r.status_code, r.text)
     corpo = r.json()
-    assert isinstance(corpo, dict) and "detail" not in corpo, corpo
+    assert isinstance(corpo, dict), corpo
+    assert "detail" not in corpo or (corpo["detail"]["codigo"] == codigo and isinstance(corpo["detail"]["mensagem"], str) and corpo["detail"]["mensagem"]), corpo
     assert corpo["codigo"] == codigo, corpo
     assert isinstance(corpo["descricao"], str) and corpo["descricao"], corpo
     return corpo
