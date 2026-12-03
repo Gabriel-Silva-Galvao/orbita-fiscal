@@ -51,6 +51,7 @@ def limpeza(banco: Banco, agora: float) -> dict:
         # com a guarda vencida (24 meses).
         "plugin": acesso_plugin.limpar(banco, agora),
         "demo_marcas": demo.limpar_marcas(banco, agora),
+        "demos": demo.limpar_demos(banco, agora),  # ARES-QA-040: Demo de conta excluída, guarda de 24 meses
     }
     return feito
 

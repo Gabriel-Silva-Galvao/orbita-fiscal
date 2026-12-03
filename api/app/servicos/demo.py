@@ -8,7 +8,8 @@ Regras (DN-xx provisórias do plano, constantes aqui):
 - DN-10: um por pessoa = e-mail normalizado (`auth.normalizar_destino`) em HMAC-SHA-256 com `ANTIABUSO_CHAVE` (a marca
   sobrevive à exclusão da conta e é a trava da corrida: `INSERT` na chave única) + limite brando de 3 ativações por IP em
   24 h (em memória, chave com hash; o IP nunca vai ao banco nem ao log).
-- DN-11: a marca é guardada por 24 meses (`limpar_marcas`).
+- DN-11: a marca é guardada por 24 meses (`limpar_marcas`). Quem JÁ PAGOU também ganha a marca (`marcar_email`, no pagamento e na
+  exclusão da conta): ARES-SEC-045.
 - DN-12: quem já pagou algum plano não ativa o Demo. DN-15: desligado por padrão (`DEMO_HABILITADO`).
 - DN-13/14: ao fim, a conta continua, as conexões do Demo são desfeitas e saem os e-mails de véspera e de fim.
 
@@ -68,6 +69,29 @@ def _brasilia(ts: float) -> str:
     return datetime.fromtimestamp(ts, tz=acesso_plugin.FUSO_BRASILIA).strftime("%d/%m/%Y")
 
 
+def ja_pagou(banco: Banco, usuario_id: str) -> bool:
+    """DN-12: a conta tem (ou teve) assinatura com a primeira cobrança paga, na atual ou em `assinaturas_anteriores`."""
+    a = banco.um("SELECT primeira_paga_em FROM assinaturas WHERE usuario_id = ?", usuario_id)
+    if a and a["primeira_paga_em"]:
+        return True
+    return bool(banco.um("SELECT 1 FROM assinaturas_anteriores WHERE usuario_id = ? AND primeira_paga_em IS NOT NULL LIMIT 1", usuario_id))
+
+
+def marcar_email(banco: Banco, email: str, agora: float | None = None) -> bool:
+    """ARES-SEC-045: guarda a marca HMAC do e-mail de quem JÁ PAGOU, para que a exclusão da conta (que apaga o `usuario_id`)
+    não devolva o Demo a quem o plano pago impede de usá-lo (DN-12). Upsert: a guarda só aumenta (`MAX`). Sem chave
+    antiabuso forte não grava e não falha (a exclusão e o pagamento nunca dependem dela). Sem log: nem o e-mail, nem a marca."""
+    if len(get_settings().antiabuso_chave) < ANTIABUSO_CHAVE_MIN:
+        return False
+    agora = time.time() if agora is None else agora
+    banco.executar(
+        "INSERT INTO demo_marcas (chave, criada_em, guardar_ate) VALUES (?, ?, ?)"
+        " ON CONFLICT(chave) DO UPDATE SET guardar_ate = MAX(guardar_ate, excluded.guardar_ate)",
+        _marca(email), agora, agora + DEMO_MARCA_GUARDA,
+    )
+    return True
+
+
 def estado(banco: Banco, usuario_id: str, agora: float | None = None) -> dict | None:
     """`None` se a conta nunca teve Demo; senão `{termina_em, encerrado}` (encerrado = a rotina marcou ou o prazo já passou)."""
     agora = time.time() if agora is None else agora
@@ -98,9 +122,7 @@ def ativar(banco: Banco, ator: Ator, usuario_id: str, email: str, ip: str, agora
         if a and (tem_acesso(a, datetime.fromtimestamp(agora).date()) or a["status_acesso"] not in STATUS_FINAIS):
             raise _indisponivel()
         # 3) já pagou algum plano (DN-12): assinatura atual ou anterior com primeira cobrança paga
-        if (a and a["primeira_paga_em"]) or banco.um(
-            "SELECT 1 FROM assinaturas_anteriores WHERE usuario_id = ? AND primeira_paga_em IS NOT NULL LIMIT 1", usuario_id
-        ):
+        if ja_pagou(banco, usuario_id):
             raise _indisponivel()
         # 4) Demo da conta: vigente -> o mesmo (200); antigo -> recusa
         d = banco.um("SELECT ativado_em, termina_em, encerrado_em FROM demos WHERE usuario_id = ?", usuario_id)
@@ -207,3 +229,14 @@ def limpar_marcas(banco: Banco, agora: float | None = None) -> int:
     """Limpeza (DN-11): apaga as marcas cuja guarda (24 meses) venceu. Devolve quantas. Idempotente."""
     agora = time.time() if agora is None else agora
     return banco.executar("DELETE FROM demo_marcas WHERE guardar_ate < ?", agora)
+
+
+def limpar_demos(banco: Banco, agora: float | None = None) -> int:
+    """Limpeza (ARES-QA-040, LGPD art. 15/16): apaga a linha de `demos` de CONTA EXCLUÍDA, já encerrada, com a mesma guarda das
+    marcas (24 meses depois do encerramento). Nunca apaga Demo aberto (a rotina `encerrar_vencidos` fecha antes) nem o de conta
+    que ainda existe (é o histórico dela). Devolve quantas. Idempotente."""
+    agora = time.time() if agora is None else agora
+    return banco.executar(
+        "DELETE FROM demos WHERE encerrado_em IS NOT NULL AND encerrado_em < ? AND usuario_id NOT IN (SELECT id FROM usuarios)",
+        agora - DEMO_MARCA_GUARDA,
+    )

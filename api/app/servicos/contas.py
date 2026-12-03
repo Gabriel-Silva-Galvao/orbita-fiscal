@@ -96,7 +96,7 @@ def trocar_nome(banco: Banco, ator: Ator, usuario_id: str, nome: str) -> str:
     return nome
 
 
-def excluir(banco: Banco, ator: Ator, usuario_id: str, email: str) -> None:
+def excluir(banco: Banco, ator: Ator, usuario_id: str, email: str, agora: float | None = None) -> None:
     """Apaga a conta e o login. Dados de cobrança (assinantes, assinaturas) ficam pelo prazo legal de guarda fiscal."""
     ator.pode_agir_sobre(usuario_id)
     a = banco.um("SELECT status_acesso, cancelada_em FROM assinaturas WHERE usuario_id = ?", usuario_id)
@@ -104,12 +104,17 @@ def excluir(banco: Banco, ator: Ator, usuario_id: str, email: str) -> None:
         raise ErroDeNegocio(409, "assinatura_ativa", "Cancele a assinatura antes de excluir a conta, para não haver nova cobrança.")
     # PLAN-009 §5.4: as conexões do plugin morrem e o Demo fecha ANTES de apagar o login (a marca HMAC do Demo fica: DN-11).
     # Import local: acesso_plugin -> servicos.plugin -> contas (evita o ciclo).
-    from app.servicos import acesso_plugin
+    from app.servicos import acesso_plugin, demo
 
+    agora = time.time() if agora is None else agora
+    # ARES-SEC-045: quem já pagou perde o `usuario_id` ao excluir; a única ligação que sobrevive é a marca HMAC do e-mail
+    # (DN-12). Quem nunca pagou não ganha marca (minimização). Sem chave antiabuso forte, não grava e não falha.
+    if demo.ja_pagou(banco, usuario_id):
+        demo.marcar_email(banco, email, agora)
     acesso_plugin.revogar_tudo(banco, usuario_id, "conta_excluida", ator=ator)
     banco.executar(
         "UPDATE demos SET encerrado_em = ?, motivo_fim = 'conta_excluida' WHERE usuario_id = ? AND encerrado_em IS NULL",
-        time.time(), usuario_id,
+        agora, usuario_id,
     )
     banco.executar("DELETE FROM sessoes WHERE usuario_id = ?", usuario_id)
     banco.executar("DELETE FROM desafios WHERE email = ?", email)

@@ -673,3 +673,137 @@ def test_erro_inesperado_do_banco_na_gravacao_nao_deixa_marca_sem_demo(banco, li
         ativar(banco)
     assert banco.um("SELECT COUNT(*) AS n FROM demos")["n"] == 0
     assert banco.um("SELECT COUNT(*) AS n FROM demo_marcas")["n"] == 0
+
+
+# =====================================================================================================================
+# 11. ARES-SEC-045 (REVIEW-014 / PLAN-009-REMEDIATION R1): ex-assinante exclui a conta e recria para ativar o Demo
+# =====================================================================================================================
+def _paga_cancela_e_exclui(banco, uid="u1", email="pessoa@exemplo.com", agora=None, **plano):
+    """Conta com plano que JÁ foi pago e depois cancelado (a exclusão exige cancelar antes), e então excluída."""
+    conta(banco, uid, email)
+    dar_plano(banco, uid, status="cancelado", **plano)
+    if agora is None:
+        contas.excluir(banco, Ator.cliente(uid), uid, email)
+    else:
+        contas.excluir(banco, Ator.cliente(uid), uid, email, agora=agora)
+    assert banco.um("SELECT 1 FROM usuarios WHERE id = ?", uid) is None
+
+
+def test_ex_assinante_exclui_e_recria_conta_409(banco, ligado, caplog):
+    caplog.set_level("DEBUG")
+    _paga_cancela_e_exclui(banco)
+    conta(banco, "u2", "pessoa@exemplo.com")  # recadastra o mesmo e-mail: outro usuario_id, sem assinatura, sem Demo
+    e = recusa(banco, "u2", email="pessoa@exemplo.com", ip="10.0.0.2", agora=T0 + 86400)
+    assert (e.status, e.codigo, e.mensagem) == (409, "demo_indisponivel", MENSAGEM)
+    assert banco.um("SELECT 1 FROM demos WHERE usuario_id = 'u2'") is None
+    assert "pessoa@exemplo.com" not in caplog.text  # nenhum e-mail em log
+
+
+@pytest.mark.parametrize("recriada", ["PESSOA@Exemplo.com", "pessoa+demo@exemplo.com", "  pessoa@exemplo.com "])
+def test_ex_assinante_recria_com_variacao_do_email_409(banco, ligado, recriada):
+    _paga_cancela_e_exclui(banco)
+    conta(banco, "u2", recriada.strip())
+    e = recusa(banco, "u2", email=recriada, ip="10.0.0.2", agora=T0 + 86400)
+    assert (e.status, e.codigo, e.mensagem) == (409, "demo_indisponivel", MENSAGEM)
+
+
+def test_pagou_trocou_email_exclui_e_recria_com_o_email_antigo_409(banco, ligado):
+    """Pagou com A, trocou para B, cancelou, excluiu e recriou com A (e com B): a marca de A nasce no pagamento."""
+    conta(banco, "u1", "antigo@exemplo.com")
+    dar_plano(banco, "u1", status="pendente", primeira=None)
+    assinaturas.mudar_status(banco, "sub_u1_assinaturas", "ativo", "2026-11-02")  # primeira cobrança paga
+    banco.executar("UPDATE usuarios SET email = 'novo@exemplo.com' WHERE id = 'u1'")  # troca de e-mail (auth.py)
+    banco.executar("UPDATE assinaturas SET status_acesso = 'cancelado', cancelada_em = '2026-11-20' WHERE usuario_id = 'u1'")
+    contas.excluir(banco, Ator.cliente("u1"), "u1", "novo@exemplo.com")
+    conta(banco, "u2", "antigo@exemplo.com")
+    assert recusa(banco, "u2", email="antigo@exemplo.com", ip="10.0.0.2", agora=T0 + 86400).codigo == "demo_indisponivel"
+    banco.executar("DELETE FROM usuarios WHERE id = 'u2'")
+    conta(banco, "u3", "novo@exemplo.com")
+    assert recusa(banco, "u3", email="novo@exemplo.com", ip="10.0.0.3", agora=T0 + 86400).codigo == "demo_indisponivel"
+
+
+def test_conta_que_nunca_pagou_exclui_sem_criar_marca(banco, ligado):
+    conta(banco, "u1", "nunca@exemplo.com")
+    contas.excluir(banco, Ator.cliente("u1"), "u1", "nunca@exemplo.com")
+    conta(banco, "u2", "outra@exemplo.com")
+    dar_plano(banco, "u2", status="cancelado", primeira=None)  # assinou, cancelou antes de pagar
+    contas.excluir(banco, Ator.cliente("u2"), "u2", "outra@exemplo.com")
+    assert banco.todos("SELECT * FROM demo_marcas") == []
+    conta(banco, "u3", "nunca@exemplo.com")
+    assert ativar(banco, "u3", email="nunca@exemplo.com")[1] is True  # quem nunca pagou ainda pode usar o Demo
+
+
+def test_exclusao_com_chave_antiabuso_fraca_nao_falha_e_nao_grava_marca(banco, monkeypatch):
+    s = get_settings()
+    monkeypatch.setattr(s, "antiabuso_chave", "curta")  # ausente ou fraca
+    monkeypatch.setattr(s, "demo_habilitado", False)
+    _paga_cancela_e_exclui(banco)  # não levanta
+    assert banco.todos("SELECT * FROM demo_marcas") == []
+    # o mesmo vale para o pagamento (mudar_status), que também grava a marca
+    conta(banco, "u5", "cinco@exemplo.com")
+    dar_plano(banco, "u5", status="pendente", primeira=None)
+    assinaturas.mudar_status(banco, "sub_u5_assinaturas", "ativo", "2026-11-02")
+    assert banco.todos("SELECT * FROM demo_marcas") == []
+
+
+def test_marca_do_demo_existente_tem_guarda_estendida_na_exclusao(banco, ligado):
+    conta(banco, "u1", "pessoa@exemplo.com")
+    ativar(banco, "u1", email="pessoa@exemplo.com")  # marca do Demo, guardar_ate = T0 + 24 meses
+    dar_plano(banco, "u1", status="cancelado")
+    depois = T0 + 100 * 86400
+    contas.excluir(banco, Ator.cliente("u1"), "u1", "pessoa@exemplo.com", agora=depois)  # upsert: sem IntegrityError
+    [m] = banco.todos("SELECT criada_em, guardar_ate FROM demo_marcas")
+    assert m["criada_em"] == T0 and m["guardar_ate"] == depois + demo.DEMO_MARCA_GUARDA
+    # e a guarda nunca encurta: uma exclusão com relógio mais antigo não reduz o prazo
+    conta(banco, "u2", "pessoa@exemplo.com")
+    dar_plano(banco, "u2", status="cancelado")
+    contas.excluir(banco, Ator.cliente("u2"), "u2", "pessoa@exemplo.com", agora=T0)
+    assert banco.um("SELECT guardar_ate FROM demo_marcas")["guardar_ate"] == depois + demo.DEMO_MARCA_GUARDA
+
+
+# =====================================================================================================================
+# 12. ARES-QA-040 (PLAN-009-REMEDIATION R4): a linha de `demos` de conta excluída tem prazo de guarda (24 meses)
+# =====================================================================================================================
+def _demo_encerrado(banco, uid, encerrado_em, excluida):
+    """Cria o Demo da conta `uid`, encerra em `encerrado_em` e, se `excluida`, apaga a conta (sem passar por `excluir`)."""
+    conta(banco, uid)
+    ativar(banco, uid, ip=f"10.0.1.{uid[-1]}")
+    banco.executar("UPDATE demos SET encerrado_em = ?, motivo_fim = 'prazo' WHERE usuario_id = ?", encerrado_em, uid)
+    if excluida:
+        banco.executar("DELETE FROM usuarios WHERE id = ?", uid)
+
+
+def test_limpeza_apaga_demo_de_conta_excluida_ha_mais_de_24_meses(banco, ligado):
+    _demo_encerrado(banco, "u1", T0 + 7 * 86400, excluida=True)
+    agora = T0 + 7 * 86400 + demo.DEMO_MARCA_GUARDA + 1
+    assert demo.limpar_demos(banco, agora) == 1
+    assert banco.um("SELECT 1 FROM demos") is None
+    assert demo.limpar_demos(banco, agora) == 0  # idempotente
+
+
+def test_limpeza_mantem_demo_de_conta_excluida_recente(banco, ligado):
+    _demo_encerrado(banco, "u1", T0 + 7 * 86400, excluida=True)
+    assert demo.limpar_demos(banco, T0 + 7 * 86400 + demo.DEMO_MARCA_GUARDA - 1) == 0
+    assert banco.um("SELECT 1 FROM demos WHERE usuario_id = 'u1'") is not None
+
+
+def test_limpeza_mantem_demo_de_conta_existente(banco, ligado):
+    _demo_encerrado(banco, "u1", T0 + 7 * 86400, excluida=False)  # a conta continua: o Demo é o histórico dela
+    assert demo.limpar_demos(banco, T0 + 10 * demo.DEMO_MARCA_GUARDA) == 0
+    assert banco.um("SELECT 1 FROM demos WHERE usuario_id = 'u1'") is not None
+
+
+def test_limpeza_nao_apaga_demo_aberto(banco, ligado):
+    conta(banco, "u1")
+    ativar(banco, "u1")
+    banco.executar("DELETE FROM usuarios WHERE id = 'u1'")  # conta sumiu, mas a rotina ainda não encerrou o Demo
+    assert demo.limpar_demos(banco, T0 + 10 * demo.DEMO_MARCA_GUARDA) == 0
+    assert banco.um("SELECT 1 FROM demos WHERE usuario_id = 'u1' AND encerrado_em IS NULL") is not None
+
+
+def test_a_rotina_de_limpeza_chama_limpar_demos(banco, ligado):
+    from app import rotinas
+
+    _demo_encerrado(banco, "u1", T0 + 7 * 86400, excluida=True)
+    feito = rotinas.limpeza(banco, T0 + 7 * 86400 + demo.DEMO_MARCA_GUARDA + 1)
+    assert feito["demos"] == 1 and banco.um("SELECT 1 FROM demos") is None

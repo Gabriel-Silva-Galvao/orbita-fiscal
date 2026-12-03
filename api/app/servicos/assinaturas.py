@@ -181,13 +181,21 @@ def nota(banco: Banco, usuario_id: str) -> dict | None:
 # ---------- Mudanças ----------
 def mudar_status(banco: Banco, subscription_id: str, novo: str, pago_em: str | None = None, ator: Ator | None = None) -> None:
     """Efeito de um evento do Asaas (ator = sistema). Cancelado e reembolsado não voltam por evento atrasado."""
-    a = banco.um("SELECT usuario_id, status_acesso FROM assinaturas WHERE subscription_id = ?", subscription_id)
+    a = banco.um("SELECT usuario_id, status_acesso, primeira_paga_em FROM assinaturas WHERE subscription_id = ?", subscription_id)
     if not a or a["status_acesso"] in TRAVADOS:
         return
     banco.executar(
         "UPDATE assinaturas SET status_acesso = ?, primeira_paga_em = COALESCE(primeira_paga_em, ?), atualizado_em = datetime('now') WHERE subscription_id = ?",
         novo, pago_em, subscription_id,
     )
+    if pago_em and not a["primeira_paga_em"]:
+        # ARES-SEC-045: a primeira cobrança paga marca o e-mail ATUAL da conta (pagou com A, trocou para B, excluiu, recriou
+        # com A). Import local: demo importa assinaturas. Sem chave antiabuso forte não grava e não falha.
+        from app.servicos import demo
+
+        u = banco.um("SELECT email FROM usuarios WHERE id = ?", a["usuario_id"])
+        if u:
+            demo.marcar_email(banco, u["email"])
     if a["status_acesso"] != novo:
         registrar(banco, ator or Ator.sistema("asaas"), a["usuario_id"], "situacao_da_assinatura", {"de": a["status_acesso"], "para": novo})
 
