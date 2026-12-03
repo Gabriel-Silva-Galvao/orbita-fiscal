@@ -44,6 +44,37 @@ def api(tmp_path):
     return http, store, banco
 
 
+@pytest.fixture
+def equipe_como(tmp_path):
+    """PLAN-010 F0-T5: `equipe_como(papel, area)` cria um membro fictício da equipe (e-mail @orbita.test) e devolve um
+    cliente HTTP da API da equipe já com o cookie de sessão da `area` ("suporte" ou "admin") e a `Origin` dessa área.
+    O cliente expõe `.banco` e `.membro_id`. Chamadas repetidas na mesma função de teste compartilham o banco."""
+    import secrets
+
+    from app.equipe.main import create_equipe_app
+    from app.equipe.sessao import COOKIE, criar_sessao
+
+    settings = get_settings()
+    banco = Banco(str(tmp_path / "equipe.db"))
+    app = create_equipe_app(banco)
+
+    def fabrica(papel: str, area: str) -> TestClient:
+        membro_id = "m" + secrets.token_hex(4)
+        banco.executar(
+            "INSERT INTO equipe (id, nome, email, papel) VALUES (?, ?, ?, ?)",
+            membro_id, f"Membro {papel}", f"{membro_id}@orbita.test", papel,
+        )
+        token = secrets.token_urlsafe(16)
+        criar_sessao(banco, membro_id, area, token)
+        origem = settings.suporte_url if area == "suporte" else settings.admin_url
+        http = TestClient(app, headers={"Origin": origem, "Cookie": f"{COOKIE[area]}={token}"})
+        http.banco = banco
+        http.membro_id = membro_id
+        return http
+
+    return fabrica
+
+
 def entrar(http, banco, uid: str = "u1", email: str = "teste@exemplo.com") -> None:
     """Cria a conta e a sessão direto no banco e põe o cookie no cliente (o login em si é testado em test_auth)."""
     import secrets

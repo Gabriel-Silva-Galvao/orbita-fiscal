@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app import migracoes
+from app.asaas.client import AsaasClient
 from app.config import get_settings, problemas_da_equipe
 from app.db import Banco
 from app.equipe.sessao import equipe_logada
@@ -19,7 +20,10 @@ from app.http_seguranca import CabecalhosDeSeguranca, ConfereOrigem, LimiteDeCor
 from app.servicos.base import Ator, ErroDeNegocio
 
 
-def create_equipe_app(banco: Banco | None = None) -> FastAPI:
+ROTAS_PUBLICAS: frozenset[str] = frozenset({"GET /saude", "POST /equipe/v1/sessao", "DELETE /equipe/v1/sessao"})  # PLAN-010 F0-T5
+
+
+def create_equipe_app(banco: Banco | None = None, asaas: AsaasClient | None = None) -> FastAPI:
     s = get_settings()
     erros = problemas_da_equipe(s)
     if erros:
@@ -27,6 +31,7 @@ def create_equipe_app(banco: Banco | None = None) -> FastAPI:
     # Sem /docs nem /openapi.json, nem no desenvolvimento: o mapa das rotas da equipe não fica exposto.
     app = FastAPI(title="API da equipe da Órbita", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.banco = banco or Banco(s.database_path)
+    app.state.asaas = asaas or AsaasClient(s.asaas_base_url, s.asaas_api_key)  # mesmo padrão da API do cliente (PLAN-010 F0-T4)
     with app.state.banco.trava:
         migracoes.aplicar(app.state.banco.con)
     origens = [s.suporte_url, s.admin_url]

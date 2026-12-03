@@ -94,6 +94,20 @@ def test_toda_rota_da_equipe_exige_sessao(equipe):
         assert r.status_code == 401, (metodo, caminho, r.status_code)
 
 
+def test_app_da_equipe_guarda_o_cliente_do_asaas_por_padrao(tmp_path):
+    """PLAN-010 F0-T4 (RF-04): sem `asaas`, o app da equipe monta o mesmo cliente padrão da API do cliente."""
+    from app.asaas.client import AsaasClient
+
+    app = create_equipe_app(Banco(str(tmp_path / "e.db")))
+    assert isinstance(app.state.asaas, AsaasClient)
+
+
+def test_app_da_equipe_usa_o_cliente_do_asaas_injetado(tmp_path):
+    falso = object()
+    app = create_equipe_app(Banco(str(tmp_path / "e.db")), asaas=falso)
+    assert app.state.asaas is falso
+
+
 def test_api_do_cliente_nao_tem_rotas_da_equipe(api):
     http, *_ = api
     assert not [p for p in (getattr(r, "path", "") for r in http.app.routes) if p.startswith("/equipe")]
