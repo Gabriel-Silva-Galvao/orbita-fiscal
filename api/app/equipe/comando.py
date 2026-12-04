@@ -2,8 +2,10 @@
 
     python -m app.equipe.comando primeiro-admin --email E --nome N
     python -m app.equipe.comando resetar-fator --email E
+    python -m app.equipe.comando desbloquear --email E
 
-Quem roda é o DONO, no servidor, com `EQUIPE_CHAVE_TOTP` no ambiente (32 caracteres ou mais e diferente da chave de teste).
+Quem roda é o DONO, no servidor, com `EQUIPE_CHAVE_TOTP` no ambiente (32 caracteres ou mais e diferente da chave de teste;
+os três comandos conferem a chave antes de abrir o banco, `desbloquear` também, embora não use o TOTP).
 
 * `primeiro-admin`: recusa se já houver Admin ativo. Lê a senha duas vezes (sem eco), mostra o QR do app autenticador e a chave
   para digitar à mão, pede UM código atual para provar que o app funciona (até 3 tentativas) e só então grava tudo numa só
@@ -12,6 +14,10 @@ Quem roda é o DONO, no servidor, com `EQUIPE_CHAVE_TOTP` no ambiente (32 caract
 * `resetar-fator`: OPERAÇÃO PRIVILEGIADA DO SERVIDOR, para o Admin que perdeu o celular e os códigos. Não pede a senha (quem
   roda já tem acesso à máquina e ao banco). Troca o fator (o app velho para de valer), emite 10 códigos novos (os velhos são
   apagados), apaga TODAS as sessões do membro e audita. Também exige o código do app novo.
+* `desbloquear` (ARES-QA-070): saída de emergência para o membro bloqueado por erros de senha ou código. Não pede senha nem
+  código. Apaga, numa só transação, os bloqueios, as tentativas, o teto e o marcador do aviso da conta nas DUAS áreas e em
+  TODAS as redes, e audita `desbloqueou_conta` (`papel="servidor"`). Não toca o limite por IP, outros membros, o fator, os
+  códigos de recuperação nem as sessões. Quem errou pode bloquear de novo.
 
 Saída: segredo, QR e códigos só vão para a saída padrão; a senha só é lida do terminal. Mensagens de recusa (sem segredos e sem
 o e-mail) vão para a saída de erro, em português. Código de saída 0 = feito; 1 = recusado; 2 = uso errado. Este módulo nunca
@@ -69,6 +75,8 @@ def _parser(erro: TextIO) -> _Parser:
     a.add_argument("--nome", required=True)
     r = sub.add_parser("resetar-fator", help="troca o app autenticador e os códigos de quem perdeu o celular (operação do servidor)")
     r.add_argument("--email", required=True)
+    d = sub.add_parser("desbloquear", help="destrava o login de um membro nas duas áreas e em todas as redes (operação do servidor)")
+    d.add_argument("--email", required=True)
     return p
 
 
@@ -207,6 +215,19 @@ def _resetar_fator(a, banco, entrada, saida, relogio, chave) -> None:
     _mostrar_codigos(codigos, saida)
 
 
+def _desbloquear(a, banco, saida) -> None:
+    email = _email_valido(a.email)
+    membro = ide.membro_ativo_por_email(banco, email)
+    if membro is None:
+        raise _Recusa("Não há membro ativo com o e-mail informado.")
+    try:
+        ide.desbloquear_conta(banco, equipe_id=membro["id"])
+    except ErroDeNegocio as e:
+        raise _Recusa(f"{e.mensagem} Nada foi alterado.") from None
+    saida.write("Conta desbloqueada: o suporte e a administração voltam a aceitar a entrada dela, de qualquer rede. "
+                "O app autenticador, os códigos de recuperação e as sessões não mudaram.\n")
+
+
 def main(argv: list[str] | None = None, *, banco: Banco | None = None, entrada: Callable[[str], str] = input,
          senha: Callable[[str], str] = getpass.getpass, saida: TextIO | None = None, erro: TextIO | None = None,
          agora: float | None = None, chave: str | None = None) -> int:
@@ -222,6 +243,8 @@ def main(argv: list[str] | None = None, *, banco: Banco | None = None, entrada: 
         b = _abrir_banco(banco)
         if args.comando == "primeiro-admin":
             _primeiro_admin(args, b, entrada, senha, saida, relogio, chave_ok)
+        elif args.comando == "desbloquear":
+            _desbloquear(args, b, saida)
         else:
             _resetar_fator(args, b, entrada, saida, relogio, chave_ok)
     except _Recusa as e:

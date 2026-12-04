@@ -1,4 +1,5 @@
-"""PLAN-010 F1-T5 (RF-11, DN-05): `python -m app.equipe.comando` (primeiro-admin e resetar-fator).
+"""PLAN-010 F1-T5 (RF-11, DN-05): `python -m app.equipe.comando` (primeiro-admin, resetar-fator e, desde o ciclo 1 de
+remediação, desbloquear: ARES-QA-070).
 
 Tudo com banco temporário, a chave de teste injetada, relógio fixo e entrada/saída simuladas. Nenhum teste toca o banco real.
 O código de confirmação é calculado a partir da CHAVE impressa na saída (prova que o que o dono vê funciona no app).
@@ -6,6 +7,7 @@ O código de confirmação é calculado a partir da CHAVE impressa na saída (pr
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
 import logging
 import re
@@ -18,7 +20,9 @@ from app.auth import confere_senha
 from app.config import CHAVE_TOTP_TESTE, Settings
 from app.db import Banco
 from app.equipe import comando
-from app.servicos import totp
+from app.servicos import identidade_equipe as ide
+from app.servicos import registro, totp
+from app.servicos.base import ErroDeNegocio
 
 AGORA = 1_900_000_000.0
 CHAVE = CHAVE_TOTP_TESTE
@@ -399,3 +403,249 @@ def test_confirmacao_le_o_relogio_a_cada_tentativa(banco, monkeypatch):
     assert rc == 0, erro.getvalue()
     assert tentativas == [AGORA + 40, AGORA + 100]
     assert banco.um("SELECT ultimo_passo FROM equipe_fator")["ultimo_passo"] == int((AGORA + 100) // 30)
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# desbloquear (ARES-QA-070): a saída de emergência do bloqueio por conta + área + rede (ARES-SEC-046)
+# --------------------------------------------------------------------------------------------------------------------
+# Antes do ciclo 1 não havia como destravar uma conta: `resetar-fator` não mexe em `equipe_bloqueios`/`equipe_tentativas` e nada
+# mais o fazia. O subcomando apaga, de conta+área (as duas áreas), toda linha cujo prefixo de 64 hex é `sha(conta:<id>:<área>)`:
+# chaves por rede, linhas do teto e marcadores do aviso. Não toca o IP (`sha(ip:...)`), outro membro, o fator, os códigos nem as
+# sessões. Usa a equipe fictícia da fixture `equipe_semeada` (a1 admin, f1 financeiro, s1 suporte).
+
+REDE_A, REDE_B, REDE_C, REDE_D = "203.0.113.7", "192.0.2.7", "100.64.0.7", "198.18.0.7"  # quatro /24 diferentes
+ERRADA = "Senha-errada-123456"
+TABELAS_DA_FALHA = ("equipe_bloqueios", "equipe_tentativas")
+
+
+def _sha(texto: str) -> str:
+    return hashlib.sha256(texto.encode("utf-8")).hexdigest()
+
+
+def _prefixo(id_: str, area: str) -> str:
+    """Os 64 hex da conta+área (o prefixo de toda chave de bloqueio, de tentativa, de teto e de marcador dela)."""
+    return _sha(f"conta:{id_}:{area}")
+
+
+def _login(eq, id_: str, ip: str, t: float, *, area: str = "suporte", senha: str | None = None):
+    return ide.entrar(eq.banco, email=eq.email(id_), senha=senha or eq.senha, codigo=eq.codigo(id_, t), area=area, ip=ip,
+                      aparelho="Teste", agora=t)
+
+
+def _errar(eq, id_: str, ip: str, inicio: float, *, vezes: int = 5, area: str = "suporte") -> None:
+    for i in range(vezes):
+        with pytest.raises(ErroDeNegocio) as e:
+            _login(eq, id_, ip, inicio + i, area=area, senha=ERRADA)
+        assert (e.value.status, e.value.codigo) == (401, "credenciais_invalidas")
+
+
+def _recusado(eq, id_: str, ip: str, t: float, *, area: str = "suporte") -> bool:
+    """True se o login com TUDO certo foi recusado (a rede está trancada). Se entrou, devolve False (e criou uma sessão)."""
+    try:
+        _login(eq, id_, ip, t, area=area)
+    except ErroDeNegocio as e:
+        assert (e.status, e.codigo) == (401, "credenciais_invalidas")
+        return True
+    return False
+
+
+def _linhas(eq, tabela: str, id_: str | None = None, area: str | None = None) -> list[dict]:
+    """Linhas de `equipe_bloqueios`/`equipe_tentativas`, todas ou só as da conta+área (prefixo de 64 hex)."""
+    if id_ is None:
+        return eq.banco.todos(f"SELECT * FROM {tabela} ORDER BY chave_hash, quando" if tabela == "equipe_tentativas"
+                              else f"SELECT * FROM {tabela} ORDER BY chave_hash")
+    return eq.banco.todos(f"SELECT * FROM {tabela} WHERE substr(chave_hash, 1, 64) = ? ORDER BY chave_hash", _prefixo(id_, area))
+
+
+def _da_conta(eq, id_: str) -> int:
+    """Quantas linhas de bloqueio e de tentativa a conta tem, nas duas áreas, em todas as redes."""
+    return sum(len(_linhas(eq, t, id_, a)) for t in TABELAS_DA_FALHA for a in ("suporte", "admin"))
+
+
+def _identidade(eq) -> dict:
+    """Tudo o que o `desbloquear` NÃO pode mexer: membros, fator, códigos de recuperação e sessões."""
+    return {t: eq.banco.todos(f"SELECT * FROM {t} ORDER BY 1, 2") for t in ("equipe", "equipe_fator", "equipe_recuperacao", "equipe_sessoes")}
+
+
+def _fora_da_conta(eq, id_: str) -> dict:
+    """As linhas de falha (bloqueio e tentativa) que NÃO são desta conta (outros membros, IPs, e-mails inexistentes)."""
+    chaves = (_prefixo(id_, "suporte"), _prefixo(id_, "admin"))
+    return {t: eq.banco.todos(f"SELECT * FROM {t} WHERE substr(chave_hash, 1, 64) NOT IN (?, ?) ORDER BY chave_hash, 1", *chaves)
+            for t in TABELAS_DA_FALHA}
+
+
+def _desbloquear(eq, email: str | None = None, **k) -> tuple[int, Cena]:
+    c = Cena(eq.banco, agora=k.pop("agora", AGORA + 400), **k)
+    return c.rodar("desbloquear", "--email", email or eq.email("a1")), c
+
+
+def test_desbloquear_destrava_a_conta_nas_duas_areas_e_em_todas_as_redes(equipe_semeada):
+    eq = equipe_semeada
+    redes = ((REDE_A, "suporte"), (REDE_B, "suporte"), (REDE_A, "admin"))  # 2 redes no suporte, 1 no admin
+    _errar(eq, "a1", REDE_A, AGORA)
+    _errar(eq, "a1", REDE_B, AGORA + 10)
+    _errar(eq, "a1", REDE_A, AGORA + 20, area="admin")
+    for k, (ip, area) in enumerate(redes):  # o bloqueio existe: nem o login certo passa
+        assert _recusado(eq, "a1", ip, AGORA + 100 + 31 * k, area=area), (ip, area)
+
+    cod, c = _desbloquear(eq, " A1@Orbita.TEST ")  # e-mail normalizado como no login
+    assert cod == 0, c.tudo
+
+    for k, (ip, area) in enumerate(redes):  # depois: o login certo entra, de cada rede e de cada área
+        r = _login(eq, "a1", ip, AGORA + 500 + 31 * k, area=area)
+        assert (r.equipe_id, r.area) == ("a1", area)
+
+
+def test_desbloquear_apaga_chaves_por_rede_teto_e_marcador_do_aviso_das_duas_areas(equipe_semeada):
+    eq = equipe_semeada
+    for k, ip in enumerate((REDE_A, REDE_B, REDE_C, REDE_D)):  # 4 redes x 5 erros = 20: tranca as 4 e dispara o aviso do teto
+        _errar(eq, "a1", ip, AGORA + 10 * k)
+    _errar(eq, "a1", REDE_A, AGORA + 100, area="admin")
+    # Estado de partida: 5 linhas de bloqueio no suporte (4 redes + o marcador do teto), 1 no admin; as linhas do teto e as por rede.
+    assert len(_linhas(eq, "equipe_bloqueios", "a1", "suporte")) == 5
+    assert eq.banco.um("SELECT 1 AS x FROM equipe_bloqueios WHERE chave_hash = ?", _prefixo("a1", "suporte"))  # marcador
+    assert len(_linhas(eq, "equipe_bloqueios", "a1", "admin")) == 1
+    assert eq.banco.um("SELECT COUNT(*) AS n FROM equipe_tentativas WHERE chave_hash = ?", _prefixo("a1", "suporte"))["n"] == 20  # teto
+    assert eq.banco.um("SELECT COUNT(*) AS n FROM equipe_tentativas WHERE chave_hash = ?", _prefixo("a1", "admin"))["n"] == 5
+
+    cod, c = _desbloquear(eq)
+    assert cod == 0, c.tudo
+    for tabela in TABELAS_DA_FALHA:
+        for area in ("suporte", "admin"):
+            assert _linhas(eq, tabela, "a1", area) == [], (tabela, area)
+    assert _da_conta(eq, "a1") == 0
+
+
+def test_desbloquear_nao_toca_as_linhas_por_ip(equipe_semeada):
+    eq = equipe_semeada
+    _errar(eq, "a1", REDE_A, AGORA)
+    _errar(eq, "a1", REDE_B, AGORA + 10, vezes=3)
+    por_ip = {ip: eq.banco.todos("SELECT * FROM equipe_tentativas WHERE chave_hash = ? ORDER BY id", _sha("ip:" + ip))
+              for ip in (REDE_A, REDE_B)}
+    assert len(por_ip[REDE_A]) == 5 and len(por_ip[REDE_B]) == 3
+
+    cod, c = _desbloquear(eq)
+    assert cod == 0, c.tudo
+    for ip, antes in por_ip.items():
+        assert eq.banco.todos("SELECT * FROM equipe_tentativas WHERE chave_hash = ? ORDER BY id", _sha("ip:" + ip)) == antes
+    assert _da_conta(eq, "a1") == 0
+
+
+def test_desbloquear_nao_toca_outro_membro_nem_e_mail_inexistente(equipe_semeada):
+    eq = equipe_semeada
+    _errar(eq, "a1", REDE_A, AGORA)
+    _errar(eq, "s1", REDE_A, AGORA + 10)  # outra conta, na mesma rede e na mesma área
+    _errar(eq, "f1", REDE_B, AGORA + 20, vezes=2)
+    with pytest.raises(ErroDeNegocio):
+        ide.entrar(eq.banco, email="ninguem@orbita.test", senha=ERRADA, codigo="000000", area="suporte", ip=REDE_C, aparelho="T", agora=AGORA + 30)
+    fora = _fora_da_conta(eq, "a1")
+    assert fora["equipe_bloqueios"] and fora["equipe_tentativas"]  # há o que preservar: s1 bloqueada, f1, os IPs e o e-mail inexistente
+
+    cod, c = _desbloquear(eq)
+    assert cod == 0, c.tudo
+    assert _fora_da_conta(eq, "a1") == fora
+    assert _da_conta(eq, "a1") == 0
+    assert _recusado(eq, "s1", REDE_A, AGORA + 200)  # a Sara continua trancada nessa rede
+
+
+def test_desbloquear_nao_mexe_no_fator_nos_codigos_nem_nas_sessoes(equipe_semeada):
+    eq = equipe_semeada
+    _login(eq, "a1", REDE_C, AGORA)  # sessão 1 (TOTP: grava o passo)
+    ide.entrar(eq.banco, email=eq.email("a1"), senha=eq.senha, recuperacao=eq.recuperacao["a1"][0], area="admin", ip=REDE_C,
+               aparelho="Teste", agora=AGORA + 40)  # sessão 2 (gasta 1 código de recuperação)
+    _errar(eq, "a1", REDE_A, AGORA + 100)
+    antes = _identidade(eq)
+    assert len(antes["equipe_sessoes"]) == 2 and any(r["usado_em"] for r in antes["equipe_recuperacao"])
+
+    cod, c = _desbloquear(eq)
+    assert cod == 0, c.tudo
+    assert _identidade(eq) == antes
+    assert _da_conta(eq, "a1") == 0
+
+
+def test_desbloquear_audita_com_papel_servidor_na_cadeia_de_hashes(equipe_semeada):
+    eq = equipe_semeada
+    _errar(eq, "a1", REDE_A, AGORA)
+    antes = eq.banco.todos("SELECT * FROM auditoria ORDER BY id")
+    assert registro.conferir_auditoria(eq.banco) is None
+
+    cod, c = _desbloquear(eq)
+    assert cod == 0, c.tudo
+    depois = eq.banco.todos("SELECT * FROM auditoria ORDER BY id")
+    assert depois[:len(antes)] == antes and len(depois) == len(antes) + 1  # só uma linha nova, as velhas intactas
+    a = depois[-1]
+    assert (a["acao"], a["papel"], a["equipe_id"], a["alvo_tipo"], a["alvo_id"], a["motivo"]) == (
+        "desbloqueou_conta", "servidor", None, "equipe", "a1", None)
+    assert a["ip"] is None and a["aparelho"] is None
+    assert eq.email("a1") not in str(a)
+    assert a["hash_anterior"] == antes[-1]["hash"]
+    assert registro.conferir_auditoria(eq.banco) is None  # a cadeia continua íntegra
+
+
+def test_desbloquear_sem_nada_bloqueado_e_inofensivo_e_ainda_audita(equipe_semeada):
+    eq = equipe_semeada
+    antes = _identidade(eq)
+    cod, c = _desbloquear(eq)
+    assert cod == 0, c.tudo
+    assert _identidade(eq) == antes
+    assert [a["acao"] for a in eq.banco.todos("SELECT acao FROM auditoria")] == ["desbloqueou_conta"]
+
+
+@pytest.mark.parametrize("email", ["ninguem@orbita.test", "sem-arroba", ""])
+def test_desbloquear_email_desconhecido_ou_invalido_recusa_e_nao_muda_nada(equipe_semeada, email):
+    eq = equipe_semeada
+    _errar(eq, "a1", REDE_A, AGORA)
+    foto = (_linhas(eq, "equipe_bloqueios"), _linhas(eq, "equipe_tentativas"), eq.banco.todos("SELECT * FROM auditoria"), _identidade(eq))
+    cod, c = _desbloquear(eq, email or " ")
+    assert cod == 1 and c.erro.getvalue().strip() and c.saida.getvalue() == ""  # recusa = 1, como no resetar-fator
+    assert (_linhas(eq, "equipe_bloqueios"), _linhas(eq, "equipe_tentativas"), eq.banco.todos("SELECT * FROM auditoria"), _identidade(eq)) == foto
+    assert "orbita.test" not in c.tudo and "ninguem" not in c.tudo
+
+
+def test_desbloquear_membro_removido_recusa_e_nao_muda_nada(equipe_semeada):
+    eq = equipe_semeada
+    _errar(eq, "s1", REDE_A, AGORA)
+    eq.banco.executar("UPDATE equipe SET removido_em = datetime('now') WHERE id = 's1'")
+    foto = (_linhas(eq, "equipe_bloqueios"), _linhas(eq, "equipe_tentativas"), eq.banco.todos("SELECT * FROM auditoria"))
+    cod, c = _desbloquear(eq, eq.email("s1"))
+    assert cod == 1 and c.erro.getvalue().strip()
+    assert (_linhas(eq, "equipe_bloqueios"), _linhas(eq, "equipe_tentativas"), eq.banco.todos("SELECT * FROM auditoria")) == foto
+    assert eq.email("s1") not in c.tudo
+
+
+def test_desbloquear_nao_pede_senha_nem_codigo_e_confirma_em_portugues(equipe_semeada):
+    eq = equipe_semeada
+    _errar(eq, "a1", REDE_A, AGORA)
+    cod, c = _desbloquear(eq)
+    assert cod == 0 and c.erro.getvalue() == ""
+    assert (c.pedidos_de_senha, c.pedidos_de_codigo) == (0, 0)  # operação do servidor: nada a digitar
+    assert "desbloqueada" in c.saida.getvalue().lower()
+    assert eq.email("a1") not in c.tudo and "a1" not in c.saida.getvalue().split()  # nem o e-mail nem o id interno
+
+
+def test_desbloquear_tambem_exige_chave_valida_do_servidor(equipe_semeada):
+    """O plano mantém a exigência de EQUIPE_CHAVE_TOTP para os três comandos (admin.md, seção 9): chave curta = recusa, nada muda."""
+    eq = equipe_semeada
+    _errar(eq, "a1", REDE_A, AGORA)
+    foto = (_linhas(eq, "equipe_bloqueios"), _linhas(eq, "equipe_tentativas"), eq.banco.todos("SELECT * FROM auditoria"))
+    cod, c = _desbloquear(eq, chave="curta")
+    assert cod == 1 and c.erro.getvalue().strip()
+    assert (_linhas(eq, "equipe_bloqueios"), _linhas(eq, "equipe_tentativas"), eq.banco.todos("SELECT * FROM auditoria")) == foto
+
+
+def test_desbloquear_sem_email_e_uso_errado(equipe_semeada):
+    c = Cena(equipe_semeada.banco)
+    assert c.rodar("desbloquear") == 2
+    assert "Uso incorreto" in c.erro.getvalue()
+
+
+def test_desbloquear_nao_registra_nada_em_log(equipe_semeada, caplog):
+    eq = equipe_semeada
+    caplog.set_level(logging.DEBUG)
+    _errar(eq, "a1", REDE_A, AGORA)
+    caplog.clear()  # o login da equipe loga eventos próprios (sem e-mail); aqui vale só o que o comando faz
+    cod, c = _desbloquear(eq)
+    assert cod == 0, c.tudo
+    assert _desbloquear(eq, "ninguem@orbita.test")[0] == 1
+    assert caplog.records == [] and caplog.text == ""
+    assert eq.email("a1") not in c.tudo

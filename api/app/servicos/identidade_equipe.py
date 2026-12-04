@@ -587,6 +587,24 @@ def resetar_fator(banco: Banco, *, equipe_id: str, sal: str, passo: int, codigos
         _auditar_servidor(con, "resetou_fator", equipe_id)
 
 
+def desbloquear_conta(banco: Banco, *, equipe_id: str) -> None:
+    """Saída de emergência do bloqueio de login (ARES-QA-070), só para o servidor. Numa só transação: confere que o membro
+    está ativo (404 `membro_inexistente`), apaga de `equipe_bloqueios` e de `equipe_tentativas` TODA linha cujo prefixo de 64 hex
+    (`substr(chave_hash, 1, 64)`) é `sha(conta:<id>:<área>)` de qualquer área, qualquer que seja o `tipo`: as chaves por rede
+    (`.../sha(rede:...)`), as linhas do teto (`tipo='ip'`, chave só de 64 hex) e o marcador do aviso do teto (ARES-SEC-046), e
+    audita `desbloqueou_conta` (`papel="servidor"`, sem motivo, D-05). Não toca as linhas por IP (`sha(ip:...)`), nem as de
+    outro membro ou de e-mail inexistente (outro prefixo), nem o fator, os códigos de recuperação ou as sessões. Quem bloqueou
+    pode bloquear de novo: isto não corrige a causa, só destrava. O instante vem do banco (como em toda auditoria)."""
+    _exigir_fora_de_transacao(banco)
+    prefixos = [(_sha(f"conta:{equipe_id}:{area}"),) for area in AREAS]  # uma por área ("suporte" e "admin")
+    with transacao(banco) as con:
+        if con.execute("SELECT 1 FROM equipe WHERE id = ? AND removido_em IS NULL", (equipe_id,)).fetchone() is None:
+            raise ErroDeNegocio(404, "membro_inexistente", "Membro não encontrado.")
+        con.executemany("DELETE FROM equipe_bloqueios WHERE substr(chave_hash, 1, 64) = ?", prefixos)
+        con.executemany("DELETE FROM equipe_tentativas WHERE substr(chave_hash, 1, 64) = ?", prefixos)
+        _auditar_servidor(con, "desbloqueou_conta", equipe_id)
+
+
 # --------------------------------------------------------------------------------------------------------------------
 # Logout (RF-15)
 # --------------------------------------------------------------------------------------------------------------------
