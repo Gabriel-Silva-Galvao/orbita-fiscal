@@ -46,7 +46,10 @@ execução está pendente. As decisões de 03/12/2026 estão em [decisoes-admin-
   'none'`, HSTS com `includeSubDomains` no domínio todo.
 - **Lista de IPs do `admin.` (D-07, DN-07):** configuração `ADMIN_IPS`, endereços ou faixas (CIDR) separados por
   vírgula. Obrigatória em produção; vazia só no desenvolvimento. Com uma pessoa só, o IP de casa e do escritório bastam.
-  É conferida **antes da senha**: IP de fora recebe 403 sem gastar tentativa. Em produção, a API recusa subir com ela vazia. Atrás de proxy, o IP lido depende de configurar o proxy de forma confiável (risco SEC-030, ARES-QA-053).
+  É conferida **a cada pedido** do `admin.` (decisão do dono, "Conferir a cada pedido", ARES-QA-071): no login, antes da
+  senha, e depois dele em toda chamada com sessão (`/eu`, nova confirmação de senha e as rotas futuras). IP de fora recebe 403
+  `ip_recusado` sem gastar tentativa. O 403 não apaga a sessão: voltando a um IP da lista, o mesmo cookie vale de novo, e
+  sair (`DELETE /sessao`) funciona de qualquer IP. O `suporte.` não confere a lista. Em produção, a API recusa subir com ela vazia. Atrás de proxy, o IP lido depende de configurar o proxy de forma confiável (risco SEC-030, ARES-QA-053).
 - No desenvolvimento, as telas continuam em `/equipe` no `astro dev` (404 fora dele, ficha F-12) até os subdomínios
   existirem.
 
@@ -81,8 +84,14 @@ execução está pendente. As decisões de 03/12/2026 estão em [decisoes-admin-
   auditoria. Vale por 5 minutos. O mecanismo está pronto; as ações que o exigem são das Fases 2 e 3.
 
 **Tentativas**
-- 5 erros de senha ou de código por conta **e por área** em 15 minutos: bloqueio de 15 minutos e e-mail ao Admin. Errar
-  no `suporte.` não tranca o `admin.` (ARES-QA-050).
+- 5 erros de senha ou de código por conta, **por área e por rede de origem** em 15 minutos: bloqueio de 15 minutos **só para
+  aquela rede** (/24 no IPv4, /64 no IPv6) e e-mail ao Admin. Errar no `suporte.` não tranca o `admin.` (ARES-QA-050), e
+  quem erra de uma rede não tranca o membro que entra de outra (ARES-SEC-046). Quem está na mesma rede continua bloqueado,
+  mesmo estando em `ADMIN_IPS`. Sai no máximo um e-mail de bloqueio por conta e área em cada janela, e cada bloqueio fica na
+  auditoria (DN-10).
+- **Teto que só avisa:** se a soma dos erros de uma conta e área, em todas as redes, chegar a `EQUIPE_ALERTA_CONTA` (padrão
+  20 em 15 minutos), os Admins recebem um e-mail por janela e a auditoria grava `alertou_tentativas`. O teto **não bloqueia**
+  ninguém. O valor tem de ser maior ou igual ao limite por conta.
 - Limite por IP guardado no banco (não na memória), para valer mesmo com a API reiniciada: 20 tentativas em 15 minutos,
   com resposta 429 genérica, que não diz quanto falta (DN-09). Os limites são configuráveis.
 - Dados de tentativas e bloqueios ficam 30 dias (DN-12, configurável) e só com hash da chave, nunca o e-mail em claro.
@@ -92,7 +101,12 @@ execução está pendente. As decisões de 03/12/2026 estão em [decisoes-admin-
   pessoa só, o reset é pelo comando no servidor `resetar-fator --email …`, que só o dono roda no próprio terminal: troca o
   segredo do app, gera novos códigos, apaga as sessões da pessoa e grava na auditoria. Aceita qualquer pessoa ativa da
   equipe, não só Admin (ARES-QA-065). O primeiro Admin é criado por `primeiro-admin`, também no terminal (DN-05); o convite
-  pela tela fica para a Fase 3. Os dois comandos recusam rodar sem `EQUIPE_CHAVE_TOTP` válida.
+  pela tela fica para a Fase 3. Os comandos recusam rodar sem `EQUIPE_CHAVE_TOTP` válida.
+- **Conta bloqueada por tentativas erradas:** o comando no servidor `python -m app.equipe.comando desbloquear --email …`
+  (só o dono, no próprio terminal) apaga os bloqueios e as tentativas da conta nas **duas áreas e em todas as redes** e grava
+  `desbloqueou_conta` na auditoria. Não pede senha nem código, não mostra o e-mail e **não mexe** no segundo fator, nos
+  códigos, nas sessões, no limite por IP nem em outras contas. Quem errou pode bloquear de novo: é uma saída de emergência,
+  não a correção do bloqueio (ARES-QA-070).
 
 ## 4. Telas da administração
 

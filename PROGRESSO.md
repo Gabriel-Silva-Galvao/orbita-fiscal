@@ -458,10 +458,10 @@ Os pedidos da rodada, com diagnóstico, decisões e testes, estão em [docs/roda
 - [x] **Demo e aparelhos (API):** plano Demo de 7 dias, credencial por plano, limite de 2 aparelhos (1 no Demo); desligado por padrão. Nenhuma rota pública emite credencial (depende do OAuth).
 - [x] **Nossa história no ar** (decisão do dono, sem trava de 404), com o "até 10x" como estimativa interna em gráfico interativo, sem frases pessoais, Ana "Engenheira de computação"; fotos só com autorização.
 - [x] **Segurança corrigida e verificada (REVIEW-014):** SEC-035 (guarda do servidor; produção só por `npm start`) e SEC-004 (`?next=`; precisa de `npm run build`).
-- [x] **Corrigidas na remediação (verificação do REVIEW-015 pendente):** SEC-045 (ex-assinante recriando conta), QA-034 (bytes de controle na guarda), QA-040 (prazo de guarda de `demos`), QA-041 (e-mail fora dos logs), QA-036 (alegação "até 10x" sob checagem de fonte).
+- [x] **Corrigidas na remediação (verificadas no REVIEW-015, FINAL-REVIEW-7 aprovada):** SEC-045 (ex-assinante recriando conta), QA-034 (bytes de controle na guarda), QA-040 (prazo de guarda de `demos`), QA-041 (e-mail fora dos logs), QA-036 (alegação "até 10x" sob checagem de fonte).
 - [x] **Registro de segurança:** 120 fichas, com observações para os resíduos (OAuth, `/plugin/uso`, formato de erro, autorizações da equipe).
 - Testes (03/12/2026): API 910, site 107, servidor 31 (por `npm start`).
-- Falta: REVIEW-015 e revisão final; depois o admin e o suporte, Fase 0 e Fase 1.
+- Concluído: o REVIEW-015 e a revisão final (FINAL-REVIEW-7) fecharam o PLAN-009; o admin e o suporte, Fase 0 e Fase 1, vêm a seguir (abaixo).
 
 ## 03/12/2026: PLAN-010, admin e suporte, Fase 0 e Fase 1
 
@@ -473,6 +473,14 @@ Os pedidos da rodada, com diagnóstico, decisões e testes, estão em [docs/roda
 - [x] **Documentos:** `docs/decisoes-admin-suporte.md` (D-01 a D-08 e DN-01 a DN-14, com o que foi feito) e `docs/admin.md` atualizado.
 - Testes (03/12/2026): API 1453 (1452 passaram e 1 xfail esperado), site 128, servidor 31.
 - Falta: a verificação 3x de QA-050 a QA-052 e a revisão de segurança da execução; o teste manual do dono (primeiro Admin e as telas nas portas 4322 e 4323); nada foi aberto num navegador nem contra a API ao vivo.
+
+## 04/12/2026: PLAN-010, remediação (ciclo 1)
+
+- [x] **Achados do REVIEW-016 corrigidos:** SEC-046 (um anônimo trancava o membro no `suporte.`: o bloqueio passa a ser por conta, área e rede de origem, /24 no IPv4 e /64 no IPv6; o teto de 20 por conta só avisa os Admins; um e-mail de bloqueio por conta e área por janela), QA-069 (o relógio do `primeiro-admin` e do `resetar-fator` anda junto com a digitação), QA-070 (comando novo `desbloquear --email` no servidor), QA-071 (`ADMIN_IPS` conferido a cada pedido do `admin.`, 403 `ip_recusado`, sessão mantida), QA-077 (413 em corpo grande sem Content-Length) e QA-076 (cabeçalhos de segurança no preflight CORS da API da equipe; a API do cliente segue com a ordem antiga, ainda aberta).
+- [x] **Registro de segurança:** 158 fichas. Novas: SEC-046 e QA-069 a QA-079 (QA-072 a 075 e 078 como `futura`/`observacao`, QA-079 precisa de validação) e a OBS-010, de processo (edição por shell no security_review e `record-tests` antes da documentação commitada).
+- [x] **Documentos:** `docs/decisoes-admin-suporte.md` (DN-09, D-07 e DN-10 reescritas), `docs/admin.md`, `docs/ciberseguranca.md` (5.1, décima rodada) e o guia.
+- Testes (04/12/2026, depois de todas as correções): API 1532 (1531 passaram e 1 xfail esperado), corridas 41, site 128, servidor 31 (por `npm start`).
+- Falta: a verificação do REVIEW-017 (revisão de segurança e final do ciclo 1); o teste manual do dono (`primeiro-admin`, `desbloquear` e as portas 4322 e 4323); republicar o guia e o painel; depois a Fase 2. Nenhum risco foi aceito pelo dono neste ciclo.
 
 ## Onde está cada coisa
 

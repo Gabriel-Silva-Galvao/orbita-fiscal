@@ -6,6 +6,7 @@ desenho do PLAN-010 (tarefa F0-T8). Este arquivo é a lista única: os outros do
 apontam para cá.
 
 **Como ler.** Cada linha diz o que a decisão significa na prática e **onde ela entra** (código da tarefa do plano).
+**Atualizado em 04/12/2026 (remediação do PLAN-010, ciclo 1):** DN-09, D-07 e DN-10 reescritas (ver 3.1).
 **Atualizado em 03/12/2026 (commit `1476825`):** a Fase 0 e a Fase 1 do PLAN-010 estão no código, e cada linha traz, na
 coluna "Situação", o que foi feito e em qual commit; o que é da Fase 2 ou 3 continua planejado. O que foi feito
 **não foi testado num navegador nem com a API ao vivo**. Quem decidiu: **o dono**, em 03/12/2026, em todas as linhas. As fontes são o documento de design da equipe (seção 9) e a seção 14 do PLAN-010
@@ -28,7 +29,7 @@ aparece abaixo. Enquanto não for decidida, não haverá botão "trocar plano" n
 | D-03 | Revisão manual de reembolso vencida | **Sem aprovação automática** para pedido em revisão manual: alerta ao Admin no prazo e resumo diário; o Admin decide em até 2 dias úteis. | Fase 2, junto com a tela de Reembolsos. Hoje a rotina ainda aprova por prazo (`aprovar_vencidos`) e continua assim até lá | 03/12/2026, o dono | Fase 2, não feita. |
 | D-04 | Motivos de recusa e texto jurídico | Não criar o motivo "ciclo de reembolsos" nem recusar por uso antes do parecer do jurídico (CDC, art. 49). Na dúvida, aprovar dentro dos 7 dias. | Fase 2, junto com a tela de Reembolsos | 03/12/2026, o dono | Fase 2, não feita. |
 | D-05 | Auditoria de leitura sem digitar motivo | Ver ficha, buscar cliente, abrir chamado, pedido, auditoria ou lista nominal de online **gera linha na auditoria sozinha**, sem pedir motivo. Retenção de 5 anos. Motivo digitado só nas escritas e no CPF/CNPJ inteiro. | Base em F0-T2 (`auditar_em`, gravação atômica) e F1-T4 (`Regra.motivo` vale `nao` para identidade e leituras); as rotas de leitura são da Fase 2 | 03/12/2026, o dono | Base feita: `auditar_em` com motivo explícito, gravação atômica (`8d0c1e0`, `cab04d5`); as rotas de leitura são da Fase 2. |
-| D-07 | Segundo fator e IPs do `admin.` | **Só app autenticador (TOTP)** na v1; chave física fica para quando houver mais de uma pessoa na equipe. Lista de IPs permitidos para o `admin.`. O texto "chave física" da tela de entrar sai. | TOTP em F1-T3 e F1-T4; `ADMIN_IPS` em F1-T4 (configuração) e F1-T6 (conferência antes da senha); texto de `entrar.astro` em F1-T9 | 03/12/2026, o dono | Feita: só app autenticador (`98b8864`, `cab04d5`), `ADMIN_IPS` antes da senha, texto de chave física retirado da tela (`1476825`). |
+| D-07 | Segundo fator e IPs do `admin.` (reescrita em 04/12/2026, ver 3.1) | **Só app autenticador (TOTP)** na v1; chave física fica para quando houver mais de uma pessoa na equipe. Lista de IPs permitidos para o `admin.`, **conferida a cada pedido** (decisão do dono em 03/12/2026, "Conferir a cada pedido"): o login de fora da lista recebe 403 `ip_recusado` antes da senha, e uma sessão já aberta que chegue de fora da lista também recebe 403 `ip_recusado` em `/eu`, na nova confirmação de senha e em qualquer rota futura do `admin.`. O 403 **não apaga a sessão**: ao voltar para um IP da lista, o mesmo cookie volta a valer. Sair (`DELETE /sessao`) funciona de qualquer IP. O `suporte.` nunca confere a lista. Lista vazia não filtra (em produção a configuração a exige). O texto "chave física" da tela de entrar sai. | TOTP em F1-T3 e F1-T4; `ADMIN_IPS` em F1-T4 (configuração) e F1-T6 (conferência); PLAN-010-REMEDIATION R3 (`sessao_da_area`); texto de `entrar.astro` em F1-T9 | 03/12/2026, o dono (conferência a cada pedido: decisão de 03/12/2026, registrada em 04/12/2026) | Feita: só app autenticador (`98b8864`, `cab04d5`), texto de chave física retirado da tela (`1476825`) e, em 04/12/2026, `ADMIN_IPS` a cada pedido (`2bd220f`, corrige a ARES-QA-071). **Verificação do REVIEW-017 pendente.** |
 | D-08 | Motivo no corpo da requisição | O motivo vai no corpo do pedido, não no cabeçalho `X-Motivo` (acentos e travessões em cabeçalho são frágeis). `X-Motivo` sai da sessão e do CORS. | F1-T6 | 03/12/2026, o dono | Feita: `X-Motivo` removido da sessão e do CORS (`8833ad8`); ficha ARES-QA-058. |
 
 ## 2. Decisões do plano (DN-01 a DN-14, "Aceito todas")
@@ -46,8 +47,8 @@ adotou (seção 14). A coluna "Muda por configuração?" diz se dá para ajustar
 | DN-06 | Lista de senhas vazadas | **Arquivo de dados** no repositório (`api/app/dados/senhas-comuns.txt`), pequeno (no máximo 10 000 linhas), com fonte e licença no cabeçalho; não é dependência. Senha de 12 a 128 caracteres, sem conter o e-mail nem o nome. Fonte e licença estão no cabeçalho do arquivo. | F1-T4 | Caminho fixo | Feita: `senhas-comuns.txt` com 1197 entradas (SecLists, MIT), aprovada pelo dono (`cab04d5`); limite conhecido na ARES-QA-056. |
 | DN-07 | `ADMIN_IPS` | Faixas de IP (CIDR) separadas por vírgula. Obrigatória em produção; vazia só no desenvolvimento. | F1-T4 e F1-T6 | Sim (ambiente) | Feita: configuração e conferência antes da senha (`cab04d5`, `8833ad8`). |
 | DN-08 | Prefixo da API da equipe | `/equipe/v1`; a rota antiga `/equipe/eu` é removida. | F1-T6 | Não | Feita: rotas em `/equipe/v1`, `/equipe/eu` removida (`8833ad8`). |
-| DN-09 | Limite por IP | 20 tentativas em 15 minutos; resposta 429 genérica, que não diz o tempo restante. Por conta: 5 erros em 15 minutos, bloqueio de 15 minutos. | F1-T4 | Sim (ambiente) | Feita, no banco e valendo entre processos (`cab04d5`, `e694818`). |
-| DN-10 | Alertas por e-mail na Fase 1 | Só dois: bloqueio por tentativas e uso de código de recuperação, enviados aos Admins. Os demais alertas ficam para depois. | F1-T4 | Não | Feita: os dois alertas por e-mail aos Admins (`cab04d5`). |
+| DN-09 | Limites de tentativas (reescrita em 04/12/2026, ver 3.1) | **Por IP:** 20 tentativas em 15 minutos; resposta 429 genérica, que não diz o tempo restante (como antes). **Por conta:** 5 erros em 15 minutos bloqueiam a conta por 15 minutos **só para a rede de origem de quem errou** (/24 no IPv4, /64 no IPv6; endereço IPv4 mapeado conta como IPv4), e o bloqueio vale por área (`suporte.` e `admin.` separadas). Quem tenta de outra rede continua entrando com a senha certa. Um **teto por conta e área** (`EQUIPE_ALERTA_CONTA`, padrão 20 em 15 minutos, somando todas as redes) **só avisa** os Admins e **nunca bloqueia**. `ADMIN_IPS` não isenta ninguém do bloqueio. A resposta do bloqueio é a mesma da senha errada. | F1-T4; PLAN-010-REMEDIATION R2 | Sim (ambiente: `EQUIPE_ALERTA_CONTA`, e os limites e janelas já existentes) | Feita em duas etapas: por conta e por IP (`cab04d5`, `e694818`) e, em 04/12/2026, por conta, área e rede (`e82d63e`, corrige a ARES-SEC-046). **Verificação do REVIEW-017 pendente.** |
+| DN-10 | Alertas por e-mail na Fase 1 (reescrita em 04/12/2026, ver 3.1) | Dois alertas, mais um aviso de teto, todos aos Admins: (1) bloqueio por tentativas, **no máximo um e-mail por conta e área em cada janela** (decisão D-R3: antes saía um por bloqueio, e muitas redes errando geravam uma enxurrada), com **uma linha de auditoria a cada bloqueio**; (2) uso de código de recuperação; (3) aviso do teto por conta (`equipe_alerta`), um por janela, sem bloquear, com a auditoria `alertou_tentativas`. Os textos não levam o e-mail digitado nem o IP. Os demais alertas ficam para depois. | F1-T4; PLAN-010-REMEDIATION R2 | Não | Feita: os dois alertas (`cab04d5`) e, em 04/12/2026, a regra de um e-mail por janela e o aviso do teto (`e82d63e`). **Verificação do REVIEW-017 pendente.** |
 | DN-11 | Telas da equipe na Fase 1 | O formulário de entrar e a moldura falam com a API real **só se** `PUBLIC_EQUIPE_API_URL` existir; sem ela continuam maquete. | F1-T9 | Sim (ambiente) | Feita: `PUBLIC_EQUIPE_API_URL` (`1476825`); **não testada em navegador**. |
 | DN-12 | Guarda de tentativas e bloqueios | 30 dias; a rotina de limpeza apaga o que passar disso (a auditoria continua com 5 anos). | F1-T4 (limpeza em `rotinas.py`) | Sim (ambiente) | Feita: 30 dias e limpeza em `rotinas.py` (`cab04d5`). |
 | DN-13 | Várias sessões da mesma pessoa | Permitidas. A lista e o encerramento pela tela ficam para a Fase 3. | F1-T4 e F1-T6; tela na Fase 3 | Não | Feita: várias sessões permitidas (`cab04d5`); a tela é da Fase 3. |
@@ -61,8 +62,23 @@ adotou (seção 14). A coluna "Muda por configuração?" diz se dá para ajustar
 - Nenhuma decisão acima mudou o que o cliente vê.
 - Fase 1 no código: login da equipe em `/equipe/v1`, cookie e bloqueio por área, comandos `primeiro-admin` e
   `resetar-fator`, matriz de acesso testada (`e694818`) e a tela de entrar ligada à API (`1476825`). Detalhe em
-  [admin.md](admin.md), seção 9. Ainda **sem verificação independente** das fichas ARES-QA-050 a ARES-QA-052, sem a
-  revisão de segurança da execução e sem teste em navegador.
+  [admin.md](admin.md), seção 9. Ainda **sem teste em navegador**; a revisão de segurança do ciclo 1 da remediação
+  (REVIEW-017) está pendente.
+
+### 3.1 O que mudou em 04/12/2026 (remediação do PLAN-010, ciclo 1)
+
+As linhas DN-09, D-07 e DN-10 foram reescritas porque o REVIEW-016 achou, e o ciclo 1 corrigiu, quatro pontos:
+
+- **ARES-SEC-046 (muda a DN-09):** o bloqueio por conta não dependia de quem errava, então um anônimo que soubesse o e-mail de
+  um membro o mantinha bloqueado no `suporte.`. Agora o bloqueio é por conta, área e rede de origem, e um teto por conta só
+  avisa.
+- **D-R3 (muda a DN-10):** no máximo um e-mail de bloqueio por conta e área em cada janela, com auditoria a cada bloqueio.
+  Era o padrão do plano, que o dono aceitou ao aprovar o PLAN-010-REMEDIATION (03/12/2026). Isso é uma decisão de desenho,
+  não um aceite de risco: este ciclo não registra nenhum `aceito risco`.
+- **ARES-QA-071 (muda a D-07):** `ADMIN_IPS` passou a valer em todo pedido do `admin.`, não só no login.
+- **ARES-QA-070 (saída de emergência):** o comando `python -m app.equipe.comando desbloquear --email E`, no servidor,
+  destrava a conta nas duas áreas e em todas as redes e audita `desbloqueou_conta`. Quem errou pode bloquear de novo: é uma
+  saída de emergência, não a correção da ARES-SEC-046.
 
 ## 4. O que só o dono faz
 
@@ -73,7 +89,8 @@ Estes atos cabem ao dono pelas regras do ARES. O assistente não os executa nem 
    servidor. Perder a chave obriga a recadastrar o app de todos.
 3. **Rodar `python -m app.equipe.comando primeiro-admin`** no próprio terminal: ele digita a própria senha, cadastra o app
    lendo o QR e guarda os 10 códigos de recuperação. O comando recusa se já houver Admin ativo.
-4. **Rodar `resetar-fator`**, se ficar sem celular e sem códigos (o Admin único).
+4. **Rodar `resetar-fator`**, se ficar sem celular e sem códigos (o Admin único), e **`desbloquear --email`**, se a conta
+   ficar bloqueada por tentativas erradas.
 5. **Informar os IPs** que entram em `ADMIN_IPS` (casa e escritório) e, em produção, configurar o proxy de forma
    confiável.
 6. **Autorizar cada push** e a republicação do guia e do painel de segurança nos links do claude.ai.
