@@ -9,6 +9,7 @@ import base64
 import io
 import logging
 import re
+import time
 
 import pytest
 
@@ -330,3 +331,71 @@ def test_codigo_fonte_do_comando_nao_usa_logging():
 
     fonte = inspect.getsource(comando)
     assert "logging" not in fonte and "getLogger" not in fonte
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Relógio que anda (ARES-QA-069): sem `agora=`, o instante é lido de novo a cada código digitado e na gravação
+# --------------------------------------------------------------------------------------------------------------------
+
+def _relogio_que_anda(monkeypatch, inicio: float) -> dict:
+    """Troca `time.time` por um relógio controlado pelo teste (o comando, sem `agora=`, lê só dele)."""
+    estado = {"t": inicio}
+    monkeypatch.setattr(time, "time", lambda: estado["t"])
+    return estado
+
+
+def _rodar_sem_agora(banco, argv: list[str], entrada) -> tuple[int, io.StringIO, io.StringIO]:
+    saida, erro = io.StringIO(), io.StringIO()
+    rc = comando.main(argv, banco=banco, entrada=lambda p="": entrada(saida), senha=lambda p="": SENHA, saida=saida, erro=erro,
+                      chave=CHAVE)
+    return rc, saida, erro
+
+
+@pytest.mark.parametrize("atraso", [90, 300])
+def test_codigo_digitado_90s_depois_ainda_vale(banco, monkeypatch, atraso):
+    """O dono lê o QR, abre o app e digita: o código vale no instante em que foi digitado, não no do início do comando."""
+    estado = _relogio_que_anda(monkeypatch, AGORA)
+
+    def entrada(saida):
+        estado["t"] += atraso
+        return totp.totp(segredo_impresso(saida.getvalue()), estado["t"])
+
+    rc, _, erro = _rodar_sem_agora(banco, ["primeiro-admin", "--email", EMAIL, "--nome", NOME], entrada)
+    assert rc == 0, erro.getvalue()
+    assert banco.um("SELECT ultimo_passo FROM equipe_fator")["ultimo_passo"] == int((AGORA + atraso) // 30)
+
+
+@pytest.mark.parametrize("atraso", [90, 300])
+def test_resetar_fator_com_relogio_que_anda(banco, monkeypatch, atraso):
+    _admin_pronto(banco)
+    inicio = AGORA + 3600
+    estado = _relogio_que_anda(monkeypatch, inicio)
+
+    def entrada(saida):
+        estado["t"] += atraso
+        return totp.totp(segredo_impresso(saida.getvalue()), estado["t"])
+
+    rc, _, erro = _rodar_sem_agora(banco, ["resetar-fator", "--email", EMAIL], entrada)
+    assert rc == 0, erro.getvalue()
+    assert banco.um("SELECT ultimo_passo FROM equipe_fator")["ultimo_passo"] == int((inicio + atraso) // 30)
+    assert banco.um("SELECT COUNT(*) AS n FROM equipe_sessoes")["n"] == 0
+
+
+def test_confirmacao_le_o_relogio_a_cada_tentativa(banco, monkeypatch):
+    """1ª tentativa errada aos 40 s, 2ª certa aos 100 s: cada código é conferido no instante em que foi digitado."""
+    estado = _relogio_que_anda(monkeypatch, AGORA)
+    tentativas = []
+
+    def entrada(saida):
+        segredo = segredo_impresso(saida.getvalue())
+        estado["t"] += 40 if not tentativas else 60
+        tentativas.append(estado["t"])
+        if len(tentativas) == 1:
+            validos = {totp.totp(segredo, estado["t"] + d) for d in (-30, 0, 30)}
+            return next(c for c in (f"{i:06d}" for i in range(10)) if c not in validos)
+        return totp.totp(segredo, estado["t"])
+
+    rc, _, erro = _rodar_sem_agora(banco, ["primeiro-admin", "--email", EMAIL, "--nome", NOME], entrada)
+    assert rc == 0, erro.getvalue()
+    assert tentativas == [AGORA + 40, AGORA + 100]
+    assert banco.um("SELECT ultimo_passo FROM equipe_fator")["ultimo_passo"] == int((AGORA + 100) // 30)

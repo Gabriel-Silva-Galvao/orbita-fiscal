@@ -27,6 +27,7 @@ import getpass
 import re
 import secrets
 import sys
+import time
 from typing import Callable, TextIO
 
 import segno
@@ -121,11 +122,18 @@ def _mostrar_fator(segredo: bytes, conta: str, saida: TextIO) -> None:
     saida.write(f"\nSe não conseguir ler o QR, digite a chave à mão no app (tipo: baseado em tempo).\nChave para digitar: {b32}\n\n")
 
 
-def _confirmar_app(segredo: bytes, entrada: Callable[[str], str], agora: float) -> int:
-    """Pede um código atual (até 3 tentativas) e devolve o passo que bateu. Sem acerto: recusa."""
+def _relogio() -> float:
+    """Relógio de verdade; o `main` usa um relógio fixo quando os testes injetam `agora`."""
+    return time.time()
+
+
+def _confirmar_app(segredo: bytes, entrada: Callable[[str], str], relogio: Callable[[], float]) -> int:
+    """Pede um código atual (até 3 tentativas) e devolve o passo que bateu. Sem acerto: recusa.
+
+    O instante é lido DEPOIS de cada código digitado (QA-069): quem lê o QR e abre o app leva dezenas de segundos."""
     for _ in range(TENTATIVAS_CODIGO):
         codigo = (entrada("Digite o código de 6 dígitos que o app mostra agora: ") or "").strip()
-        passo = totp.verificar(segredo, codigo, agora, 0)
+        passo = totp.verificar(segredo, codigo, relogio(), 0)
         if passo is not None:
             return passo
     raise _Recusa("Código do app incorreto. Nada foi gravado.")
@@ -154,7 +162,7 @@ def _ler_senha(senha: Callable[[str], str], email: str, nome: str) -> str:
 
 # --------------------------------------------------------------------------------------------------------------------
 
-def _primeiro_admin(a, banco, entrada, senha, saida, agora, chave) -> None:
+def _primeiro_admin(a, banco, entrada, senha, saida, relogio, chave) -> None:
     email, nome = _email_valido(a.email), _nome_valido(a.nome)
     if ide.existe_admin_ativo(banco):
         raise _Recusa("Já existe um Admin ativo. Para quem perdeu o celular, use resetar-fator.")
@@ -165,12 +173,12 @@ def _primeiro_admin(a, banco, entrada, senha, saida, agora, chave) -> None:
     sal = totp.novo_sal()
     segredo = totp.derivar_segredo(chave, equipe_id, sal)
     _mostrar_fator(segredo, "admin", saida)
-    passo = _confirmar_app(segredo, entrada, agora)
+    passo = _confirmar_app(segredo, entrada, relogio)
     codigos = totp.gerar_codigos_recuperacao(CODIGOS_DE_RECUPERACAO)
     try:
         ide.criar_primeiro_admin(
             banco, equipe_id=equipe_id, email=email, nome=nome, senha_hash=senha_hash, sal=sal, passo=passo,
-            codigos_hash=[totp.hash_codigo_recuperacao(c) for c in codigos], agora=agora,
+            codigos_hash=[totp.hash_codigo_recuperacao(c) for c in codigos], agora=relogio(),  # instante da gravação
         )
     except ErroDeNegocio as e:
         raise _Recusa(f"{e.mensagem} Nada foi gravado.") from None
@@ -178,7 +186,7 @@ def _primeiro_admin(a, banco, entrada, senha, saida, agora, chave) -> None:
     _mostrar_codigos(codigos, saida)
 
 
-def _resetar_fator(a, banco, entrada, saida, agora, chave) -> None:
+def _resetar_fator(a, banco, entrada, saida, relogio, chave) -> None:
     email = _email_valido(a.email)
     membro = ide.membro_ativo_por_email(banco, email)
     if membro is None:
@@ -186,12 +194,12 @@ def _resetar_fator(a, banco, entrada, saida, agora, chave) -> None:
     sal = totp.novo_sal()
     segredo = totp.derivar_segredo(chave, membro["id"], sal)
     _mostrar_fator(segredo, membro["papel"], saida)
-    passo = _confirmar_app(segredo, entrada, agora)
+    passo = _confirmar_app(segredo, entrada, relogio)
     codigos = totp.gerar_codigos_recuperacao(CODIGOS_DE_RECUPERACAO)
     try:
         ide.resetar_fator(
             banco, equipe_id=membro["id"], sal=sal, passo=passo,
-            codigos_hash=[totp.hash_codigo_recuperacao(c) for c in codigos], agora=agora,
+            codigos_hash=[totp.hash_codigo_recuperacao(c) for c in codigos], agora=relogio(),  # instante da gravação
         )
     except ErroDeNegocio as e:
         raise _Recusa(f"{e.mensagem} Nada foi alterado.") from None
@@ -208,9 +216,7 @@ def main(argv: list[str] | None = None, *, banco: Banco | None = None, entrada: 
         args = _parser(erro).parse_args(argv if argv is not None else sys.argv[1:])
     except SystemExit as e:
         return int(e.code or 0)
-    import time
-
-    relogio = time.time() if agora is None else agora
+    relogio: Callable[[], float] = _relogio if agora is None else (lambda: agora)
     try:
         chave_ok = _chave_do_ambiente(chave)  # antes de abrir o banco ou pedir qualquer coisa
         b = _abrir_banco(banco)
