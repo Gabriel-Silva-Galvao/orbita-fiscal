@@ -117,3 +117,57 @@ for (const tema of TEMAS) {
     }
   }
 }
+
+// ---- Visual de dashboard, passo A (direção do dono, 04/12/2026: padrão da Órbita, mais intuitivo) -------------------------------
+// Pares novos nos DOIS temas: cores de série dos gráficos (--serie-1/--serie-2, validadas com validate_palette.js do dataviz),
+// o item ativo do menu e a linha em hover (marca misturada sobre a superfície), o texto de apoio sobre o fundo das abas.
+const escuroSistema = bloco(equipe, /^\s*:root:not\(\[data-theme='light'\]\) \.eq\s*\{/m);
+
+test('dashboard: escuro pelo sistema e escuro escolhido têm as mesmas cores da equipe (inclusive as séries)', () => {
+  for (const k of ['warn', 'danger', 'info', 'serie-1', 'serie-2']) {
+    assert.match(opcaoA.escuro[k], /^#[0-9a-f]{6}$/i, `escuro ${k}`);
+    assert.equal(escuroSistema[k], opcaoA.escuro[k], `escuro pelo sistema ${k}`);
+  }
+});
+
+for (const tema of TEMAS) {
+  const { base } = paleta(tema);
+  const surface = hex(base.surface);
+  for (const nome of ['serie-1', 'serie-2'] as const) {
+    test(`gráfico: ${nome} sobre a superfície, tema ${tema}: mínimo 3:1 (marca, não texto)`, () => {
+      const r = razao(hex(opcaoA[tema][nome]), surface);
+      assert.ok(r >= 3, `${nome} (${tema}): ${r.toFixed(2)}:1`);
+    });
+    test(`gráfico: ${nome} sobre o fundo da página, tema ${tema}: mínimo 3:1`, () => {
+      const r = razao(hex(opcaoA[tema][nome]), hex(base.bg));
+      assert.ok(r >= 3, `${nome} sobre bg (${tema}): ${r.toFixed(2)}:1`);
+    });
+  }
+  test(`gráfico: --serie-1 e --serie-2 são distintas entre si, tema ${tema}`, () => {
+    const [a, b] = [hex(opcaoA[tema]['serie-1']), hex(opcaoA[tema]['serie-2'])];
+    const dist = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    assert.ok(dist > 120, `distância RGB ${dist.toFixed(0)}`);
+  });
+  test(`menu: texto (--ink) sobre o item ativo (marca 12% sobre a superfície) e sobre o hover (7%), tema ${tema}: mínimo 4,5:1`, () => {
+    for (const alfa of [0.12, 0.07]) {
+      const fundo = sobre(hex(base.brand), alfa, surface);
+      const r = razao(hex(base.ink), fundo);
+      assert.ok(r >= 4.5, `ink sobre marca ${alfa} (${tema}): ${r.toFixed(2)}:1`);
+    }
+  });
+  test(`tabela: texto (--ink e --mute) sobre linha em hover (marca 7% sobre a superfície), tema ${tema}: mínimo 4,5:1`, () => {
+    const fundo = sobre(hex(base.brand), 0.07, surface);
+    for (const t of ['ink', 'mute']) assert.ok(razao(hex(base[t]), fundo) >= 4.5, `${t} (${tema})`);
+  });
+  test(`abas e dica: --mute e --ink sobre --bg (fundo das abas) e --surface, tema ${tema}: mínimo 4,5:1`, () => {
+    for (const f of ['bg', 'surface']) for (const t of ['ink', 'mute']) assert.ok(razao(hex(base[t]), hex(base[f])) >= 4.5, `${t}/${f} (${tema})`);
+  });
+  test(`toast: borda de erro (--danger) e de informação (--info) sobre a superfície, tema ${tema}: mínimo 3:1`, () => {
+    for (const t of ['danger', 'info']) assert.ok(razao(hex(opcaoA[tema][t]), surface) >= 3, `${t} (${tema})`);
+  });
+}
+
+test('dashboard: a única regra de preferência do sistema é o escuro automático (como no site)', () => {
+  const medias = equipe.match(/@media \(prefers-color-scheme[^)]*\)/g) ?? [];
+  assert.deepEqual(medias, ['@media (prefers-color-scheme: dark)']);
+});

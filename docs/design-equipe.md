@@ -125,3 +125,21 @@ Chamados (`/equipe/chamados`), aprovada pelo dono com os padrões do plano:
 
 "Usar a cor de fundo branca como padrão, com mais cara de dashboard; não precisa seguir TOTALMENTE o estilo do site; deixar
 mais interativo para o admin; fazer nas últimas telas e aplicar nas próximas." Vale para as telas 1 a 5 (refeitas) e 6 a 12.
+
+**Ajuste do dono no mesmo dia (substitui o fundo branco):** "Na página de clientes quero que deixe mais interativo também, em
+que todas as informações do cliente fiquem em um card que seja especialmente interativo, e vamos voltar na parte visual do
+dashboard coloque o padrão do orbita nessas páginas mas tente deixar mais intuitivo visualmente."
+
+1. **Tema:** volta o padrão da Órbita (segue o sistema, com o seletor e a chave `of-theme`); nada de fundo branco forçado.
+2. **Mais intuitivo, no visual da Órbita:** cabeçalho de página com título, uma linha dizendo para que serve e a ação principal
+   em destaque; conteúdo em cartões; item ativo do menu marcado sem depender só de cor; situação sempre com forma e texto;
+   número sempre com rótulo e comparação; estados vazio e de erro dizendo o próximo passo.
+3. **Mais interação para o admin:** mantida (tabelas que ordenam, filtro na lista, avisos, cartões de número, gráficos com
+   "ver como tabela", abas, menu que recolhe).
+4. **Clientes (tela 6):** todas as informações do cliente num só cartão interativo (ficha): abas Conta, Assinatura, Plugin e
+   Histórico, botões de copiar, seções que abrem e fecham, linha do tempo e ações com resultado de exemplo. A peça nasce no
+   passo A (página de componentes) e entra em `/equipe/clientes` na tela 6.
+5. **Passo A aprovado pelo dono em 04/12/2026** ("Aprovo o passo A"): tema da Órbita, moldura mais intuitiva e as peças
+   interativas em `/equipe/componentes`. O passo B leva as peças ao Início e aos Chamados.
+6. **Para a tela 6 (revisão do passo A, VA-SEC-C9):** `TabelaDados` e `CartaoKpi` aceitam `href` sem conferir; hoje só recebem
+   `#…` de JSON de exemplo. Antes de receberem links de dado, aceitar só `#…` ou `/caminho` (nunca `//` nem `javascript:`), com teste.

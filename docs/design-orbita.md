@@ -248,6 +248,24 @@ Catálogo: `/equipe/componentes`.
 
 **Moldura da equipe (PLAN-011, passo 2).** `layouts/Equipe.astro` com `MenuLateral` (itens já filtrados pela visão no servidor; links levam `?como=`), `BarraTopo` (área, pessoa, papel, busca por e-mail completo ou id, `SeletorTema`, "Sessão 27 min", "Reautenticado 4:32" simulado, lista de atalhos), `VerComo` (links `?como=suporte|financeiro|admin`, lista fechada, outro valor = suporte), `AvisoSessao` (`<dialog>` com `aria-labelledby`, "Continuar sessão" só por clique, foco volta) e `SoPara` (trecho que só algumas visões veem, recortado no servidor). Scripts `tema.ts`, `aviso-sessao.ts`, `atalhos.ts` (atalhos só navegam e nunca valem dentro de campos). Quem abre cada tela vem de `src/equipe/rotas.mjs`; a área Admin fica em `/equipe/admin/*`.
 
+**Visual de dashboard da equipe (PLAN-011, passo A, direção do dono de 04/12/2026).** O dono pediu primeiro fundo branco; depois
+voltou atrás: a área da equipe usa o padrão da Órbita (tema pelo sistema ou pela escolha, fontes, superfícies, verde da marca, raios),
+só mais intuitiva: título da página com uma linha dizendo para que serve (`eq-resumo`), cartões com borda de 1 px e sem sombra,
+item ativo do menu com barra de 3 px e negrito (não só cor), tabela compacta com cabeçalho fixo e linha com hover e foco, estado
+sempre com forma ou seta e texto, número sempre com rótulo e contexto ("vs. semana passada"). Peças novas (todas em `/equipe/componentes`,
+scripts em `src/scripts/equipe/`, sem dependência e sem `innerHTML`):
+
+| Peça | O que é e regras |
+|---|---|
+| `TabelaDados` | opt-in `ordenavel` (botão com `aria-sort`; texto em português, número e data ISO; `tabela.ts`) e `filtroRapido`; primeira coluna é o link. |
+| `FiltroRapido` | "Filtrar nesta lista": esconde linhas na hora, sem formulário e sem envio, contagem "N de M" em região `aria-live` (`filtro-rapido.ts`). |
+| `Toasts` e `toast.ts` | região `role="status"` educada; aviso com "Feito.", "Erro." ou "Aviso.", botão Fechar, sem timer; no máximo 4. |
+| `CartaoKpi` | rótulo, valor, variação com seta e palavra contra um período escrito, minigráfico e link opcionais. |
+| `Sparkline`, `GraficoBarras` | SVG pronto no servidor (`grafico.ts`): barra até 24 px com topo de 4 px, grade de 1 px, eixo a partir de 0, um eixo só, legenda a partir de 2 séries, dica por mouse e por setas (Esc fecha) e "Ver como tabela". Uma série usa `--brand`; duas usam `--serie-1` e `--serie-2` (`#257de0`/`#e0601a` no claro, `#338ced`/`#e76624` no escuro, validadas com o `validate_palette.js` do dataviz). |
+| `Abas` | controle segmentado `role="tablist"`, setas, Home e End, ativação automática (`abas.ts`). |
+| Menu lateral recolhível | botão com `aria-expanded`; recolhido só ícones, nomes continuam para o leitor de tela; estado não guardado (`lateral.ts`). |
+| `FichaCliente` | cartão do cliente: nome, plano e situação, "Copiar" e-mail e id (toast, com campo de reserva se a área de transferência faltar), abas Conta, Assinatura, Plugin e Histórico, seções `details`, linha do tempo e ações de exemplo (`ficha-cliente.ts`). Usada na tela 6. |
+
 Tokens `--warn`, `--danger` e `--info` existem só em `equipe.css` (bloco 1, Q-P7 aguardando o dono: opção A com vermelho ou
 opção B no padrão atual da marca); não estão em `tokens.json`. Tema: mesma chave `of-theme` do Portal e do `Base.astro`.
 

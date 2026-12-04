@@ -1,0 +1,75 @@
+---
+/**
+ * Tabela de dados genérica da equipe (PLAN-011, passo A): as convenções da `Tabela` (caption, `th scope`, primeira coluna é o
+ * link da linha, cabeçalho fixo, linha com hover) mais dois recursos opt-in:
+ *  - `ordenavel`: cada coluna com `ordenavel` vira botão com `aria-sort` (número, data ISO e texto em português; script `tabela.ts`);
+ *  - `filtroRapido`: campo "Filtrar nesta lista" com a contagem "N de M" (script `filtro-rapido.ts`).
+ * Texto de linha entra só por `{}` (escapado). Recebe dados prontos: não importa dados nem chama rede.
+ */
+import Pilula from './Pilula.astro';
+import FiltroRapido from './FiltroRapido.astro';
+
+interface Coluna {
+  chave: string;
+  rotulo: string;
+  tipo?: 'texto' | 'numero' | 'data';
+  ordenavel?: boolean;
+  /** Primeira coluna: o valor vira link para `linha.href`. */
+  link?: boolean;
+  /** O valor é a chave de uma pílula em `pilulas`. */
+  pilula?: boolean;
+}
+type Celula = string | number;
+interface Linha {
+  href?: string;
+  [chave: string]: Celula | undefined;
+}
+interface Props {
+  id: string;
+  legenda: string;
+  colunas: Coluna[];
+  linhas: Linha[];
+  pilulas?: Record<string, { rotulo: string; tom: string; forma: string }>;
+  ordenavel?: boolean;
+  filtroRapido?: boolean;
+}
+const { id, legenda, colunas, linhas, pilulas = {}, ordenavel = false, filtroRapido = false } = Astro.props;
+---
+
+<div class="eq-tabela" data-eq-tabela>
+  {filtroRapido && <FiltroRapido tabela={id} total={linhas.length} />}
+  <div class="eq-tab-wrap" role="region" aria-label={`Rolagem: ${legenda}`} tabindex="0">
+    <table class="eq-tab" id={id} data-eq-ordenavel={ordenavel ? '' : undefined}>
+      <caption>{legenda}</caption>
+      <thead>
+        <tr>
+          {colunas.map((c) => (
+            <th scope="col">
+              {ordenavel && c.ordenavel ? (
+                <button type="button" class="eq-ordem" data-eq-ordenar={c.tipo ?? 'texto'} data-eq-nome={c.rotulo.toLowerCase()}>{c.rotulo}</button>
+              ) : c.rotulo}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {linhas.map((l) => (
+          <tr>
+            {colunas.map((c) => {
+              const bruto = l[c.chave];
+              const p = c.pilula && typeof bruto === 'string' ? pilulas[bruto] : undefined;
+              const valor = c.tipo === 'data' ? String(l[`${c.chave}Iso`] ?? bruto ?? '') : String(p?.rotulo ?? bruto ?? '');
+              return (
+                <td data-valor={valor}>
+                  {p ? <Pilula rotulo={p.rotulo} tom={p.tom} forma={p.forma} /> : c.link && l.href ? <a class="eq-id" href={l.href}>{bruto}</a> : bruto}
+                </td>
+              );
+            })}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+  {filtroRapido && <p class="eq-nota" data-eq-filtro-vazio hidden>Nenhum item corresponde ao filtro. Apague parte do texto para ver a lista de novo.</p>}
+  <p class="sr-only" role="status" aria-live="polite" data-eq-ordem-aviso></p>
+</div>

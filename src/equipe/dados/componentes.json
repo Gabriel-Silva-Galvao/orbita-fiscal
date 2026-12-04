@@ -94,5 +94,136 @@
   "resultados": {
     "ok": "Reembolso aprovado. Registrado na auditoria (linha 4821).",
     "erro": "Não foi possível recusar o pedido R-118. Nada foi alterado. Código E-4102."
+  },
+  "painel": {
+    "intro": "Blocos compartilhados do visual de dashboard (passo A). Tudo é exemplo, com números inventados.",
+    "kpis": [
+      {
+        "rotulo": "Chamados abertos",
+        "valor": "42",
+        "delta": { "valor": 12.5, "contra": "vs. semana passada", "melhorQuando": "descer" },
+        "serie": { "nome": "Chamados abertos por dia", "valores": [31, 34, 33, 38, 36, 40, 39, 41, 40, 43, 41, 42], "rotulos": ["01/12", "02/12", "03/12", "04/12", "05/12", "06/12", "07/12", "08/12", "09/12", "10/12", "11/12", "12/12"] },
+        "href": "#kpi-chamados",
+        "linkTexto": "Ver chamados abertos"
+      },
+      {
+        "rotulo": "Resolvidos no prazo",
+        "valor": "91%",
+        "delta": { "valor": -2.1, "contra": "vs. semana passada", "melhorQuando": "subir" },
+        "serie": { "nome": "Resolvidos no prazo, em %", "valores": [93, 94, 92, 93, 95, 94, 93, 92, 92, 91, 92, 91], "rotulos": ["01/12", "02/12", "03/12", "04/12", "05/12", "06/12", "07/12", "08/12", "09/12", "10/12", "11/12", "12/12"] }
+      },
+      {
+        "rotulo": "Tempo até a primeira resposta",
+        "valor": "2 h 10 min",
+        "delta": { "valor": 0, "contra": "vs. semana passada", "melhorQuando": "descer" }
+      }
+    ],
+    "graficos": {
+      "semana": {
+        "titulo": "Chamados por dia, últimos 7 dias",
+        "apoio": "Abertos e resolvidos por dia",
+        "categorias": ["Qua", "Qui", "Sex", "Sáb", "Dom", "Seg", "Ter"],
+        "series": [
+          { "nome": "Abertos", "valores": [14, 18, 12, 5, 3, 16, 15] },
+          { "nome": "Resolvidos", "valores": [12, 15, 14, 6, 4, 13, 17] }
+        ]
+      },
+      "mes": {
+        "titulo": "Chamados por semana, últimos 30 dias",
+        "apoio": "Abertos e resolvidos por semana",
+        "categorias": ["Sem 1", "Sem 2", "Sem 3", "Sem 4"],
+        "series": [
+          { "nome": "Abertos", "valores": [88, 96, 79, 91] },
+          { "nome": "Resolvidos", "valores": [84, 90, 85, 93] }
+        ]
+      },
+      "uma": {
+        "titulo": "Novas assinaturas por plano",
+        "apoio": "Uma série: usa só o verde da marca",
+        "categorias": ["Bronze", "Prata", "Ouro"],
+        "series": [{ "nome": "Novas assinaturas", "valores": [26, 41, 12] }]
+      }
+    },
+    "abas": [
+      { "id": "semana", "rotulo": "7 dias" },
+      { "id": "mes", "rotulo": "30 dias" }
+    ],
+    "pilulas": {
+      "ativa": { "rotulo": "Ativa", "tom": "brand", "forma": "circulo" },
+      "suspensa": { "rotulo": "Suspensa", "tom": "danger", "forma": "losango" },
+      "em_atraso": { "rotulo": "Em atraso", "tom": "warn", "forma": "triangulo" }
+    },
+    "tabela": {
+      "legenda": "Clientes de exemplo, com ordenação e filtro rápido",
+      "colunas": [
+        { "chave": "id", "rotulo": "Id", "tipo": "texto", "ordenavel": true, "link": true },
+        { "chave": "nome", "rotulo": "Cliente", "tipo": "texto", "ordenavel": true },
+        { "chave": "plano", "rotulo": "Plano", "tipo": "texto", "ordenavel": true },
+        { "chave": "situacao", "rotulo": "Situação", "tipo": "texto", "ordenavel": true, "pilula": true },
+        { "chave": "perguntas", "rotulo": "Perguntas no mês", "tipo": "numero", "ordenavel": true },
+        { "chave": "desde", "rotulo": "Cliente desde", "tipo": "data", "ordenavel": true }
+      ],
+      "linhas": [
+        { "id": "C-20417", "href": "#c-20417", "nome": "Heloísa Ramos", "plano": "Prata", "situacao": "ativa", "perguntas": 128, "desde": "12/03/2026", "desdeIso": "2026-03-12" },
+        { "id": "C-20418", "href": "#c-20418", "nome": "Ítalo Barreto", "plano": "Ouro", "situacao": "ativa", "perguntas": 1042, "desde": "02/01/2026", "desdeIso": "2026-01-02" },
+        { "id": "C-20419", "href": "#c-20419", "nome": "Ágata Figueiredo", "plano": "Bronze", "situacao": "em_atraso", "perguntas": 9, "desde": "30/09/2026", "desdeIso": "2026-09-30" },
+        { "id": "C-20420", "href": "#c-20420", "nome": "Orlando Pacheco", "plano": "Prata", "situacao": "suspensa", "perguntas": 0, "desde": "18/05/2026", "desdeIso": "2026-05-18" },
+        { "id": "C-20421", "href": "#c-20421", "nome": "Zilda Moraes", "plano": "Ouro", "situacao": "ativa", "perguntas": 377, "desde": "09/11/2026", "desdeIso": "2026-11-09" },
+        { "id": "C-20422", "href": "#c-20422", "nome": "Abel Nogueira", "plano": "Bronze", "situacao": "ativa", "perguntas": 64, "desde": "21/02/2026", "desdeIso": "2026-02-21" }
+      ]
+    },
+    "toasts": [
+      { "tom": "ok", "rotulo": "Mostrar aviso de sucesso", "texto": "Exemplo: pedido aprovado. Registrado na auditoria (linha 4830)." },
+      { "tom": "erro", "rotulo": "Mostrar aviso de erro", "texto": "Exemplo: não foi possível concluir. Nada foi alterado. Tente de novo em instantes." },
+      { "tom": "info", "rotulo": "Mostrar aviso de informação", "texto": "Exemplo: a lista foi atualizada às 14:32." }
+    ],
+    "cliente": {
+      "id": "C-20417",
+      "nome": "Heloísa Ramos",
+      "email": "heloisa.ramos@exemplo.com.br",
+      "plano": "Prata",
+      "situacao": { "rotulo": "Ativa", "tom": "brand", "forma": "circulo" },
+      "conta": {
+        "principais": [
+          { "rotulo": "Nome", "valor": "Heloísa Ramos" },
+          { "rotulo": "E-mail", "valor": "heloisa.ramos@exemplo.com.br" },
+          { "rotulo": "Cliente desde", "valor": "12/03/2026" }
+        ],
+        "secoes": [
+          { "titulo": "Segurança da conta", "campos": [{ "rotulo": "Aparelhos conectados", "valor": "2 de 2" }, { "rotulo": "Último acesso", "valor": "03/12/2026 às 09:41" }] },
+          { "titulo": "Preferências", "campos": [{ "rotulo": "Alertas por e-mail", "valor": "Ligados" }, { "rotulo": "Resumo semanal", "valor": "Desligado" }] }
+        ]
+      },
+      "assinatura": {
+        "principais": [
+          { "rotulo": "Plano", "valor": "Prata, mensal" },
+          { "rotulo": "Forma de pagamento", "valor": "Pix" },
+          { "rotulo": "Próxima cobrança", "valor": "12/01/2027" }
+        ],
+        "secoes": [
+          { "titulo": "Últimas faturas", "campos": [{ "rotulo": "12/12/2026", "valor": "Paga" }, { "rotulo": "12/11/2026", "valor": "Paga" }] }
+        ]
+      },
+      "plugin": {
+        "principais": [
+          { "rotulo": "Situação do plugin", "valor": "Ativo" },
+          { "rotulo": "Perguntas no mês", "valor": "128" }
+        ],
+        "secoes": [
+          { "titulo": "Aparelhos", "campos": [{ "rotulo": "Aparelho 1", "valor": "Windows, visto há 2 horas" }, { "rotulo": "Aparelho 2", "valor": "macOS, visto há 3 dias" }] }
+        ]
+      },
+      "historico": [
+        { "quando": "03/12/2026 09:41", "texto": "Entrou no Portal.", "forma": "circulo" },
+        { "quando": "28/11/2026 16:05", "texto": "Abriu o chamado EXEMPLO-2026-07 sobre a nota fiscal.", "forma": "triangulo" },
+        { "quando": "12/11/2026 08:00", "texto": "Fatura paga por Pix.", "forma": "circulo" },
+        { "quando": "12/03/2026 11:20", "texto": "Criou a conta e assinou o plano Prata.", "forma": "vazado" }
+      ],
+      "acoes": [
+        { "rotulo": "Enviar e-mail de redefinição", "resultado": "Exemplo: e-mail de redefinição enviado. Registrado na auditoria (linha 4831)." },
+        { "rotulo": "Reenviar a última fatura", "resultado": "Exemplo: fatura reenviada ao cliente. Registrado na auditoria (linha 4832)." },
+        { "rotulo": "Suspender a conta", "resultado": "Exemplo: não foi possível suspender. Nada foi alterado.", "perigo": true }
+      ]
+    }
   }
 }

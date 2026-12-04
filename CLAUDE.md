@@ -3,7 +3,7 @@
 Este arquivo é lido automaticamente no começo de toda conversa sobre o projeto. Ele diz o que é a Órbita, como
 trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seção "Manter este arquivo").
 
-Última atualização: 04/12/2026 (PLAN-011, tela 5 Chamados aprovada pelo dono, com pedido de visual de dashboard branco; telas 1 a 4 em `e561782`, `0ce34f3`, `78a4c3c`, `d087512`; C0 em `9f4fed8`).
+Última atualização: 04/12/2026 (PLAN-011, tela 5 Chamados aprovada pelo dono, com pedido de visual de dashboard, depois ajustado para o padrão da Órbita mais intuitivo e a ficha de cliente interativa; telas 1 a 4 em `e561782`, `0ce34f3`, `78a4c3c`, `d087512`; C0 em `9f4fed8`).
 
 ---
 
@@ -148,7 +148,7 @@ caracteres) no `api/.env`, feitos pelo dono. Falta: telas do Portal lendo a API 
 (Componentes) aprovada pelo dono (cores opção A, D-11; densidade única; sem ferramenta nova de acessibilidade); tela 2
 (Moldura) aprovada (área Admin em `/equipe/admin/*`, "Ver como" por `?como=` conferido no servidor); tela 3
 (Entrar, só o exemplo; erro único sempre no passo 2), tela 4 (Início do suporte; total de online não mostrado) e tela 5 (Chamados) aprovadas;
-próximo: o visual de dashboard com fundo branco e mais interação para o admin nas telas 1 a 5 (pedido do dono,
+próximo: o visual de dashboard no padrão da Órbita (tema segue o sistema), mais intuitivo e com mais interação para o admin nas telas 1 a 5 (pedido do dono,
 `docs/design-equipe.md` §4), depois a tela 6 (Clientes). As telas `/equipe/*` agora só existem no `astro dev` (rotas em `src/equipe/rotas.mjs`, páginas em
 `src/equipe/paginas/`); (2) o **teste manual do
 dono**: criar `EQUIPE_CHAVE_TOTP` e `ADMIN_IPS` no `api/.env`, rodar `primeiro-admin` (QR no console, 10 códigos de

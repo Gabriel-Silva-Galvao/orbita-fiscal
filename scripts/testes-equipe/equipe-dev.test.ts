@@ -647,3 +647,74 @@ test('chamados: o estado, a visão e os filtros se mantêm no seletor de estado 
   const inline = [...h.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
   for (const s of inline) assert.ok(!/chamado|alert\(1\)/.test(s), 'script inline nosso na tela de chamados');
 });
+
+// ---- Visual de dashboard, passo A (direção do dono, 04/12/2026) -------------------------------------------------------------------
+
+test('dashboard: /equipe/componentes mostra KPI, gráficos com legenda e tabela alternativa, abas, tabela ordenável, toasts, menu e ficha', async () => {
+  const h = await htmlL('/equipe/componentes');
+  // KPI: rótulo, valor, variação com seta e texto (não só cor), contexto escrito e link.
+  assert.match(h, /class="eq-kpi"/);
+  assert.match(h, /class="eq-kpi-delta"[^>]*data-tom="ruim"[\s\S]*?\+12,5% vs\. semana passada/);
+  assert.match(h, /−2,1% vs\. semana passada/);
+  assert.match(h, /Ver chamados abertos/);
+  // Gráficos: SVG pronto no servidor, legenda com 2 séries, tabela alternativa, alcançável por teclado, dica ligada por script.
+  const graficos = h.match(/<figure class="eq-graf eq-barras"[\s\S]*?<\/figure>/g) ?? [];
+  assert.equal(graficos.length, 3, 'semana, mês e série única');
+  assert.equal((h.match(/class="eq-legenda"/g) ?? []).length, 2, 'legenda só nos gráficos de 2 séries');
+  for (const g of graficos) {
+    assert.match(g, /<svg viewBox="0 0 640 260" aria-hidden="true"/);
+    assert.match(g, /data-eq-grafico-area tabindex="0" role="group" aria-label="[^"]*Use as setas/);
+    assert.match(g, /<details class="eq-graf-tabela">\s*<summary>Ver como tabela<\/summary>[\s\S]*<caption>[\s\S]*<th scope="col">[\s\S]*<th scope="row">/);
+    assert.match(g, /data-eq-dica/);
+    assert.ok(!/<style|style="/.test(g), 'sem estilo inline');
+  }
+  assert.match(graficos[2], /class="eq-barra eq-barra-unica"/);
+  assert.ok(!/eq-legenda/.test(graficos[2]), 'uma série não tem legenda');
+  assert.match(graficos[0], /class="eq-barra eq-barra-0"[\s\S]*class="eq-barra eq-barra-1"/);
+  assert.equal((h.match(/class="eq-graf eq-spark"/g) ?? []).length, 2, 'dois KPIs com minigráfico');
+  // Abas: tablist, uma aberta, as outras com tabindex -1, painéis ligados por aria-controls.
+  assert.match(h, /role="tablist" aria-label="Período do gráfico"/);
+  assert.match(h, /id="graf-a-semana" aria-controls="graf-p-semana" aria-selected="true" tabindex="0"/);
+  assert.match(h, /id="graf-a-mes" aria-controls="graf-p-mes" aria-selected="false" tabindex="-1"/);
+  assert.match(h, /id="graf-p-mes" aria-labelledby="graf-a-mes"[^>]*hidden/);
+  // Tabela ordenável + filtro rápido.
+  assert.match(h, /<table class="eq-tab" id="tab-clientes" data-eq-ordenavel[^>]*>\s*<caption>/);
+  assert.match(h, /data-eq-ordenar="data"/);
+  assert.match(h, /data-eq-ordenar="numero"/);
+  assert.match(h, /<label for="tab-clientes-fr">Filtrar nesta lista<\/label>/);
+  assert.match(h, /data-eq-filtrar="tab-clientes"/);
+  assert.match(h, /role="status" aria-live="polite" data-eq-contagem>6 de 6</);
+  assert.ok(!/<form[^>]*>[\s\S]{0,300}data-eq-filtrar/.test(h), 'o filtro rápido não está num formulário');
+  // Toasts, menu recolhível, ficha.
+  assert.match(h, /class="eq-toasts" role="status" aria-live="polite"/);
+  assert.equal((h.match(/data-eq-toast="(ok|erro|info)"/g) ?? []).length >= 3, true);
+  assert.match(h, /data-eq-lateral-alternar aria-expanded="true" aria-controls="eq-mini-menu"/);
+  assert.match(h, /data-eq-ficha-cliente/);
+  assert.match(h, /heloisa\.ramos@exemplo\.com\.br/);
+  for (const aba of ['Conta', 'Assinatura', 'Plugin', 'Histórico']) assert.match(h, new RegExp(`role="tab"[^>]*>${aba}</button>`));
+  assert.match(h, /data-eq-copiar="fc-email"[^>]*aria-label="Copiar o e-mail de Heloísa Ramos"/);
+  assert.match(h, /<details class="eq-fc-secao" data-eq-secao>\s*<summary>/);
+  assert.match(h, /<ol class="eq-linha-tempo">/);
+  assert.match(h, /data-eq-toast="erro" data-eq-toast-texto="Exemplo: não foi possível suspender/);
+});
+
+test('dashboard: a moldura traz o menu recolhível, o resumo da tela e a região de avisos; o tema segue o sistema (Sistema, Claro, Escuro)', async () => {
+  const h = await htmlL('/equipe/chamados');
+  assert.match(h, /data-eq-lateral-raiz/);
+  assert.match(h, /data-eq-lateral-alternar aria-expanded="true" aria-controls="eq-menu-lateral"/);
+  assert.match(h, /<p class="eq-resumo">Fila de chamados:/);
+  assert.match(h, /class="eq-toasts" role="status"/);
+  assert.match(h, /aria-current="page"[^>]*data-eq-atalho="chamados"|data-eq-atalho="chamados"[^>]*aria-current="page"/);
+  // O nome do item do menu continua no HTML (texto), para o leitor de tela quando o menu está recolhido.
+  assert.match(h, /<span>Chamados<\/span>/);
+  assert.match(h, /<span>Sair<\/span>/);
+  assert.match(h, /value="auto"[^>]*checked/);
+});
+
+test('dashboard: o HTML das telas de exemplo continua sem script inline novo, sem innerHTML e sem set:html', async () => {
+  for (const c of ['/equipe/componentes', '/equipe', '/equipe/chamados']) {
+    const h = await html(c);
+    const inline = [...h.matchAll(/<script(?![^>]*\bsrc=)(?![^>]*type="module")[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    for (const s of inline) assert.ok(!/eq-kpi|eq-graf|data-eq-/.test(s), `${c}: script inline nosso`);
+  }
+});

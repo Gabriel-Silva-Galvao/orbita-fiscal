@@ -1,0 +1,108 @@
+---
+/**
+ * Gráfico de barras agrupadas (PLAN-011, passo A), SVG pronto do servidor. Regras do dataviz: barra de no máximo 24 px com topo
+ * arredondado de 4 px, grade de 1 px, eixo sempre a partir de 0, UM eixo (nunca dois), texto nos tokens de texto, legenda a partir
+ * de 2 séries, uma série usa só --brand, duas usam --serie-1 e --serie-2 (validadas nos dois temas). A dica por ponteiro e por
+ * setas vem de `grafico.ts`; "Ver como tabela" traz todos os valores sem depender de dica.
+ */
+import { eixoLinear, escalar, geometriaBarras, caminhoBarra } from '../../scripts/equipe/grafico';
+
+interface Serie {
+  nome: string;
+  valores: number[];
+}
+interface Props {
+  titulo: string;
+  categorias: string[];
+  series: Serie[];
+  /** Texto curto de apoio sob o título (o que o gráfico mostra e o período). */
+  apoio?: string;
+}
+const { titulo, categorias, series, apoio } = Astro.props;
+const L = 640;
+const A = 260;
+const mEsq = 40;
+const mDir = 12;
+const mTop = 12;
+const mBase = 28;
+const nS = series.length;
+const eixo = eixoLinear(Math.max(0, ...series.flatMap((s) => s.valores)));
+const yDe = (v: number) => escalar(v, 0, eixo.max, A - mBase, mTop);
+const geo = geometriaBarras(categorias.length, nS, L - mEsq - mDir, mEsq);
+const fmt = (v: number) => v.toLocaleString('pt-BR');
+const classeSerie = (k: number) => (nS === 1 ? 'eq-barra eq-barra-unica' : `eq-barra eq-barra-${Math.min(k, 7)}`);
+const chave = (k: number) => (nS === 1 ? 'unica' : String(Math.min(k, 7)));
+---
+
+<figure class="eq-graf eq-barras" data-eq-grafico data-series={JSON.stringify(series.map((s) => s.nome))}>
+  <figcaption class="eq-graf-t">
+    <strong>{titulo}</strong>
+    {apoio && <span class="eq-nota">{apoio}</span>}
+  </figcaption>
+  {nS >= 2 && (
+    <ul class="eq-legenda" aria-label="Legenda">
+      {series.map((s, k) => <li><span class="eq-chave" data-serie={chave(k)} aria-hidden="true"></span>{s.nome}</li>)}
+    </ul>
+  )}
+  <div
+    class="eq-graf-area"
+    data-eq-grafico-area
+    tabindex="0"
+    role="group"
+    aria-label={`${titulo}: ${categorias.length} categorias${nS > 1 ? ` e ${nS} séries` : ''}. Use as setas para ver cada valor.`}
+  >
+    <svg viewBox={`0 0 ${L} ${A}`} aria-hidden="true" focusable="false">
+      {eixo.ticks.map((t) => (
+        <>
+          <line class="eq-grade-h" x1={mEsq} x2={L - mDir} y1={yDe(t)} y2={yDe(t)} />
+          <text class="eq-eixo-t" x={mEsq - 6} y={yDe(t) + 4} text-anchor="end">{fmt(t)}</text>
+        </>
+      ))}
+      {categorias.map((c, i) => {
+        const x0 = geo.inicioGrupo(i);
+        const centro = mEsq + i * geo.banda + geo.banda / 2;
+        return (
+          <g
+            data-eq-ponto
+            data-x={centro}
+            data-y={yDe(Math.max(...series.map((s) => s.valores[i] ?? 0)))}
+            data-rotulo={c}
+            data-valores={JSON.stringify(series.map((s) => fmt(s.valores[i] ?? 0)))}
+          >
+            <rect class="eq-hit" x={mEsq + i * geo.banda} y={mTop} width={geo.banda} height={A - mBase - mTop} />
+            {series.map((s, k) => {
+              const v = s.valores[i] ?? 0;
+              const h = (A - mBase) - yDe(v);
+              return <path class={classeSerie(k)} d={caminhoBarra(x0 + k * (geo.larguraBarra + geo.espaco), yDe(v), geo.larguraBarra, h, 4)} />;
+            })}
+            <text class="eq-eixo-t" x={centro} y={A - 8} text-anchor="middle">{c}</text>
+          </g>
+        );
+      })}
+      <line class="eq-base" x1={mEsq} x2={L - mDir} y1={A - mBase} y2={A - mBase} />
+    </svg>
+    <div class="eq-dica" data-eq-dica aria-live="polite" hidden></div>
+  </div>
+  <details class="eq-graf-tabela">
+    <summary>Ver como tabela</summary>
+    <div class="eq-tab-wrap" role="region" aria-label={`Rolagem: ${titulo}`} tabindex="0">
+      <table class="eq-tab">
+        <caption>{titulo}</caption>
+        <thead>
+          <tr>
+            <th scope="col">Categoria</th>
+            {series.map((s) => <th scope="col">{s.nome}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {categorias.map((c, i) => (
+            <tr>
+              <th scope="row">{c}</th>
+              {series.map((s) => <td>{fmt(s.valores[i] ?? 0)}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </details>
+</figure>

@@ -17,6 +17,13 @@ import DialogoMotivo from '../../components/equipe/DialogoMotivo.astro';
 import DialogoReauth from '../../components/equipe/DialogoReauth.astro';
 import Estado from '../../components/equipe/Estado.astro';
 import ResultadoAcao from '../../components/equipe/ResultadoAcao.astro';
+import CartaoKpi from '../../components/equipe/CartaoKpi.astro';
+import GraficoBarras from '../../components/equipe/GraficoBarras.astro';
+import Abas from '../../components/equipe/Abas.astro';
+import TabelaDados from '../../components/equipe/TabelaDados.astro';
+import Toasts from '../../components/equipe/Toasts.astro';
+import FichaCliente from '../../components/equipe/FichaCliente.astro';
+import Icon from '../../components/Icon.astro';
 import { estadoDe, daLista } from '../../scripts/equipe/visao';
 
 export const prerender = false;
@@ -49,6 +56,7 @@ const ordemTokens = ['bg', 'surface', 'ink', 'mute', 'brand', 'soft', 'line', 'l
 const comparacao = ['aberto', 'em_atendimento', 'aguardando', 'resolvido', 'revisao_manual', 'suspensa'];
 const nomeEstados = ['vazio', 'carregando', 'erro', 'sem-permissao', 'conflito'] as const;
 const e = dados.estados;
+const pn = dados.painel;
 ---
 
 <Base title="Componentes · Equipe Órbita" description="Base visual da área da equipe (só no ambiente de desenvolvimento)." noindex>
@@ -224,7 +232,87 @@ const e = dados.estados;
           ))}
         </div>
       </section>
+
+      <section class="eq-bloco" aria-labelledby="s-kpi">
+        <h2 id="s-kpi">Cartões de número (KPI)</h2>
+        <p class="eq-nota">
+          Rótulo, valor, variação contra um período escrito por extenso (seta e texto, nunca só cor), minigráfico e link. {pn.intro}
+          Teclado: Tab chega ao minigráfico e as setas mostram cada valor. Há sempre "Ver como tabela".
+        </p>
+        <div class="eq-kpis">
+          {pn.kpis.map((k) => (
+            <CartaoKpi rotulo={k.rotulo} valor={k.valor} delta={k.delta as { valor: number; contra: string; melhorQuando: 'subir' | 'descer' | 'neutro' }} serie={k.serie} href={k.href} linkTexto={k.linkTexto} />
+          ))}
+        </div>
+      </section>
+
+      <section class="eq-bloco" aria-labelledby="s-graf">
+        <h2 id="s-graf">Gráficos e abas</h2>
+        <p class="eq-nota">
+          Gráficos de barras em SVG feitos no servidor. Passe o mouse ou use Tab e as setas para ver os valores (Esc fecha a dica). A legenda
+          aparece com 2 ou mais séries; com uma só, o gráfico usa o verde da marca. Os mesmos números estão em "Ver como tabela". Abas: setas,
+          Home e End.
+        </p>
+        <Abas grupo="graf" rotulo="Período do gráfico" abas={pn.abas}>
+          <div role="tabpanel" id="graf-p-semana" aria-labelledby="graf-a-semana" tabindex="0">
+            <GraficoBarras titulo={pn.graficos.semana.titulo} apoio={pn.graficos.semana.apoio} categorias={pn.graficos.semana.categorias} series={pn.graficos.semana.series} />
+          </div>
+          <div role="tabpanel" id="graf-p-mes" aria-labelledby="graf-a-mes" tabindex="0" hidden>
+            <GraficoBarras titulo={pn.graficos.mes.titulo} apoio={pn.graficos.mes.apoio} categorias={pn.graficos.mes.categorias} series={pn.graficos.mes.series} />
+          </div>
+        </Abas>
+        <GraficoBarras titulo={pn.graficos.uma.titulo} apoio={pn.graficos.uma.apoio} categorias={pn.graficos.uma.categorias} series={pn.graficos.uma.series} />
+      </section>
+
+      <section class="eq-bloco" aria-labelledby="s-tab2">
+        <h2 id="s-tab2">Tabela ordenável com filtro rápido</h2>
+        <p class="eq-nota">
+          Cabeçalho com botão e <code>aria-sort</code> (número, data e texto em português). "Filtrar nesta lista" esconde linhas na hora, sem
+          enviar nada, e diz "N de M". Opt-in por tabela.
+        </p>
+        <TabelaDados id="tab-clientes" legenda={pn.tabela.legenda} colunas={pn.tabela.colunas as never} linhas={pn.tabela.linhas} pilulas={pn.pilulas} ordenavel filtroRapido />
+      </section>
+
+      <section class="eq-bloco" aria-labelledby="s-toast">
+        <h2 id="s-toast">Avisos de resultado (toast)</h2>
+        <p class="eq-nota">
+          Aparecem num canto, são lidos com educação (<code>role="status"</code>), têm botão Fechar e não somem sozinhos. No máximo 4 de cada vez.
+        </p>
+        <div class="eq-acoes">
+          {pn.toasts.map((t) => <button type="button" class="eq-bt" data-eq-toast={t.tom} data-eq-toast-texto={t.texto}>{t.rotulo}</button>)}
+        </div>
+      </section>
+
+      <section class="eq-bloco" aria-labelledby="s-lado">
+        <h2 id="s-lado">Menu lateral recolhível</h2>
+        <p class="eq-nota">O botão recolhe o menu para só os ícones (os nomes continuam para o leitor de tela). O estado não é guardado.</p>
+        <div class="eq-mini" data-eq-lateral-raiz>
+          <div class="eq-mini-lado">
+            <button type="button" class="eq-lado-bt" data-eq-lateral-alternar aria-expanded="true" aria-controls="eq-mini-menu">
+              <span class="eq-lado-seta" aria-hidden="true"></span><span class="sr-only">Menu lateral</span>
+            </button>
+            <nav class="eq-menu" id="eq-mini-menu" aria-label="Menu de exemplo">
+              <ul>
+                <li><a href="#s-lado" aria-current="page"><Icon name="solar:home-2-linear" size={19} /><span>Início</span></a></li>
+                <li><a href="#s-kpi"><Icon name="solar:chat-round-dots-linear" size={19} /><span>Chamados</span></a></li>
+                <li><a href="#s-ficha-cliente"><Icon name="solar:user-id-linear" size={19} /><span>Clientes</span></a></li>
+              </ul>
+            </nav>
+          </div>
+          <p class="eq-nota">Área de conteúdo do exemplo.</p>
+        </div>
+      </section>
+
+      <section class="eq-bloco" aria-labelledby="s-ficha-cliente">
+        <h2 id="s-ficha-cliente">Ficha do cliente (cartão interativo)</h2>
+        <p class="eq-nota">
+          Um cartão com tudo do cliente: cabeçalho com plano e situação, "Copiar" (com aviso), abas Conta, Assinatura, Plugin e Histórico
+          (setas), seções que abrem e uma linha do tempo. Os botões de ação só mostram um resultado de exemplo. Será usada na tela de Clientes.
+        </p>
+        <FichaCliente grupo="fc" cliente={pn.cliente} />
+      </section>
     </main>
+    <Toasts />
 
     <DialogoMotivo
       id="dlg-motivo-recusar"
@@ -263,6 +351,18 @@ const e = dados.estados;
   import { iniciarTabelas } from '../../scripts/equipe/tabela';
   import { iniciarDialogos } from '../../scripts/equipe/dialogo';
   import { iniciarTema } from '../../scripts/equipe/tema';
+  import { iniciarFiltrosRapidos } from '../../scripts/equipe/filtro-rapido';
+  import { iniciarToasts } from '../../scripts/equipe/toast';
+  import { iniciarAbas } from '../../scripts/equipe/abas';
+  import { iniciarGraficos } from '../../scripts/equipe/grafico';
+  import { iniciarLateral } from '../../scripts/equipe/lateral';
+  import { iniciarFichasCliente } from '../../scripts/equipe/ficha-cliente';
+  iniciarFiltrosRapidos();
+  iniciarToasts();
+  iniciarAbas();
+  iniciarGraficos();
+  iniciarLateral();
+  iniciarFichasCliente();
   iniciarTabelas();
   iniciarDialogos();
   iniciarTema();

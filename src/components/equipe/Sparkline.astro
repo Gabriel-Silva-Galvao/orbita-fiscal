@@ -1,0 +1,67 @@
+---
+/**
+ * Minigráfico de tendência (PLAN-011, passo A): linha de 2 px com área a 10% e ponto final de 8 px, desenhado NO SERVIDOR como
+ * SVG a partir dos valores de exemplo. A dica (hover e setas) é ligada por `scripts/equipe/grafico.ts`; a tabela "Ver como tabela"
+ * é o caminho que não depende de dica nem de cor. Uma série só: usa --brand, sem legenda.
+ */
+import { caminhoLinha, caminhoArea, escalar } from '../../scripts/equipe/grafico';
+
+interface Props {
+  valores: number[];
+  /** Um rótulo por ponto (ex.: "01/12"). */
+  rotulos: string[];
+  /** Nome da série (ex.: "Chamados abertos"). */
+  serie: string;
+  /** Título da tabela alternativa. */
+  titulo?: string;
+  tabela?: boolean;
+}
+const { valores, rotulos, serie, titulo = serie, tabela = true } = Astro.props;
+const L = 160;
+const A = 44;
+const px = 6;
+const n = valores.length;
+const min = Math.min(...valores);
+const max = Math.max(...valores);
+const xs = valores.map((_, i) => escalar(i, 0, Math.max(1, n - 1), px, L - px));
+const ys = valores.map((v) => escalar(v, min, max, A - 8, 8));
+const fmt = (v: number) => v.toLocaleString('pt-BR');
+const nome = rotulos.length === n ? rotulos : valores.map((_, i) => String(i + 1));
+---
+
+{n > 0 && (
+  <figure class="eq-graf eq-spark" data-eq-grafico data-series={JSON.stringify([serie])}>
+    <div
+      class="eq-graf-area"
+      data-eq-grafico-area
+      tabindex="0"
+      role="group"
+      aria-label={`${titulo}: ${n} pontos, de ${fmt(valores[0])} a ${fmt(valores[n - 1])}. Use as setas para ver cada valor.`}
+    >
+      <svg viewBox={`0 0 ${L} ${A}`} aria-hidden="true" focusable="false">
+        <path class="eq-area" d={caminhoArea(xs, ys, A - 4)} />
+        <path class="eq-linha" d={caminhoLinha(xs, ys)} />
+        {valores.map((v, i) => (
+          <g data-eq-ponto data-x={xs[i]} data-y={ys[i]} data-rotulo={nome[i]} data-valores={JSON.stringify([fmt(v)])}>
+            <circle class={i === n - 1 ? 'eq-marca eq-fim' : 'eq-marca'} cx={xs[i]} cy={ys[i]} r="4" />
+          </g>
+        ))}
+      </svg>
+      <div class="eq-dica" data-eq-dica aria-live="polite" hidden></div>
+    </div>
+    {tabela && (
+      <details class="eq-graf-tabela">
+        <summary>Ver como tabela</summary>
+        <table class="eq-tab">
+          <caption>{titulo}</caption>
+          <thead>
+            <tr><th scope="col">Ponto</th><th scope="col">{serie}</th></tr>
+          </thead>
+          <tbody>
+            {valores.map((v, i) => <tr><th scope="row">{nome[i]}</th><td>{fmt(v)}</td></tr>)}
+          </tbody>
+        </table>
+      </details>
+    )}
+  </figure>
+)}

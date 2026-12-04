@@ -1,0 +1,18 @@
+---
+/**
+ * "Filtrar nesta lista" (PLAN-011, passo A): campo que esconde as linhas da tabela `tabela` que não casam. Só no navegador;
+ * o campo NÃO está num formulário e nada é enviado. A contagem "N de M" fica numa região `aria-live`.
+ */
+interface Props {
+  /** Id da tabela filtrada. */
+  tabela: string;
+  total: number;
+}
+const { tabela, total } = Astro.props;
+---
+
+<div class="eq-filtro-rapido" data-eq-filtro-rapido>
+  <label for={`${tabela}-fr`}>Filtrar nesta lista</label>
+  <input id={`${tabela}-fr`} type="search" data-eq-filtrar={tabela} autocomplete="off" maxlength="80" placeholder="Digite parte do nome, e-mail ou id" />
+  <p class="eq-contagem" role="status" aria-live="polite" data-eq-contagem>{total} de {total}</p>
+</div>

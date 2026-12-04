@@ -5,13 +5,14 @@
  */
 
 export type Direcao = 'ascending' | 'descending';
-export type TipoColuna = 'texto' | 'numero';
+export type TipoColuna = 'texto' | 'numero' | 'data';
 
 /** Compara dois valores já em texto. Números por valor; texto por ordem do português, sem diferenciar acento ou caixa. */
 export function comparar(a: string, b: string, tipo: TipoColuna): number {
-  if (tipo === 'numero') {
-    const na = Number(a);
-    const nb = Number(b);
+  if (tipo === 'numero' || tipo === 'data') {
+    // Data: texto ISO (AAAA-MM-DD ou com hora) vira milissegundos; inválida fica antes de todas.
+    const na = tipo === 'data' ? Date.parse(a) : Number(a);
+    const nb = tipo === 'data' ? Date.parse(b) : Number(b);
     const va = Number.isFinite(na) ? na : Number.NEGATIVE_INFINITY;
     const vb = Number.isFinite(nb) ? nb : Number.NEGATIVE_INFINITY;
     return va === vb ? 0 : va < vb ? -1 : 1;
@@ -46,7 +47,7 @@ function iniciarTabela(tabela: HTMLTableElement): void {
       const indice = cabecas.indexOf(th);
       if (indice < 0) return;
       const direcao = proximaDirecao(th.getAttribute('aria-sort'));
-      const tipo: TipoColuna = botao.dataset.eqOrdenar === 'numero' ? 'numero' : 'texto';
+      const tipo: TipoColuna = botao.dataset.eqOrdenar === 'numero' ? 'numero' : botao.dataset.eqOrdenar === 'data' ? 'data' : 'texto';
       const linhas = Array.from(corpo.rows);
       const ordenadas = ordenar(linhas, (l) => l.cells[indice]?.dataset.valor ?? l.cells[indice]?.textContent ?? '', tipo, direcao);
       ordenadas.forEach((l) => corpo.appendChild(l));

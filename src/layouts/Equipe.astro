@@ -21,6 +21,7 @@ import MenuLateral from '../components/equipe/MenuLateral.astro';
 import BarraTopo from '../components/equipe/BarraTopo.astro';
 import VerComo from '../components/equipe/VerComo.astro';
 import AvisoSessao from '../components/equipe/AvisoSessao.astro';
+import Toasts from '../components/equipe/Toasts.astro';
 import { modoReal } from '../scripts/equipe-api';
 import { ROTAS_EQUIPE, rotaDe } from '../equipe/rotas.mjs';
 import { visaoDaRequisicao, itensDoMenu, podeAbrir, comVisao, type Area } from '../scripts/equipe/visao';
@@ -29,8 +30,22 @@ interface Props {
   titulo: string;
   /** Perguntas em aberto sobre esta tela, mostradas no fim para a discussão. */
   decidir?: string[];
+  /** Uma linha dizendo para que serve a tela (padrão: a do mapa `RESUMOS`, pelo id do menu). */
+  resumo?: string;
 }
-const { titulo, decidir = [] } = Astro.props;
+const { titulo, decidir = [], resumo } = Astro.props;
+// Uma linha por tela, sob o título (visual de dashboard, passo A): para que serve esta página.
+const RESUMOS: Record<string, string> = {
+  inicio: 'O que pede atenção agora: números da fila e os chamados esperando há mais tempo.',
+  chamados: 'Fila de chamados: escolha um para ler a conversa e responder ao cliente.',
+  clientes: 'Busque um cliente pelo e-mail completo ou pelo id para ver a conta, a assinatura e o histórico.',
+  reembolsos: 'Pedidos de reembolso em análise: aprove ou recuse com motivo registrado.',
+  painel: 'Visão geral da operação: números e tendências do período.',
+  'admin-clientes': 'Contas de clientes, com ações de administração que ficam na auditoria.',
+  equipe: 'Quem tem acesso à área da equipe e com qual papel.',
+  auditoria: 'Registro de tudo que a equipe fez, na ordem em que aconteceu.',
+  seguranca: 'Sinais de segurança e tentativas de acesso para revisar.',
+};
 
 const real = modoReal();
 // Q-P3: a visão vem da URL, por lista fechada; com sessão real, sempre "suporte" (Q-P5).
@@ -69,14 +84,17 @@ const avisoAdminNoSuporte = visao === 'admin' && area === 'suporte' && !!rota;
 ---
 
 <Base title={`${titulo} · Equipe Órbita`} description="Área da equipe (estrutura para discussão)." noindex>
-  <div class="eq eq-moldura" data-equipe data-visao={visao} data-area={area} data-real={real ? '' : undefined}>
+  <div class="eq eq-moldura" data-eq-lateral-raiz data-equipe data-visao={visao} data-area={area} data-real={real ? '' : undefined}>
     <aside class="eq-lado" aria-label="Área da equipe">
+      <button type="button" class="eq-lado-bt" data-eq-lateral-alternar aria-expanded="true" aria-controls="eq-menu-lateral">
+        <span class="eq-lado-seta" aria-hidden="true"></span><span class="sr-only">Menu lateral</span>
+      </button>
       <div class="eq-logo"><Logo /><span class="eq-tag">Equipe</span></div>
-      <MenuLateral itens={itens} atual={rota?.menu?.id ?? ''} grupo={ROTULO_AREA[areaDoMenu]} />
+      <div id="eq-menu-lateral"><MenuLateral itens={itens} atual={rota?.menu?.id ?? ''} grupo={ROTULO_AREA[areaDoMenu]} /></div>
       {real ? (
         <button type="button" class="eq-sair" data-sair><Icon name="solar:logout-2-linear" size={18} /> <span>Sair</span></button>
       ) : (
-        <a class="eq-sair" href="/equipe/entrar"><Icon name="solar:logout-2-linear" size={18} /> Sair</a>
+        <a class="eq-sair" href="/equipe/entrar"><Icon name="solar:logout-2-linear" size={18} /> <span>Sair</span></a>
       )}
     </aside>
 
@@ -119,6 +137,7 @@ const avisoAdminNoSuporte = visao === 'admin' && area === 'suporte' && !!rota;
       </nav>
       <header class="eq-topo">
         <h1>{pode ? titulo : 'Seu papel não abre esta tela'}</h1>
+        {pode && (resumo ?? RESUMOS[rota?.menu?.id ?? '']) && <p class="eq-resumo">{resumo ?? RESUMOS[rota?.menu?.id ?? '']}</p>}
       </header>
       <main id="conteudo" class="eq-main" tabindex="-1" data-conteudo hidden={real}>
         {pode ? (
@@ -139,6 +158,7 @@ const avisoAdminNoSuporte = visao === 'admin' && area === 'suporte' && !!rota;
       )}
     </div>
     <AvisoSessao />
+    <Toasts />
   </div>
 </Base>
 
@@ -147,6 +167,12 @@ const avisoAdminNoSuporte = visao === 'admin' && area === 'suporte' && !!rota;
   import { iniciarTema } from '../scripts/equipe/tema';
   import { iniciarAvisoSessao } from '../scripts/equipe/aviso-sessao';
   import { iniciarAtalhos } from '../scripts/equipe/atalhos';
+  import { iniciarLateral } from '../scripts/equipe/lateral';
+  import { iniciarToasts } from '../scripts/equipe/toast';
+  import { iniciarAbas } from '../scripts/equipe/abas';
+  import { iniciarGraficos } from '../scripts/equipe/grafico';
+  import { iniciarFiltrosRapidos } from '../scripts/equipe/filtro-rapido';
+  import { iniciarFichasCliente } from '../scripts/equipe/ficha-cliente';
 
   const NOMES: Record<string, string> = { suporte: 'Suporte', financeiro: 'Financeiro', admin: 'Admin' };
   const root = document.querySelector<HTMLElement>('[data-equipe]')!;
@@ -186,6 +212,13 @@ const avisoAdminNoSuporte = visao === 'admin' && area === 'suporte' && !!rota;
   iniciarTema();
   iniciarAvisoSessao();
   iniciarAtalhos();
+  // Peças compartilhadas (passo A): cada uma só liga o que a página trouxe (atributos data-eq-*).
+  iniciarLateral();
+  iniciarToasts();
+  iniciarAbas();
+  iniciarGraficos();
+  iniciarFiltrosRapidos();
+  iniciarFichasCliente();
   // Formulários de demonstração: nunca enviam.
   document.querySelectorAll('form[data-demo]').forEach((f) => f.addEventListener('submit', (e) => e.preventDefault()));
 </script>

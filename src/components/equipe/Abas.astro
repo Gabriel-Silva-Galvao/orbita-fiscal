@@ -1,0 +1,32 @@
+---
+/**
+ * Abas em controle segmentado (PLAN-011, passo A): `role="tablist"`, setas/Home/End (script `abas.ts`), ativação automática.
+ * Os painéis ficam no slot e o chamador escreve, para cada aba `id`:
+ *   <div role="tabpanel" id={`${grupo}-p-${id}`} aria-labelledby={`${grupo}-a-${id}`} hidden={id !== inicial} tabindex="0">
+ * Sem JavaScript, o painel inicial continua visível e os outros ficam escondidos (o conteúdo vem no HTML).
+ */
+interface Props {
+  grupo: string;
+  rotulo: string;
+  abas: { id: string; rotulo: string }[];
+  inicial?: string;
+}
+const { grupo, rotulo, abas, inicial = abas[0]?.id } = Astro.props;
+---
+
+<div class="eq-abas" data-eq-abas>
+  <div class="eq-abas-lista" role="tablist" aria-label={rotulo}>
+    {abas.map((a) => (
+      <button
+        type="button"
+        role="tab"
+        class="eq-aba"
+        id={`${grupo}-a-${a.id}`}
+        aria-controls={`${grupo}-p-${a.id}`}
+        aria-selected={a.id === inicial ? 'true' : 'false'}
+        tabindex={a.id === inicial ? 0 : -1}
+      >{a.rotulo}</button>
+    ))}
+  </div>
+  <slot />
+</div>

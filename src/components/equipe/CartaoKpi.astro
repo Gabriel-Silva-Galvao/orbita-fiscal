@@ -1,0 +1,41 @@
+---
+/**
+ * Cartão de número (KPI) (PLAN-011, passo A): rótulo, valor grande, variação contra o período anterior com SETA e TEXTO (nunca só
+ * cor), minigráfico opcional e link opcional ("Ver ..."). O contexto ("vs. semana passada") é sempre escrito.
+ */
+import Sparkline from './Sparkline.astro';
+import { textoDelta, tomDoDelta } from '../../scripts/equipe/grafico';
+
+interface Props {
+  rotulo: string;
+  valor: string;
+  delta?: {
+    /** Variação em %, com sinal. */
+    valor: number;
+    /** Contra o quê (ex.: "vs. semana passada"). */
+    contra: string;
+    /** O que é melhor para esta métrica. */
+    melhorQuando: 'subir' | 'descer' | 'neutro';
+  };
+  serie?: { valores: number[]; rotulos: string[]; nome: string };
+  href?: string;
+  /** Texto do link (ex.: "Ver chamados abertos"). */
+  linkTexto?: string;
+}
+const { rotulo, valor, delta, serie, href, linkTexto } = Astro.props;
+const d = delta ? textoDelta(delta.valor) : undefined;
+const tom = d && delta ? tomDoDelta(d.sentido, delta.melhorQuando) : 'neutro';
+---
+
+<article class="eq-kpi">
+  <p class="eq-kpi-rotulo">{rotulo}</p>
+  <p class="eq-kpi-valor">{valor}</p>
+  {d && delta && (
+    <p class="eq-kpi-delta" data-tom={tom} data-sentido={d.sentido}>
+      <span class="eq-kpi-seta" aria-hidden="true">{d.seta}</span>
+      <span><span class="sr-only">{d.palavra} </span>{d.texto} {delta.contra}</span>
+    </p>
+  )}
+  {serie && <Sparkline valores={serie.valores} rotulos={serie.rotulos} serie={serie.nome} titulo={`${rotulo}: ${serie.nome}`} />}
+  {href && linkTexto && <a class="eq-kpi-link" href={href}>{linkTexto}</a>}
+</article>

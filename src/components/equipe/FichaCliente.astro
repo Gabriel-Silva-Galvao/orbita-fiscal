@@ -1,0 +1,124 @@
+---
+/**
+ * Ficha do cliente interativa (PLAN-011, passo A; será usada na tela 6, Clientes). UM cartão com tudo do cliente:
+ * cabeçalho (nome, plano, situação com forma e texto), "Copiar" do e-mail e do id (toast), abas Conta, Assinatura, Plugin e
+ * Histórico (setas), seções que abrem e fecham (`details`) e uma área de ações cujos botões só mostram um resultado de exemplo.
+ * Dados fictícios (@exemplo.com.br). Valores entram só por `{}` (escapado). Scripts: `abas.ts`, `ficha-cliente.ts`, `toast.ts`.
+ */
+import Abas from './Abas.astro';
+import Pilula from './Pilula.astro';
+
+interface Campo {
+  rotulo: string;
+  valor: string;
+}
+interface Props {
+  grupo: string;
+  cliente: {
+    id: string;
+    nome: string;
+    email: string;
+    plano: string;
+    situacao: { rotulo: string; tom: string; forma: string };
+    conta: { principais: Campo[]; secoes: { titulo: string; campos: Campo[] }[] };
+    assinatura: { principais: Campo[]; secoes: { titulo: string; campos: Campo[] }[] };
+    plugin: { principais: Campo[]; secoes: { titulo: string; campos: Campo[] }[] };
+    historico: { quando: string; texto: string; forma: string }[];
+    acoes: { rotulo: string; resultado: string; perigo?: boolean }[];
+  };
+}
+const { grupo, cliente: c } = Astro.props;
+const ABAS = [
+  { id: 'conta', rotulo: 'Conta' },
+  { id: 'assinatura', rotulo: 'Assinatura' },
+  { id: 'plugin', rotulo: 'Plugin' },
+  { id: 'historico', rotulo: 'Histórico' },
+];
+const blocos = { conta: c.conta, assinatura: c.assinatura, plugin: c.plugin };
+---
+
+<article class="eq-ficha-cliente" data-eq-ficha-cliente aria-labelledby={`${grupo}-nome`}>
+  <header class="eq-fc-cab">
+    <div class="eq-fc-quem">
+      <h3 id={`${grupo}-nome`} class="eq-t-h2">{c.nome}</h3>
+      <p class="eq-lista-h">
+        <span class="eq-fc-plano">Plano {c.plano}</span>
+        <Pilula rotulo={c.situacao.rotulo} tom={c.situacao.tom} forma={c.situacao.forma} />
+      </p>
+    </div>
+    <dl class="eq-fc-ids">
+      <div>
+        <dt>E-mail</dt>
+        <dd>
+          <span class="eq-mono eq-livre" id={`${grupo}-email`}>{c.email}</span>
+          <button type="button" class="eq-bt" data-eq-copiar={`${grupo}-email`} data-eq-copiar-rotulo="E-mail" aria-label={`Copiar o e-mail de ${c.nome}`}>Copiar</button>
+        </dd>
+      </div>
+      <div>
+        <dt>Id</dt>
+        <dd>
+          <span class="eq-mono" id={`${grupo}-id`}>{c.id}</span>
+          <button type="button" class="eq-bt" data-eq-copiar={`${grupo}-id`} data-eq-copiar-rotulo="Id" aria-label={`Copiar o id de ${c.nome}`}>Copiar</button>
+        </dd>
+      </div>
+    </dl>
+    <div class="eq-fc-reserva">
+      <label class="sr-only" for={`${grupo}-reserva`}>Valor para copiar com Ctrl+C</label>
+      <input id={`${grupo}-reserva`} class="eq-fc-reserva-campo" type="text" readonly hidden data-eq-copiar-reserva />
+    </div>
+  </header>
+
+  <Abas grupo={grupo} rotulo={`Dados de ${c.nome}`} abas={ABAS}>
+    {(['conta', 'assinatura', 'plugin'] as const).map((id) => (
+      <div role="tabpanel" id={`${grupo}-p-${id}`} aria-labelledby={`${grupo}-a-${id}`} hidden={id !== 'conta'} tabindex="0" class="eq-fc-painel">
+        <dl class="eq-ficha">
+          {blocos[id].principais.map((f) => (
+            <>
+              <dt>{f.rotulo}</dt>
+              <dd><span class="eq-livre">{f.valor}</span></dd>
+            </>
+          ))}
+        </dl>
+        {blocos[id].secoes.map((s) => (
+          <details class="eq-fc-secao" data-eq-secao>
+            <summary>{s.titulo}</summary>
+            <dl class="eq-ficha">
+              {s.campos.map((f) => (
+                <>
+                  <dt>{f.rotulo}</dt>
+                  <dd><span class="eq-livre">{f.valor}</span></dd>
+                </>
+              ))}
+            </dl>
+          </details>
+        ))}
+        {id === 'conta' && <button type="button" class="eq-bt" data-eq-expandir>Expandir tudo</button>}
+      </div>
+    ))}
+    <div role="tabpanel" id={`${grupo}-p-historico`} aria-labelledby={`${grupo}-a-historico`} hidden tabindex="0" class="eq-fc-painel">
+      <ol class="eq-linha-tempo">
+        {c.historico.map((h) => (
+          <li>
+            <span class="eq-pil-m" data-forma={h.forma} aria-hidden="true"></span>
+            <time class="eq-mono">{h.quando}</time>
+            <span>{h.texto}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  </Abas>
+
+  <footer class="eq-fc-acoes">
+    <p class="eq-rotulo">Ações (exemplo: nada é feito de verdade)</p>
+    <div class="eq-acoes">
+      {c.acoes.map((a, i) => (
+        <button
+          type="button"
+          class:list={['eq-bt', { perigo: a.perigo, principal: i === 0 && !a.perigo }]}
+          data-eq-toast={a.perigo ? 'erro' : 'ok'}
+          data-eq-toast-texto={a.resultado}
+        >{a.rotulo}</button>
+      ))}
+    </div>
+  </footer>
+</article>
