@@ -6,14 +6,21 @@ Login em TRÊS fases (padrão ARES-SEC-022, RNF-01: nenhum scrypt dentro de `BEG
 
 1. Reserva curta (uma transação): confere o limite por IP e o bloqueio/limite da conta NA REDE DE ORIGEM e GRAVA a tentativa.
    Gravar antes de verificar faz o limite valer também entre processos e pedidos simultâneos (no máximo `equipe_limite_conta`
-   tentativas por conta+área+rede e `equipe_limite_ip` por IP na janela, mesmo que todas estejam "em voo").
+   tentativas por conta+área+rede e `equipe_limite_ip` por IP na janela, mesmo que todas estejam "em voo"). Também grava uma linha
+   PROVISÓRIA (`_CHAVE_PROVISORIA`, ARES-SEC-048) que nenhuma busca lê: ela existe só para a fase 3 de todo pedido mudar uma linha.
 2. Fora de qualquer transação: scrypt (contra o hash real ou contra `SENHA_FICTICIA`), TOTP e hash do código de
-   recuperação, SEMPRE calculados (mesmo com senha errada ou e-mail inexistente), para o tempo ser parecido.
+   recuperação, SEMPRE calculados (mesmo com senha errada ou e-mail inexistente). O CPU das fases 1 e 2 é parecido entre os
+   caminhos; o que separava a senha certa da errada era a escrita da fase 3, que agora é a mesma (item 3).
 3. Finalização curta (uma transação): sucesso = reconfere que o fator da conta+área não foi trancado entre a fase 1 e agora
-   (ARES-SEC-047), consome o passo TOTP ou o código (UPDATE atômico + rowcount), apaga as tentativas da conta NA REDE, cria a
-   sessão (token novo, ip, aparelho) e grava a auditoria na MESMA transação. Falha = se esta foi a que chegou ao limite,
-   bloqueia a conta NAQUELA REDE, audita `bloqueou_conta` e enfileira o aviso aos Admins (DN-10); e, se a senha estava certa e o
-   segundo fator foi recusado, conta no orçamento do fator (abaixo) e, ao chegar a `equipe_limite_fator`, tranca a conta+área.
+   (ARES-SEC-047), consome o passo TOTP ou o código (UPDATE atômico + rowcount), apaga as tentativas da conta NA REDE e a
+   provisória, cria a sessão (token novo, ip, aparelho) e grava a auditoria na MESMA transação. Falha = se esta foi a que chegou
+   ao limite, bloqueia a conta NAQUELA REDE, audita `bloqueou_conta` e enfileira o aviso aos Admins (DN-10); e, se a senha estava
+   certa e o segundo fator foi recusado, a provisória vira a linha do orçamento do fator (abaixo) e, ao chegar a
+   `equipe_limite_fator`, tranca a conta+área.
+   ARES-SEC-048: abaixo dos limites, TODO 401 (e-mail inexistente, senha errada, código errado, rede ou fator trancado, corrida
+   perdida, sessão morta na reautenticação) muda EXATAMENTE uma linha na fase 3 (a provisória, convertida ou apagada) e faz um
+   COMMIT com escrita; só a tentativa que faz cair um limite (bloqueio da rede, teto, bloqueio do fator) escreve mais. A
+   contagem do fator também roda em toda falha de membro real, mesmo quando a tentativa não conta.
 
 Respostas: e-mail inexistente, senha errada, código errado, conta bloqueada pelo limite da conta e corrida perdida pelo
 passo/código dão TODOS o mesmo 401 `credenciais_invalidas` (nada revela se o e-mail existe nem se a conta está bloqueada).
@@ -36,7 +43,8 @@ do `desbloquear`, que não muda). Só conta a tentativa com a senha CERTA e o se
 formato, código de recuperação errado ou fora de formato, passo repetido ou corrida perdida; na reautenticação, o TOTP errado
 (na área da sessão). Senha errada e e-mail inexistente NUNCA o tocam (o anônimo continua sem trancar ninguém: SEC-046), e a
 senha certa com o código certo vindo de uma rede já bloqueada também não (o código nem chega a ser aceito). Ao chegar a
-`equipe_limite_fator` (10) na janela, a conta+área fica trancada em TODAS as redes por `equipe_bloqueio_s` (linha em
+`equipe_limite_fator` (10) na janela (a linha do contador nasce como a provisória da fase 1 e só vira a do fator na fase 3, quando
+a tentativa conta: ARES-SEC-048), a conta+área fica trancada em TODAS as redes por `equipe_bloqueio_s` (linha em
 `equipe_bloqueios` com a mesma chave e `avisado_em` NULL, para ficar fora da deduplicação do e-mail por rede), o contador zera,
 audita `bloqueou_conta_fator` e enfileira UM e-mail `equipe_bloqueio_fator` só aos Admins. A resposta é o mesmo 401. A fase 1
 trata o fator trancado como a rede trancada; a fase 3 RECONFERE dentro da transação, para as tentativas em voo de muitas redes
@@ -208,6 +216,11 @@ def _chave_do_fator(chave_teto: str | None) -> str | None:
     return f"{chave_teto}/{_sha('fator')}" if chave_teto else None
 
 
+# ARES-SEC-048: nenhuma busca lê esta chave (`_contar` e `_bloqueada` usam chave exata; ela não tem o sufixo `/sha("fator")` nem o
+# prefixo de nenhuma conta, então o `desbloquear` também não a toca). Existe só para a fase 3 de todo pedido mudar uma linha.
+_CHAVE_PROVISORIA = _sha("provisoria:login-equipe")
+
+
 def _exigir_fora_de_transacao(banco: Banco) -> None:
     # Sob a trava do banco (como `registro._recusar_transacao_aberta`): uma transação aberta por OUTRA thread do mesmo
     # processo não pode virar um RuntimeError aqui; a trava faz o pedido esperar. Só a transação da própria thread conta.
@@ -235,6 +248,7 @@ class _Reserva:
     chave_teto: str | None = None  # `sha(conta:<id>:<área>)`, só para membro real: o teto que soma as redes (só avisa)
     id_teto: int | None = None  # linha do teto gravada por esta tentativa (desfeita no acerto)
     chave_fator: str | None = None  # `sha(conta:<id>:<área>)/sha("fator")`, só para membro real: o orçamento do segundo fator (SEC-047)
+    id_provisoria: int | None = None  # linha provisória gravada por esta tentativa (SEC-048): a fase 3 a fecha, uma linha em todo caminho
 
 
 def _reservar(banco: Banco, *, chave_conta: str, ip: str | None, agora: float, lim: _Limites, chave_teto: str | None = None,
@@ -243,9 +257,12 @@ def _reservar(banco: Banco, *, chave_conta: str, ip: str | None, agora: float, l
     folga NESTA REDE, a da conta+rede. Conta+rede já bloqueada ou já no limite: não grava (não empurra o desbloqueio) e a
     tentativa vai falhar. Com `chave_teto` (membro real), grava também a linha do teto da conta+área, que NUNCA recusa. Com
     `chave_fator` (membro real), a conta+área trancada pelo orçamento do segundo fator (ARES-SEC-047) conta como bloqueada em
-    qualquer rede: a tentativa não grava a linha da rede e vai falhar. Aqui não se conta o fator: a senha ainda não foi conferida."""
+    qualquer rede: a tentativa não grava a linha da rede e vai falhar. Aqui não se conta o fator: a senha ainda não foi conferida.
+    Em todo pedido que não deu 429, grava também UMA linha provisória (`_CHAVE_PROVISORIA`, `tipo='conta'`, ARES-SEC-048), qualquer
+    que seja o estado de bloqueio: a fase 3 a converte na linha do fator ou a apaga, para mudar uma linha em todo caminho."""
     chave_ip = _sha("ip:" + (_limpo(ip, 64) or "?"))
     id_teto = None
+    id_provisoria = None
     with transacao(banco) as con:
         if _bloqueada(con, chave_ip, agora) or _contar(con, chave_ip, "ip", agora, lim.janela) >= lim.ip:
             estourou_ip = True
@@ -264,12 +281,16 @@ def _reservar(banco: Banco, *, chave_conta: str, ip: str | None, agora: float, l
                 id_teto = con.execute(
                     "INSERT INTO equipe_tentativas (chave_hash, tipo, quando) VALUES (?, 'ip', ?)", (chave_teto, agora)
                 ).lastrowid
+            # ARES-SEC-048: a linha provisória; nenhuma contagem a lê. A fase 3 a fecha (UPDATE para o fator ou DELETE).
+            id_provisoria = con.execute(
+                "INSERT INTO equipe_tentativas (chave_hash, tipo, quando) VALUES (?, 'conta', ?)", (_CHAVE_PROVISORIA, agora)
+            ).lastrowid
             # `conta_bloqueada` por limite (sem linha em equipe_bloqueios) é a corrida de tentativas em voo: quem fecha a
             # 5ª falha cria o bloqueio na fase 3.
     if estourou_ip:
         log.warning("login da equipe: limite por IP atingido")
         raise _muitas_tentativas()
-    return _Reserva(chave_conta, chave_ip, conta_bloqueada, chave_teto, id_teto, chave_fator)
+    return _Reserva(chave_conta, chave_ip, conta_bloqueada, chave_teto, id_teto, chave_fator, id_provisoria)
 
 
 def _enfileirar_email(con, destino: str, assunto: str, texto: str, tipo: str, agora: float) -> None:
@@ -296,6 +317,24 @@ def _auditar(con, membro: dict | None, acao: str, ip: str | None, aparelho: str 
     )
 
 
+def _fechar_provisoria(con, reserva: _Reserva, chave_se_conta: str | None) -> None:
+    """ARES-SEC-048: fecha a linha provisória da fase 1 com UM comando, em todo caminho da fase 3. Com `chave_se_conta` (a tentativa
+    conta no orçamento do fator) a linha vira a do fator (`UPDATE ... WHERE id = ?`); sem ela, é apagada (`DELETE ... WHERE id = ?`).
+    Sempre muda exatamente uma linha, para a escrita (e o COMMIT) da fase 3 não depender da senha nem do estado de bloqueio."""
+    if reserva.id_provisoria is None:
+        return
+    if chave_se_conta is None:
+        con.execute("DELETE FROM equipe_tentativas WHERE id = ?", (reserva.id_provisoria,))
+    else:
+        con.execute("UPDATE equipe_tentativas SET chave_hash = ? WHERE id = ?", (chave_se_conta, reserva.id_provisoria))
+
+
+def _contar_fator(con, chave_fator: str, agora: float, janela: int) -> int:
+    """ARES-SEC-047: quantas tentativas do orçamento do segundo fator a conta+área tem na janela. Roda em toda falha de membro real
+    (ARES-SEC-048), contando ou não a tentativa, para o trabalho da fase 3 não depender da senha."""
+    return _contar(con, chave_fator, "conta", agora, janela)
+
+
 def _registrar_falha(con, reserva: _Reserva, membro: dict | None, ip, aparelho, agora: float, lim: _Limites, area: str,
                      fator_recusado: bool = False) -> None:
     """Fase 3, caminho de falha. (1) Se a conta chegou ao limite NESTA REDE na janela, bloqueia a rede (uma vez só), zera a
@@ -304,7 +343,10 @@ def _registrar_falha(con, reserva: _Reserva, membro: dict | None, ip, aparelho, 
     (um e-mail por janela) e audita `alertou_tentativas`; NÃO bloqueia. (3) ARES-SEC-047: com `fator_recusado` (membro real, senha
     CERTA e segundo fator recusado) e o fator ainda não trancado, grava uma linha do orçamento do fator; ao chegar a
     `lim.fator`, tranca a conta+área em TODAS as redes por `lim.bloqueio` (`avisado_em` NULL), zera o contador, audita
-    `bloqueou_conta_fator` e avisa só os Admins (um e-mail por bloqueio). Senha errada e e-mail inexistente nunca passam por (3)."""
+    `bloqueou_conta_fator` e avisa só os Admins (um e-mail por bloqueio). Senha errada e e-mail inexistente nunca passam por (3).
+    (4) ARES-SEC-048: em TODO caminho fecha a linha provisória da fase 1 com um só comando (vira a linha do fator quando a
+    tentativa conta em (3); senão é apagada) e, para membro real, roda a contagem do fator mesmo quando a tentativa não conta:
+    abaixo dos limites, a fase 3 muda exatamente uma linha em qualquer falha."""
     n = _contar(con, reserva.chave_conta, "conta", agora, lim.janela)
     if n >= lim.conta and not _bloqueada(con, reserva.chave_conta, agora):
         avisado_em = None
@@ -351,9 +393,11 @@ def _registrar_falha(con, reserva: _Reserva, membro: dict | None, ip, aparelho, 
                 "equipe_alerta", agora,
             )
             log.warning("conta da equipe com muitas tentativas de entrada")
-    if membro and fator_recusado and reserva.chave_fator and not _bloqueada(con, reserva.chave_fator, agora):
-        con.execute("INSERT INTO equipe_tentativas (chave_hash, tipo, quando) VALUES (?, 'conta', ?)", (reserva.chave_fator, agora))
-        if _contar(con, reserva.chave_fator, "conta", agora, lim.janela) >= lim.fator:
+    contar = bool(membro and fator_recusado and reserva.chave_fator and not _bloqueada(con, reserva.chave_fator, agora))
+    _fechar_provisoria(con, reserva, reserva.chave_fator if contar else None)
+    if membro and reserva.chave_fator:
+        no_limite = _contar_fator(con, reserva.chave_fator, agora, lim.janela) >= lim.fator
+        if contar and no_limite:
             con.execute(
                 "INSERT OR REPLACE INTO equipe_bloqueios (chave_hash, ate, avisado_em) VALUES (?, ?, NULL)",
                 (reserva.chave_fator, agora + lim.bloqueio),
@@ -371,11 +415,13 @@ def _registrar_falha(con, reserva: _Reserva, membro: dict | None, ip, aparelho, 
 
 
 def _limpar_tentativas_da_conta(con, reserva: _Reserva) -> None:
-    """Acerto: zera a contagem da rede e desfaz a reserva do teto desta tentativa (como `falhas_por_email.desfazer`). NÃO apaga o
-    orçamento do segundo fator (ARES-SEC-047, D-R9): quem acerta no meio não devolve chutes a quem tem a senha; as linhas vencem com a janela."""
+    """Acerto: zera a contagem da rede, desfaz a reserva do teto desta tentativa (como `falhas_por_email.desfazer`) e apaga a linha
+    provisória da fase 1 (ARES-SEC-048). NÃO apaga o orçamento do segundo fator (ARES-SEC-047, D-R9): quem acerta no meio não
+    devolve chutes a quem tem a senha; as linhas vencem com a janela."""
     con.execute("DELETE FROM equipe_tentativas WHERE chave_hash = ? AND tipo = 'conta'", (reserva.chave_conta,))
     if reserva.id_teto is not None:
         con.execute("DELETE FROM equipe_tentativas WHERE id = ?", (reserva.id_teto,))
+    _fechar_provisoria(con, reserva, None)
 
 
 def inserir_sessao(con, *, equipe_id: str, area: str, token: str, agora: float, ip: str | None, aparelho: str | None,
@@ -565,6 +611,7 @@ def reautenticar(banco: Banco, *, token: str, senha: str, codigo: str, ip: str |
         consumiu = tentou and totp.registrar_passo(con, membro["id"], passo)
         if not _sessao_viva(s, agora):
             sem_sessao = True
+            _fechar_provisoria(con, reserva, None)  # ARES-SEC-048: o mesmo trabalho da fase 3 também quando a sessão morreu
         elif consumiu:
             _limpar_tentativas_da_conta(con, reserva)
             novo = secrets.token_urlsafe(32)
@@ -660,8 +707,10 @@ def desbloquear_conta(banco: Banco, *, equipe_id: str) -> None:
     está ativo (404 `membro_inexistente`), apaga de `equipe_bloqueios` e de `equipe_tentativas` TODA linha cujo prefixo de 64 hex
     (`substr(chave_hash, 1, 64)`) é `sha(conta:<id>:<área>)` de qualquer área, qualquer que seja o `tipo`: as chaves por rede
     (`.../sha(rede:...)`), as linhas do teto (`tipo='ip'`, chave só de 64 hex) e o marcador do aviso do teto (ARES-SEC-046), e
-    audita `desbloqueou_conta` (`papel="servidor"`, sem motivo, D-05). Não toca as linhas por IP (`sha(ip:...)`), nem as de
-    outro membro ou de e-mail inexistente (outro prefixo), nem o fator, os códigos de recuperação ou as sessões. Quem bloqueou
+    audita `desbloqueou_conta` (`papel="servidor"`, sem motivo, D-05). Apaga também o bloqueio e o contador do segundo fator
+    (`sha(conta:<id>:<área>)/sha("fator")`, ARES-SEC-047: o prefixo de 64 hex é o mesmo); não troca o app autenticador
+    (`equipe_fator`), os códigos de recuperação nem as sessões. Não toca as linhas por IP (`sha(ip:...)`), a linha provisória do
+    login (ARES-SEC-048) nem as de outro membro ou de e-mail inexistente (outro prefixo). Quem bloqueou
     pode bloquear de novo: isto não corrige a causa, só destrava. O instante vem do banco (como em toda auditoria)."""
     _exigir_fora_de_transacao(banco)
     prefixos = [(_sha(f"conta:{equipe_id}:{area}"),) for area in AREAS]  # uma por área ("suporte" e "admin")

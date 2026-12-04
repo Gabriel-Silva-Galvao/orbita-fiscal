@@ -15,9 +15,10 @@ os três comandos conferem a chave antes de abrir o banco, `desbloquear` também
   roda já tem acesso à máquina e ao banco). Troca o fator (o app velho para de valer), emite 10 códigos novos (os velhos são
   apagados), apaga TODAS as sessões do membro e audita. Também exige o código do app novo.
 * `desbloquear` (ARES-QA-070): saída de emergência para o membro bloqueado por erros de senha ou código. Não pede senha nem
-  código. Apaga, numa só transação, os bloqueios, as tentativas, o teto e o marcador do aviso da conta nas DUAS áreas e em
-  TODAS as redes, e audita `desbloqueou_conta` (`papel="servidor"`). Não toca o limite por IP, outros membros, o fator, os
-  códigos de recuperação nem as sessões. Quem errou pode bloquear de novo.
+  código. Apaga, numa só transação, os bloqueios, as tentativas, o teto, o marcador do aviso e o bloqueio e o contador do
+  segundo fator (ARES-SEC-047) da conta nas DUAS áreas e em TODAS as redes, e audita `desbloqueou_conta` (`papel="servidor"`).
+  Não toca o limite por IP, outros membros, o app autenticador (`equipe_fator`), os códigos de recuperação nem as sessões.
+  Quem errou pode bloquear de novo.
 
 Saída: segredo, QR e códigos só vão para a saída padrão; a senha só é lida do terminal. Mensagens de recusa (sem segredos e sem
 o e-mail) vão para a saída de erro, em português. Código de saída 0 = feito; 1 = recusado; 2 = uso errado. Este módulo nunca

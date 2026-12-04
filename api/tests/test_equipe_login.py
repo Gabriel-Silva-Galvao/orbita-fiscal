@@ -1139,3 +1139,297 @@ def test_tempo_parecido_para_email_inexistente_e_senha_errada(equipe_semeada):
     errada = [mede(lambda i=i: entrar_ok(i)) for i in range(4)]
     a, b = statistics.median(desconhecido), statistics.median(errada)
     assert 0.33 < a / b < 3.0, (a, b)
+
+
+# --- ARES-SEC-048: a fase 3 de todo 401 faz o MESMO trabalho (ciclo 3, 04/12/2026) -------------------------------------------
+# Antes, a fase 3 da "senha certa + segundo fator recusado" gravava uma linha (COMMIT com escrita, ~1,6 ms) e a da senha errada, a
+# do e-mail inexistente, a da rede trancada e a do fator trancado não gravavam nada (~45 us): o tempo separava a senha certa da
+# errada (CWE-208). Agora, abaixo dos limites, toda falha muda EXATAMENTE 1 linha na fase 3 (a linha provisória da fase 1,
+# convertida ou apagada). Os testes só usam símbolos que já existiam: `ide.transacao`, `ide._verificar_credenciais` e
+# `rotinas.limpar_login_equipe`. A medida é `con.total_changes` por transação (o mesmo instrumento do V1c).
+
+def medir_fases(eq, monkeypatch, fn):
+    """Roda `fn` com `ide.transacao` trocada por um invólucro que guarda, a cada transação confirmada, quantas linhas ela mudou
+    (`con.total_changes` depois menos antes). Devolve `(linhas_mudadas_por_fase, resultado(fn))`: a fase 1 é o item 0, a fase 3 o
+    último."""
+    from contextlib import contextmanager
+
+    original = ide.transacao
+    fases: list[int] = []
+
+    @contextmanager
+    def espia(banco):
+        antes = banco.con.total_changes
+        with original(banco) as con:
+            yield con
+        fases.append(banco.con.total_changes - antes)
+
+    with monkeypatch.context() as m:
+        m.setattr(ide, "transacao", espia)
+        res = resultado(fn)
+    return fases, res
+
+
+def depois_da_fase_2(monkeypatch, acao):
+    """Roda `acao()` logo depois do scrypt e do TOTP (fase 2), antes da fase 3: o 'entre a fase 1 e a 3' dos testes."""
+    original = ide._verificar_credenciais
+
+    def envolto(*a, **k):
+        r = original(*a, **k)
+        acao()
+        return r
+
+    monkeypatch.setattr(ide, "_verificar_credenciais", envolto)
+
+
+def linhas_fora_do_desenho(eq, ips) -> list[dict]:
+    """Linhas de `equipe_tentativas` que não são de IP, de rede (`.../sha(rede:..)`), do teto (64 hex da conta+área) nem do fator
+    (`.../sha("fator")`): sobra aqui qualquer linha provisória que ninguém fechou."""
+    conhecidas = {sha("ip:" + ip) for ip in ips} | {sha(f"conta:{i}:{a}") for i in ("a1", "f1", "s1") for a in ("suporte", "admin")}
+    return [t for t in eq.banco.todos("SELECT * FROM equipe_tentativas") if "/" not in t["chave_hash"] and t["chave_hash"] not in conhecidas]
+
+
+CASOS_ENTRAR_401 = [
+    "email_inexistente",
+    "senha_errada_codigo_certo",
+    "senha_errada_codigo_errado",
+    "totp_errado",
+    "totp_fora_de_formato",
+    "passo_repetido",
+    "recuperacao_errada",
+    "recuperacao_fora_de_formato",
+    "corrida_perdida",
+    "rede_trancada_senha_errada",
+    "rede_trancada_codigo_certo",
+    "rede_trancada_codigo_errado",
+    "fator_trancado_senha_errada",
+    "fator_trancado_codigo_certo",
+    "fator_trancado_codigo_errado",
+    "email_inexistente_rede_trancada",
+    "membro_removido_antes_da_fase_1",
+    "membro_removido_entre_as_fases",
+]
+
+
+def preparar_entrar(eq, monkeypatch, caso):
+    """Prepara o estado do caso (ANTES de ligar o espião) e devolve a chamada que será medida."""
+    t = AGORA + 100
+    if caso == "email_inexistente":
+        return lambda: entrar(eq, email="fantasma@orbita.test", agora=t)
+    if caso == "senha_errada_codigo_certo":
+        return lambda: entrar(eq, "s1", agora=t, senha=ERRADA)
+    if caso == "senha_errada_codigo_errado":
+        return lambda: entrar(eq, "s1", agora=t, senha=ERRADA, codigo=codigo_errado(eq, "s1", t))
+    if caso == "totp_errado":
+        return lambda: entrar(eq, "s1", agora=t, codigo=codigo_errado(eq, "s1", t))
+    if caso == "totp_fora_de_formato":
+        return lambda: entrar(eq, "s1", agora=t, codigo="12ab56")
+    if caso == "passo_repetido":
+        usado = eq.codigo("s1", AGORA)
+        entrar(eq, "s1", agora=AGORA, codigo=usado)  # gasta o passo
+        return lambda: entrar(eq, "s1", agora=AGORA + 1, codigo=usado)
+    if caso == "recuperacao_errada":
+        return lambda: entrar(eq, "s1", agora=t, recuperacao="AAAA-BBBB-CCCC-DDDD")
+    if caso == "recuperacao_fora_de_formato":
+        return lambda: entrar(eq, "s1", agora=t, recuperacao="isto não é um código")
+    if caso == "corrida_perdida":
+        monkeypatch.setattr(ide.totp, "registrar_passo", lambda con, eid, passo: False)  # outro processo gastou o passo antes
+        return lambda: entrar(eq, "s1", agora=t)
+    if caso.startswith("rede_trancada_"):
+        errar(eq, "s1", 5, ip=IP, inicio=AGORA)  # a rede de IP fica trancada (5 senhas erradas)
+        if caso.endswith("senha_errada"):
+            return lambda: entrar(eq, "s1", agora=AGORA + 10, senha=ERRADA)
+        if caso.endswith("codigo_certo"):
+            return lambda: entrar(eq, "s1", agora=AGORA + 10)
+        return lambda: entrar(eq, "s1", agora=AGORA + 10, codigo=codigo_errado(eq, "s1", AGORA + 10))
+    if caso.startswith("fator_trancado_"):
+        errar_fator(eq, "s1", dez_redes(), inicio=AGORA)  # 10 chutes de 10 redes: o fator da conta+área fica trancado
+        ip, u = ip_da_rede(11), AGORA + 20
+        if caso.endswith("senha_errada"):
+            return lambda: entrar(eq, "s1", ip=ip, agora=u, senha=ERRADA)
+        if caso.endswith("codigo_certo"):
+            return lambda: entrar(eq, "s1", ip=ip, agora=u)
+        return lambda: entrar(eq, "s1", ip=ip, agora=u, codigo=codigo_errado(eq, "s1", u))
+    if caso == "email_inexistente_rede_trancada":
+        for i in range(5):
+            assert resultado(lambda: entrar(eq, email="fantasma@orbita.test", agora=AGORA + i)) == (401, "credenciais_invalidas")
+        return lambda: entrar(eq, email="fantasma@orbita.test", agora=AGORA + 10)
+    if caso == "membro_removido_antes_da_fase_1":
+        eq.banco.executar("UPDATE equipe SET removido_em = datetime('now') WHERE id = 's1'")
+        return lambda: entrar(eq, "s1", agora=t)
+    assert caso == "membro_removido_entre_as_fases", caso
+    depois_da_fase_2(monkeypatch, lambda: eq.banco.executar("UPDATE equipe SET removido_em = datetime('now') WHERE id = 's1'"))
+    return lambda: entrar(eq, "s1", agora=t)
+
+
+@pytest.mark.parametrize("caso", CASOS_ENTRAR_401)
+def test_ares_sec_048_fase_3_de_todo_401_muda_uma_linha(equipe_semeada, monkeypatch, caso):
+    eq = equipe_semeada
+    fn = preparar_entrar(eq, monkeypatch, caso)
+    fases, res = medir_fases(eq, monkeypatch, fn)
+    assert res == (401, "credenciais_invalidas"), res  # a resposta é a de sempre
+    assert len(fases) == 2, fases  # fase 1 (reserva) e fase 3 (finalização)
+    assert fases[1] == 1, (caso, fases)  # mesma escrita, mesmo COMMIT com escrita, em toda falha
+
+
+CASOS_REAUTENTICAR_401 = [
+    ("senha_errada", "credenciais_invalidas"),
+    ("totp_errado", "credenciais_invalidas"),
+    ("totp_fora_de_formato", "credenciais_invalidas"),
+    ("passo_repetido", "credenciais_invalidas"),
+    ("corrida_perdida", "credenciais_invalidas"),
+    ("rede_trancada_codigo_certo", "credenciais_invalidas"),
+    ("rede_trancada_codigo_errado", "credenciais_invalidas"),
+    ("fator_trancado", "credenciais_invalidas"),
+    ("sessao_morta_entre_as_fases", "sem_sessao_equipe"),
+    ("membro_removido_entre_as_fases", "sem_sessao_equipe"),
+]
+
+
+def preparar_reautenticar(eq, monkeypatch, caso):
+    r = entrar(eq, "a1", agora=AGORA)
+    t = AGORA + 40
+    if caso == "senha_errada":
+        return lambda: reauth(eq, r.token, agora=t, senha=ERRADA)
+    if caso == "totp_errado":
+        return lambda: reauth(eq, r.token, agora=t, codigo=codigo_errado(eq, "a1", t))
+    if caso == "totp_fora_de_formato":
+        return lambda: reauth(eq, r.token, agora=t, codigo="12ab56")
+    if caso == "passo_repetido":
+        return lambda: reauth(eq, r.token, agora=AGORA + 5, codigo=eq.codigo("a1", AGORA))  # o código do login
+    if caso == "corrida_perdida":
+        monkeypatch.setattr(ide.totp, "registrar_passo", lambda con, eid, passo: False)
+        return lambda: reauth(eq, r.token, agora=t)
+    if caso.startswith("rede_trancada_"):
+        for i in range(5):  # a rede de IP fica trancada por 5 senhas erradas na reautenticação
+            assert resultado(lambda: reauth(eq, r.token, agora=AGORA + 10 + i, senha=ERRADA)) == (401, "credenciais_invalidas")
+        if caso.endswith("codigo_certo"):
+            return lambda: reauth(eq, r.token, agora=t)
+        return lambda: reauth(eq, r.token, agora=t, codigo=codigo_errado(eq, "a1", t))
+    if caso == "fator_trancado":
+        for i, ip in enumerate(dez_redes()):  # 10 chutes de 10 redes: o fator da conta+área da SESSÃO fica trancado
+            u = AGORA + 10 + i
+            assert resultado(lambda: reauth(eq, r.token, agora=u, ip=ip, codigo=codigo_errado(eq, "a1", u))) == (401, "credenciais_invalidas")
+        return lambda: reauth(eq, r.token, agora=AGORA + 100, ip=ip_da_rede(11))
+    if caso == "sessao_morta_entre_as_fases":
+        depois_da_fase_2(monkeypatch, lambda: eq.banco.executar("DELETE FROM equipe_sessoes"))
+        return lambda: reauth(eq, r.token, agora=t)
+    assert caso == "membro_removido_entre_as_fases", caso
+    depois_da_fase_2(monkeypatch, lambda: eq.banco.executar("UPDATE equipe SET removido_em = datetime('now') WHERE id = 'a1'"))
+    return lambda: reauth(eq, r.token, agora=t)
+
+
+@pytest.mark.parametrize("caso,codigo_esperado", CASOS_REAUTENTICAR_401, ids=[c for c, _ in CASOS_REAUTENTICAR_401])
+def test_ares_sec_048_reautenticar_fase_3_de_todo_401_muda_uma_linha(equipe_semeada, monkeypatch, caso, codigo_esperado):
+    eq = equipe_semeada
+    fn = preparar_reautenticar(eq, monkeypatch, caso)
+    fases, res = medir_fases(eq, monkeypatch, fn)
+    assert res == (401, codigo_esperado), res
+    assert len(fases) == 2, fases
+    assert fases[1] == 1, (caso, fases)
+
+
+def test_ares_sec_048_fase_1_igual_por_estado(equipe_semeada, monkeypatch):
+    """A fase 1 não depende da senha: membro livre = 4 linhas em todo caminho (IP, rede, teto, provisória); membro com a rede ou o
+    fator trancado = 3 (sem a linha da rede); e-mail inexistente = a do membro MENOS 1 (sem o teto, D-R14)."""
+    eq = equipe_semeada
+    f1 = lambda fn: medir_fases(eq, monkeypatch, fn)  # noqa: E731
+    obtido: dict[str, tuple] = {}
+
+    # membro livre, uma rede nova por caso (nenhuma chega a 5)
+    obtido["livre_senha_errada"] = f1(lambda: entrar(eq, "s1", ip=ip_da_rede(1), agora=AGORA + 1, senha=ERRADA))
+    obtido["livre_totp_errado"] = f1(lambda: entrar(eq, "s1", ip=ip_da_rede(2), agora=AGORA + 2, codigo=codigo_errado(eq, "s1", AGORA + 2)))
+    obtido["livre_recuperacao_errada"] = f1(lambda: entrar(eq, "s1", ip=ip_da_rede(3), agora=AGORA + 3, recuperacao="AAAA-BBBB-CCCC-DDDD"))
+    r = entrar(eq, "a1", ip=ip_da_rede(4), agora=AGORA + 4)
+    obtido["livre_reautenticar"] = f1(lambda: reauth(eq, r.token, agora=AGORA + 50, ip=ip_da_rede(5), senha=ERRADA))
+    obtido["email_inexistente_livre"] = f1(lambda: entrar(eq, email="fantasma@orbita.test", ip=ip_da_rede(6), agora=AGORA + 6))
+
+    # membro com a rede trancada, com o fator trancado e e-mail inexistente com a rede trancada
+    errar(eq, "s1", 5, ip=ip_da_rede(7), inicio=AGORA + 100)
+    obtido["rede_trancada"] = f1(lambda: entrar(eq, "s1", ip=ip_da_rede(7), agora=AGORA + 120))
+    errar_fator(eq, "f1", dez_redes(20), inicio=AGORA + 200)
+    obtido["fator_trancado"] = f1(lambda: entrar(eq, "f1", ip=ip_da_rede(40), agora=AGORA + 230))
+    for i in range(5):
+        assert resultado(lambda: entrar(eq, email="fantasma@orbita.test", ip=ip_da_rede(8), agora=AGORA + 300 + i)) == (401, "credenciais_invalidas")
+    obtido["email_inexistente_trancado"] = f1(lambda: entrar(eq, email="fantasma@orbita.test", ip=ip_da_rede(8), agora=AGORA + 320))
+
+    assert all(len(fases) == 2 and res == (401, "credenciais_invalidas") for fases, res in obtido.values()), obtido
+    assert {k: fases[0] for k, (fases, _) in obtido.items()} == {
+        "livre_senha_errada": 4, "livre_totp_errado": 4, "livre_recuperacao_errada": 4, "livre_reautenticar": 4,
+        "email_inexistente_livre": 3,
+        "rede_trancada": 3, "fator_trancado": 3,
+        "email_inexistente_trancado": 2,
+    }
+
+
+def test_ares_sec_048_linha_provisoria_orfa_vence_na_limpeza(equipe_semeada, monkeypatch):
+    """Se o processo cai (ou a fase 2 levanta erro) entre as fases, a linha provisória fica órfã: nenhuma busca a lê, e a limpeza de
+    30 dias (`rotinas.limpar_login_equipe`, por `quando`) a apaga."""
+    from app import rotinas
+
+    eq = equipe_semeada
+
+    def quebra(*a, **k):
+        raise RuntimeError("falha simulada na fase 2")
+
+    monkeypatch.setattr(ide, "_verificar_credenciais", quebra)
+    with pytest.raises(RuntimeError):
+        entrar(eq, "s1", agora=AGORA)
+    assert len(linhas_fora_do_desenho(eq, [IP])) == 1  # só a provisória: IP, rede e teto são das buscas, e o fator não foi tocado
+    assert linhas_do_fator(eq) == 0
+    rotinas.limpar_login_equipe(eq.banco, AGORA + 29 * 86400)
+    assert len(linhas_fora_do_desenho(eq, [IP])) == 1  # ainda não venceu
+    rotinas.limpar_login_equipe(eq.banco, AGORA + 31 * 86400)
+    assert linhas_fora_do_desenho(eq, [IP]) == [] and eq.banco.todos("SELECT * FROM equipe_tentativas") == []
+
+
+def test_ares_sec_048_eventos_de_limite_sao_os_unicos_que_mudam_mais(equipe_semeada, monkeypatch):
+    """T-a (5ª falha da rede, em W, R e E) e T-c (10ª tentativa contada do fator, em R) mudam mais de 1 linha na fase 3; as
+    tentativas 1..4 e 1..9 mudam exatamente 1 (D-R15: documenta o desenho, não o iguala)."""
+    eq = equipe_semeada
+    ips = {"W": ip_da_rede(1), "R": ip_da_rede(2), "E": ip_da_rede(3)}
+
+    def tentativa(tipo, k):
+        t = AGORA + k
+        if tipo == "W":
+            fn = lambda: entrar(eq, "s1", ip=ips["W"], agora=t, senha=ERRADA)  # noqa: E731
+        elif tipo == "R":
+            fn = lambda: entrar(eq, "s1", ip=ips["R"], agora=t, codigo=codigo_errado(eq, "s1", t))  # noqa: E731
+        else:
+            fn = lambda: entrar(eq, email="fantasma@orbita.test", ip=ips["E"], agora=t)  # noqa: E731
+        fases, res = medir_fases(eq, monkeypatch, fn)
+        assert res == (401, "credenciais_invalidas") and len(fases) == 2, (tipo, k, fases, res)
+        return fases[1]
+
+    for tipo in ("W", "R", "E"):
+        assert [tentativa(tipo, k) for k in range(1, 5)] == [1, 1, 1, 1], tipo
+        assert tentativa(tipo, 5) > 1, tipo  # T-a: grava o bloqueio, apaga as 5 linhas (e, no membro, audita e enfileira o aviso)
+
+    # T-c: 10 redes diferentes, senha certa e código errado, de um membro que nenhuma das de cima tocou
+    def contada(k):
+        t = AGORA + 100 + k
+        fases, res = medir_fases(eq, monkeypatch, lambda: entrar(eq, "f1", ip=ip_da_rede(10 + k), agora=t, codigo=codigo_errado(eq, "f1", t)))
+        assert res == (401, "credenciais_invalidas") and len(fases) == 2, (k, fases, res)
+        return fases[1]
+
+    assert [contada(k) for k in range(1, 10)] == [1] * 9
+    assert contada(10) > 1  # tranca o fator da conta+área em todas as redes, audita e avisa os Admins
+    assert len(bloqueios_do_fator(eq, "conta:f1:suporte")) == 1
+
+
+def test_ares_sec_048_nenhuma_linha_provisoria_fica_depois_do_pedido(equipe_semeada):
+    """Guarda: depois de qualquer pedido (W, R, E, acerto, reautenticação) as linhas que sobram são só de IP, rede, teto e fator."""
+    eq = equipe_semeada
+    ips = [IP, ip_da_rede(1), ip_da_rede(2)]
+    erro_de(lambda: entrar(eq, "s1", agora=AGORA, senha=ERRADA))  # W
+    assert linhas_fora_do_desenho(eq, ips) == []
+    erro_de(lambda: entrar(eq, "s1", ip=ip_da_rede(1), agora=AGORA + 1, codigo=codigo_errado(eq, "s1", AGORA + 1)))  # R
+    assert linhas_fora_do_desenho(eq, ips) == []
+    erro_de(lambda: entrar(eq, email="fantasma@orbita.test", ip=ip_da_rede(2), agora=AGORA + 2))  # E
+    assert linhas_fora_do_desenho(eq, ips) == []
+    r = entrar(eq, "a1", agora=AGORA + 40)  # acerto
+    assert linhas_fora_do_desenho(eq, ips) == []
+    erro_de(lambda: reauth(eq, r.token, agora=AGORA + 100, senha=ERRADA))  # reautenticação que falha
+    assert linhas_fora_do_desenho(eq, ips) == []
+    reauth(eq, r.token, agora=AGORA + 140)  # reautenticação que acerta
+    assert linhas_fora_do_desenho(eq, ips) == []

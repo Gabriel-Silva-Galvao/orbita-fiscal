@@ -74,7 +74,7 @@ corrigidas no ciclo 2 e a verificação do REVIEW-018 está pendente. As decisõ
    autenticador na v1**; chave física não existe (D-07). O mesmo código do app não vale duas vezes.
 3. Sem "lembrar de mim" e sem "lembrar este aparelho".
 4. **Tudo numa só requisição** (DN-04): e-mail, senha e código seguem juntos; a tela pode mostrar em duas etapas, mas a
-   API só decide no fim. A resposta e o tempo são iguais para e-mail inexistente, senha errada e código errado.
+   API só decide no fim. A resposta é igual, e a API faz o mesmo trabalho em todos os casos (o scrypt sempre roda e a finalização grava uma linha em toda tentativa); só a tentativa que faz cair um limite faz mais (ARES-SEC-048).
 
 **Sessão**
 - 30 minutos sem uso; no máximo 8 horas. Cada login ou reautenticação gera um token novo. Sair de todos os aparelhos ao

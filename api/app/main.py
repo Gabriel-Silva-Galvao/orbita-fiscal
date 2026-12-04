@@ -67,7 +67,7 @@ def create_app(store: Store | None = None, banco: Banco | None = None, asaas: As
     )
     # Por último = mais por fora: os cabeçalhos de segurança valem até para o preflight do CORS, que o CORSMiddleware
     # responde sozinho (200 e 400 "Disallowed CORS origin") sem chamar o resto da pilha (ARES-QA-082).
-    app.add_middleware(CabecalhosDeSeguranca, hsts=settings.cookie_secure)  # por fora: vale até para o 413 e o preflight
+    app.add_middleware(CabecalhosDeSeguranca, hsts=settings.cookie_secure)
     app.state.asaas = asaas or AsaasClient(settings.asaas_base_url, settings.asaas_api_key)
 
     # Passo 2 da preparação: erro das regras de negócio (app/servicos) vira a mesma resposta das HTTPException de antes.
