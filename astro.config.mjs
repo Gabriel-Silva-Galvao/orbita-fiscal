@@ -3,6 +3,7 @@ import { defineConfig, envField } from 'astro/config';
 import react from '@astrojs/react';
 import node from '@astrojs/node';
 import sitemap from '@astrojs/sitemap';
+import { equipeSoNoDev } from './src/equipe/rotas.mjs';
 
 // Plano A (24/11/2026): o site inteiro em Astro. Páginas públicas são estáticas; as rotas do
 // assinante declaram `prerender = false` e rodam no servidor Node. React entra só como ilha.
@@ -17,6 +18,8 @@ export default defineConfig({
     sitemap({
       filter: (page) => !/\/(conta|instalar|assinar|entrar|app|equipe)(\/|$)/.test(new URL(page).pathname),
     }),
+    // PLAN-011 (T1a): as telas da equipe (src/equipe/paginas) só são registradas no `astro dev`; o build nem as conhece.
+    equipeSoNoDev(),
   ],
   adapter: node({
     mode: 'standalone',

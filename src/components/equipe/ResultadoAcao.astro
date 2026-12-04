@@ -1,0 +1,31 @@
+---
+/**
+ * Resultado de ação (PLAN-011, tela 1): aviso NA PÁGINA que fica até ser dispensado (não é toast que some).
+ * Ex.: "Reembolso aprovado. Registrado na auditoria (linha 4821)."
+ * Renderiza a região `aria-live="polite"` (onde o script `dialogo.ts` coloca os resultados novos), os exemplos fixos e o
+ * `<template>` que o script clona (nenhum HTML é escrito por JavaScript).
+ */
+interface Props {
+  ok: string;
+  erro: string;
+}
+const { ok, erro } = Astro.props;
+---
+
+<div class="eq-resultados" aria-live="polite" data-eq-resultados>
+  <div class="eq-resultado" data-tom="ok">
+    <p>{ok}</p>
+    <button type="button" class="eq-bt" data-eq-dispensar>Dispensar</button>
+  </div>
+  <div class="eq-resultado" data-tom="erro">
+    <p>{erro}</p>
+    <button type="button" class="eq-bt" data-eq-dispensar>Dispensar</button>
+  </div>
+</div>
+
+<template data-eq-modelo-resultado>
+  <div class="eq-resultado" data-tom="ok">
+    <p data-eq-resultado-texto></p>
+    <button type="button" class="eq-bt" data-eq-dispensar>Dispensar</button>
+  </div>
+</template>

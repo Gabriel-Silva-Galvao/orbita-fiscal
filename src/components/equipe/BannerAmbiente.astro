@@ -1,0 +1,34 @@
+---
+/**
+ * Faixa "Dados de exemplo" (PLAN-011, tela 1). Fica no alto de toda tela da equipe enquanto os dados forem de exemplo.
+ * Traz o seletor "Estado" (`?estado=`, lista fechada): cada estado é um link comum, sem JavaScript.
+ * Em produção estas telas não existem (404): a faixa também não.
+ */
+interface Props {
+  /** Estado atual, já validado pela lista fechada. */
+  estado: string;
+  /** Caminho da própria página, sem query. */
+  caminho: string;
+  estados: ReadonlyArray<{ valor: string; rotulo: string }>;
+  /** Outros parâmetros da URL que não devem se perder ao trocar o estado. */
+  manter?: Record<string, string>;
+}
+const { estado, caminho, estados, manter = {} } = Astro.props;
+const href = (valor: string) => {
+  const q = new URLSearchParams({ ...manter });
+  if (valor !== 'normal') q.set('estado', valor);
+  const s = q.toString();
+  return s ? `${caminho}?${s}` : caminho;
+};
+---
+
+<div class="eq-faixa" role="note">
+  <p><strong>Dados de exemplo.</strong> Nada é real e nada é salvo. Esta página só abre no ambiente de desenvolvimento.</p>
+  <nav aria-label="Estado de exemplo da tela">
+    <ul>
+      {estados.map((e) => (
+        <li><a href={href(e.valor)} aria-current={e.valor === estado ? 'true' : undefined}>{e.rotulo}</a></li>
+      ))}
+    </ul>
+  </nav>
+</div>

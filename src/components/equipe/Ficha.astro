@@ -1,0 +1,54 @@
+---
+/**
+ * Ficha de dados (PLAN-011, tela 1): `<dl>` em duas colunas. Rótulo em `mute`, valor em `ink`.
+ * Valor ausente = "Não informado", nunca vazio. Campo sensível mostra o valor mascarado e um botão que abre o
+ * diálogo de motivo, com a legenda "Registrado ao revelar". Valores entram só por `{}` (escapado).
+ */
+import Pilula from './Pilula.astro';
+
+interface Campo {
+  rotulo: string;
+  valor?: string | null;
+  sensivel?: boolean;
+  pilula?: {
+    rotulo: string;
+    tom: string;
+    forma: string;
+  };
+}
+interface Props {
+  campos: Campo[];
+  /** Id do diálogo de motivo que o botão "Mostrar" abre (campo sensível). */
+  revelar?: string;
+  /** Nome acessível do botão, para o leitor de tela saber de qual campo se trata. */
+  nomeRevelar?: string;
+  /** `aria-labelledby` da lista. */
+  rotuladoPor: string;
+}
+const { campos, revelar, nomeRevelar = 'Mostrar o valor completo', rotuladoPor } = Astro.props;
+---
+
+<dl class="eq-ficha" aria-labelledby={rotuladoPor}>
+  {campos.map((c) => (
+    <>
+      <dt>{c.rotulo}</dt>
+      <dd>
+        {c.pilula ? (
+          <Pilula rotulo={c.pilula.rotulo} tom={c.pilula.tom} forma={c.pilula.forma} />
+        ) : c.valor ? (
+          <>
+            <span class="eq-livre">{c.valor}</span>
+            {c.sensivel && revelar && (
+              <>
+                <button type="button" class="eq-bt" data-eq-abrir={revelar} aria-label={nomeRevelar}>Mostrar</button>
+                <span class="eq-registra">Registrado ao revelar</span>
+              </>
+            )}
+          </>
+        ) : (
+          <span class="eq-vazio">Não informado</span>
+        )}
+      </dd>
+    </>
+  ))}
+</dl>

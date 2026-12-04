@@ -41,6 +41,8 @@ Tokens em `src/styles/tokens.css` (gerado de `tokens.json`; não edite à mão).
 
 - **A marca não tem vermelho.** Erro se diz com borda de 2 px em `--ink` mais o sinal "!" e uma frase, nunca só com
   cor (`src/styles/forms.css`). Atenção/aviso: tinta `--brand` translúcida ou o selo de alerta da equipe.
+  **Exceção (decisão D-11, 04/12/2026):** as telas da equipe usam um vermelho de perigo (`--danger`, com `--warn` e
+  `--info`) só dentro de `.eq`, em `src/styles/equipe.css`; no resto do produto continua valendo a regra acima.
 - Tinta translúcida: `color-mix(in srgb, var(--brand) N%, transparent)`, com N entre 10 e 22 (hover, aba ativa,
   seleção). Sombras com `color-mix` de `--ink`, não `rgb(0 0 0/…)`.
 - **Tema claro e escuro** seguem o sistema (`prefers-color-scheme`) e o seletor Automático/Claro/Escuro (`of-theme` no
@@ -226,6 +228,25 @@ Reaproveite antes de criar: `Button`, `Icon`, `Logo`, `Symbol`, `Photo`, `Caminh
 `<fieldset>` de rádios nativos, tabela equivalente para leitor de tela, fonte visível, movimento só com `html.anim`;
 script `src/scripts/comparativo-tarefas.ts`); layouts `Base`, `Portal`, `Focus`, `Equipe`, `Legal`;
 estilos `tokens.css`, `global.css`, `forms.css`; motor `src/scripts/motion.ts`; modal `equipe-modal.ts`.
+
+**Telas da equipe (PLAN-011, passo 1, só no `astro dev`).** Páginas em `src/equipe/paginas/`, rotas em
+`src/equipe/rotas.mjs` (a integração de `astro.config.mjs` as registra só em `command === 'dev'`). Componentes em
+`src/components/equipe/`, estilos em `src/styles/equipe.css` (tudo sob `.eq`), scripts puros em `src/scripts/equipe/`.
+Catálogo: `/equipe/componentes`.
+
+| Componente | O que é e regras |
+|---|---|
+| `Pilula` | situação = texto + marcador de forma (círculo, vazado, triângulo, losango; `aria-hidden`) + token (`--brand`, `--warn`, `--info`, `--danger`, `--mute`). Nunca só cor; um vocabulário por entidade. |
+| `Tabela` | `caption`, `th scope`, ordenação por botão com `aria-sort` (`tabela.ts`, estável, move as linhas existentes), filtro em lista fechada na URL, "Mostrando 1 a N" sem total, limite 50, primeira coluna é o link. Linha de 36 px (44 px abaixo de 768 px). |
+| `Ficha` | `<dl>` em duas colunas; ausente = "Não informado"; campo sensível mascarado, botão "Mostrar" abre o motivo, legenda "Registrado ao revelar". |
+| `DialogoMotivo` | `<dialog>` do padrão da seção 8: título é a ação, motivo de 3 a 300 com contador, chips, aviso "Fica na auditoria…", foco no campo, Esc, foco volta (`dialogo.ts`). |
+| `DialogoReauth` | senha + código por cima do motivo, "Vale 5 min", erro único ("Senha ou código incorretos."), retoma sem perder o motivo. |
+| `Estado` | vazio, carregando (esqueleto sem animação, `aria-busy`), erro (mensagem, código, "Tentar de novo"), sem permissão, conflito. |
+| `ResultadoAcao` | aviso na página (`aria-live="polite"`) que fica até ser dispensado; resultado novo vem de um `<template>` clonado. |
+| `BannerAmbiente` | faixa "Dados de exemplo" com o seletor "Estado" (`?estado=`, lista fechada). |
+
+Tokens `--warn`, `--danger` e `--info` existem só em `equipe.css` (bloco 1, Q-P7 aguardando o dono: opção A com vermelho ou
+opção B no padrão atual da marca); não estão em `tokens.json`. Tema: mesma chave `of-theme` do Portal e do `Base.astro`.
 
 Estrutura de página de aplicação: menu lateral de 248 a 264 px com itens de 40 a 42 px (atual com marcador de 3 px em
 `--brand`), cabeçalho de 72 px com o título da página em serifa 1.375rem, caminho "Órbita › Área › Página" no topo,

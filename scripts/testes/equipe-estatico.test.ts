@@ -1,0 +1,220 @@
+// Varredura estática das telas da equipe (PLAN-011, §8 e §9 item 1). Rodar: npm run test:site
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ler, listar } from './equipe-util.ts';
+
+const PAGINAS = listar('src/equipe/paginas', /\.astro$/);
+const ARQUIVOS = [
+  ...listar('src/equipe', /\.(astro|ts|mjs|json)$/),
+  ...listar('src/components/equipe', /\.astro$/),
+  ...listar('src/scripts/equipe', /\.ts$/),
+  ...listar('src/layouts/Equipe.astro'),
+];
+
+// Telas do protótipo anterior, só MOVIDAS para src/equipe/paginas na tela 1 (T1a). Elas são refeitas nas telas seguintes
+// do PLAN-011 e então saem desta lista. Cada exceção abaixo vale só para estes arquivos.
+const LEGADO = new Set([
+  'src/equipe/paginas/auditoria.astro',
+  'src/equipe/paginas/chamados.astro',
+  'src/equipe/paginas/clientes.astro',
+  'src/equipe/paginas/entrar.astro',
+  'src/equipe/paginas/index.astro',
+  'src/equipe/paginas/painel.astro',
+  'src/equipe/paginas/reembolsos.astro',
+  'src/equipe/paginas/seguranca.astro',
+  'src/equipe/paginas/time.astro',
+  'src/layouts/Equipe.astro',
+]);
+const NOVOS = ARQUIVOS.filter((f) => !LEGADO.has(f));
+
+/** Remove comentários de bloco/HTML/linha de um fonte antes das varreduras de API (o texto de comentário não executa). */
+const semComentarios = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--[\s\S]*?-->/g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+
+const conta = (t: string, re: RegExp) => (t.match(re) ?? []).length;
+
+test('a varredura enxerga arquivos (guarda contra glob vazio)', () => {
+  assert.ok(PAGINAS.length >= 10, `páginas: ${PAGINAS.length}`);
+  assert.ok(NOVOS.some((f) => f.includes('components/equipe')), 'sem componentes novos');
+  assert.ok(NOVOS.some((f) => f.includes('scripts/equipe')), 'sem scripts novos');
+  assert.ok(ARQUIVOS.includes('src/layouts/Equipe.astro'));
+});
+
+test('nenhum arquivo (inclusive legado) usa APIs que escrevem HTML (innerHTML, outerHTML, insertAdjacentHTML, document.write, set:html)', () => {
+  const RE = /innerHTML|outerHTML|insertAdjacentHTML|document\.write|set:html/;
+  for (const f of ARQUIVOS) assert.ok(!RE.test(semComentarios(ler(f))), `${f}: API de HTML proibida`);
+});
+
+test('nenhum arquivo usa is:inline', () => {
+  for (const f of ARQUIVOS) assert.ok(!/is:inline/.test(ler(f)), `${f}: is:inline proibido`);
+});
+
+test('arquivos novos não têm fetch(, XMLHttpRequest, WebSocket, EventSource nem sendBeacon', () => {
+  const RE = /fetch\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon/;
+  for (const f of NOVOS) assert.ok(!RE.test(semComentarios(ler(f))), `${f}: chamada de rede proibida`);
+});
+
+test('chamadas de rede nos arquivos legado ficam no baseline (nenhuma nova)', () => {
+  // Baseline medido na T1a: nenhum dos arquivos legado, incluindo Equipe.astro, chama fetch/XHR/WebSocket/EventSource/beacon
+  // (a API real entra por `equipe-api.ts`, fora desta varredura). Qualquer chamada nova faz este teste falhar.
+  const RE = /fetch\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon/g;
+  const total = [...LEGADO].reduce((n, f) => n + conta(semComentarios(ler(f)), RE), 0);
+  assert.equal(total, 0, `chamadas de rede nos arquivos legado: ${total} (baseline 0)`);
+  assert.equal(conta(semComentarios(ler('src/layouts/Equipe.astro')), RE), 0, 'Equipe.astro (baseline 0)');
+});
+
+test('equipe-api.ts é importado só pelos arquivos que já o importavam (Equipe.astro e entrar.astro)', () => {
+  const importadores = ARQUIVOS.filter((f) => /equipe-api/.test(semComentarios(ler(f)).replace(/^\s*\*.*$/gm, '')));
+  assert.deepEqual(importadores.sort(), ['src/equipe/paginas/entrar.astro', 'src/layouts/Equipe.astro']);
+});
+
+test('arquivos novos não têm URL externa https?://', () => {
+  for (const f of NOVOS) assert.ok(!/https?:\/\//.test(ler(f)), `${f}: URL externa`);
+});
+
+// EXCEÇÃO (legado): seguranca.astro tem um link para claude.ai (artefato do painel). Sai quando a tela 10 refizer a página.
+test('arquivos legado: a única URL externa é o link de seguranca.astro para claude.ai', () => {
+  const achadas = [...LEGADO].flatMap((f) => (ler(f).match(/https?:\/\/[^\s"'<>)]+/g) ?? []).map((u) => `${f} ${u}`));
+  assert.deepEqual(achadas, ['src/equipe/paginas/seguranca.astro https://claude.ai/artifact/HPpHTMdkdzKGD2T5Xr41d6']);
+});
+
+const RE_HEX = /(?<![\w&])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3})/g;
+
+test('arquivos novos não têm cor hexadecimal (cores vêm de var(--...); hex só em equipe.css)', () => {
+  for (const f of NOVOS) assert.deepEqual(ler(f).match(RE_HEX) ?? [], [], `${f}: hex de cor`);
+});
+
+// EXCEÇÃO (legado): #d98a00 (âmbar do protótipo) em chamados.astro e Equipe.astro, trocado por token na tela 4/12.
+test('arquivos legado: único hex é o âmbar #d98a00 do protótipo', () => {
+  const hex = [...LEGADO].flatMap((f) => (ler(f).match(/#[0-9a-fA-F]{6}\b/g) ?? []).map((h) => `${f} ${h.toLowerCase()}`));
+  assert.deepEqual(hex.sort(), ['src/equipe/paginas/chamados.astro #d98a00', 'src/layouts/Equipe.astro #d98a00']);
+});
+
+test('cada página nova tem exatamente um <h1', () => {
+  for (const f of PAGINAS.filter((p) => !LEGADO.has(p))) assert.equal(conta(ler(f), /<h1[\s>]/g), 1, `${f}: precisa de um <h1`);
+});
+
+// EXCEÇÃO (legado): as páginas movidas desenham o <h1> pelo layout Equipe.astro, não no arquivo da página.
+test('páginas legado: h1 vem do layout Equipe.astro (um só, nenhuma página repete)', () => {
+  assert.equal(conta(ler('src/layouts/Equipe.astro'), /<h1[\s>]/g) >= 1, true, 'layout sem <h1');
+  for (const f of PAGINAS.filter((p) => LEGADO.has(p))) {
+    const t = ler(f);
+    const proprios = conta(t, /<h1[\s>]/g);
+    const usaLayout = /layouts\/Equipe\.astro/.test(t);
+    assert.ok(proprios + (usaLayout ? 1 : 0) === 1 || proprios === 1, `${f}: h1 próprio=${proprios}, usa layout=${usaLayout}`);
+  }
+});
+
+/** Abre cada tag `<nome ...>` (atributos podem ter `>` dentro de {}), devolvendo o texto da tag. */
+function tags(t: string, nome: string): string[] {
+  const out: string[] = [];
+  const re = new RegExp(`<${nome}(?=[\\s>/])`, 'g');
+  for (let m = re.exec(t); m; m = re.exec(t)) {
+    let i = m.index + m[0].length;
+    let chaves = 0;
+    let aspas = '';
+    for (; i < t.length; i++) {
+      const c = t[i];
+      if (aspas) { if (c === aspas) aspas = ''; continue; }
+      if (c === '"' || c === "'") aspas = c;
+      else if (c === '{') chaves++;
+      else if (c === '}') chaves--;
+      else if (c === '>' && chaves <= 0) break;
+    }
+    out.push(t.slice(m.index, i + 1));
+  }
+  return out;
+}
+
+const FONTES_HTML = [...PAGINAS, ...listar('src/components/equipe', /\.astro$/)].filter((f) => !LEGADO.has(f));
+const FONTES_LEGADO = [...PAGINAS.filter((f) => LEGADO.has(f)), 'src/layouts/Equipe.astro'];
+
+test('toda <table> tem <caption> ou aria-label', () => {
+  for (const f of FONTES_HTML) {
+    const t = ler(f);
+    for (const tab of tags(t, 'table')) {
+      const depois = t.slice(t.indexOf(tab), t.indexOf('</table>', t.indexOf(tab)));
+      assert.ok(/aria-label/.test(tab) || /<caption[\s>]/.test(depois), `${f}: <table> sem caption/aria-label`);
+    }
+  }
+});
+
+test('todo <th> tem scope', () => {
+  for (const f of FONTES_HTML) for (const th of tags(ler(f), 'th')) assert.match(th, /\bscope=/, `${f}: ${th.slice(0, 60)}`);
+});
+
+test('todo <dialog> tem aria-labelledby', () => {
+  let n = 0;
+  for (const f of FONTES_HTML) for (const d of tags(ler(f), 'dialog')) {
+    n++;
+    assert.match(d, /aria-labelledby=/, `${f}: <dialog> sem aria-labelledby`);
+  }
+  assert.ok(n >= 2, 'esperava ao menos os 2 diálogos novos (motivo e reautenticação)');
+});
+
+test('todo input/select/textarea (exceto hidden) tem rótulo: for+id, aria-label(ledby) ou label que o envolve', () => {
+  for (const f of FONTES_HTML) {
+    const t = ler(f);
+    for (const nome of ['input', 'select', 'textarea']) {
+      for (const tag of tags(t, nome)) {
+        if (/type="hidden"/.test(tag)) continue;
+        const id = tag.match(/\bid=(?:"([^"]+)"|\{`([^`]+)`\})/);
+        const idTxt = id ? (id[1] ?? id[2]) : null;
+        const comAria = /aria-label(ledby)?=/.test(tag);
+        const comFor = idTxt ? new RegExp(`<label[^>]*for=(?:"|\\{\`)${idTxt.replace(/[$.*+?^()[\]{}|\\]/g, '\\$&')}`).test(t) : false;
+        const pos = t.indexOf(tag);
+        const abre = t.lastIndexOf('<label', pos);
+        const fecha = t.lastIndexOf('</label>', pos);
+        const envolvido = abre > fecha && abre >= 0;
+        assert.ok(comAria || comFor || envolvido, `${f}: <${nome}> sem rótulo: ${tag.slice(0, 80)}`);
+      }
+    }
+  }
+});
+
+// EXCEÇÃO (legado): time.astro cita "Chave física para o Admin: fora da v1" como DECISÃO (D-07), não como exigência.
+test('"chave física" não aparece como exigência (D-07): só a frase de decisão "fora da v1" em time.astro (legado)', () => {
+  for (const f of ARQUIVOS) {
+    const t = ler(f);
+    for (const m of t.matchAll(/chave f[ií]sica[^\n]*/gi)) {
+      assert.equal(f, 'src/equipe/paginas/time.astro', `${f}: "chave física" fora da exceção`);
+      assert.match(m[0], /fora da v1/, `${f}: "chave física" sem a ressalva "fora da v1"`);
+    }
+  }
+  for (const f of NOVOS) assert.ok(!/chave f[ií]sica/i.test(ler(f)), `${f}: "chave física" em arquivo novo`);
+});
+
+// Violações de acessibilidade no LEGADO (telas movidas, refeitas nas telas 2 a 11). A lista só pode ENCOLHER: uma violação
+// nova, ou uma a mais num arquivo, derruba o teste; quando uma tela é refeita ela sai de LEGADO e destas listas.
+function violacoesLegado(): string[] {
+  const v: string[] = [];
+  for (const f of FONTES_LEGADO) {
+    const t = ler(f);
+    for (const tab of tags(t, 'table')) {
+      const depois = t.slice(t.indexOf(tab), t.indexOf('</table>', t.indexOf(tab)));
+      if (!/aria-label/.test(tab) && !/<caption[\s>]/.test(depois)) v.push(`${f}: table sem caption/aria-label`);
+    }
+    for (const th of tags(t, 'th')) if (!/\bscope=/.test(th)) v.push(`${f}: th sem scope`);
+    for (const d of tags(t, 'dialog')) if (!/aria-labelledby=/.test(d)) v.push(`${f}: dialog sem aria-labelledby`);
+  }
+  return v.sort();
+}
+const LEGADO_CONHECIDO: Record<string, number> = {
+  'src/equipe/paginas/auditoria.astro: table sem caption/aria-label': 1,
+  'src/equipe/paginas/auditoria.astro: th sem scope': 5,
+  'src/equipe/paginas/chamados.astro: table sem caption/aria-label': 1,
+  'src/equipe/paginas/chamados.astro: th sem scope': 3,
+  'src/equipe/paginas/clientes.astro: table sem caption/aria-label': 1,
+  'src/equipe/paginas/clientes.astro: th sem scope': 3,
+  'src/equipe/paginas/index.astro: table sem caption/aria-label': 1,
+  'src/equipe/paginas/index.astro: th sem scope': 6,
+  'src/equipe/paginas/seguranca.astro: table sem caption/aria-label': 1,
+  'src/equipe/paginas/seguranca.astro: th sem scope': 4,
+  'src/equipe/paginas/time.astro: table sem caption/aria-label': 2,
+  'src/equipe/paginas/time.astro: th sem scope': 9,
+};
+
+test('legado: violações de tabela/th/dialog não passam do que já existia (lista só encolhe)', () => {
+  const atuais = violacoesLegado();
+  const contagem = (l: string[]) => l.reduce<Record<string, number>>((m, x) => ((m[x] = (m[x] ?? 0) + 1), m), {});
+  for (const [k, n] of Object.entries(contagem(atuais))) assert.ok((LEGADO_CONHECIDO[k] ?? 0) >= n, `violação nova no legado: ${k} (x${n}, conhecido x${LEGADO_CONHECIDO[k] ?? 0})`);
+});

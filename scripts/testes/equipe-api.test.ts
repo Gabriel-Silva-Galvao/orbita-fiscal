@@ -141,7 +141,7 @@ test('eu: GET /equipe/v1/eu; 401 vira erro com status 401', async () => {
 });
 
 test('entrar.astro: sem "chave física" (D-07); campos acessíveis; erro em role="alert"', () => {
-  const t = ler('src/pages/equipe/entrar.astro');
+  const t = ler('src/equipe/paginas/entrar.astro');
   assert.doesNotMatch(t, /chave f[ií]sica/i);
   assert.match(t, /autocomplete="username"/);
   assert.match(t, /autocomplete="current-password"/);
@@ -161,7 +161,7 @@ test('maquete intacta sem a URL: "Ver como" e localStorage seguem, atrás de mod
   assert.match(l, /data-papel-sel/);
   assert.match(l, /equipe-papel/);
   assert.match(l, /form\[data-demo\]/);
-  const e = ler('src/pages/equipe/entrar.astro');
+  const e = ler('src/equipe/paginas/entrar.astro');
   assert.match(e, /data-demo/);
   // Com sessão real o papel nunca vai para o localStorage: o único setItem fica no ramo da maquete.
   assert.equal((l.match(/setItem\('equipe-papel'/g) ?? []).length, 1);

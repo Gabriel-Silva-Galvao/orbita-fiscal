@@ -1,0 +1,269 @@
+---
+/**
+ * Base visual da equipe (PLAN-011, tela 1, `/equipe/componentes`): catálogo dos componentes do conceito 3.4, em todos os
+ * estados, nos dois temas. Só existe no `astro dev` (rota injetada por `src/equipe/rotas.mjs`; o middleware dá 404 fora
+ * do dev). Dados 100% fictícios (`src/equipe/dados/componentes.json`). Nenhuma chamada de rede.
+ *
+ * Q-P7 / D-11 (decidido pelo dono em 04/12/2026): a seção "Cores de situação" mostra só a opção A.
+ */
+import Base from '../../layouts/Base.astro';
+import '../../styles/equipe.css';
+import dados from '../dados/componentes.json';
+import BannerAmbiente from '../../components/equipe/BannerAmbiente.astro';
+import Pilula from '../../components/equipe/Pilula.astro';
+import Tabela from '../../components/equipe/Tabela.astro';
+import Ficha from '../../components/equipe/Ficha.astro';
+import DialogoMotivo from '../../components/equipe/DialogoMotivo.astro';
+import DialogoReauth from '../../components/equipe/DialogoReauth.astro';
+import Estado from '../../components/equipe/Estado.astro';
+import ResultadoAcao from '../../components/equipe/ResultadoAcao.astro';
+import { estadoDe, daLista } from '../../scripts/equipe/visao';
+
+export const prerender = false;
+
+const CAMINHO = '/equipe/componentes';
+const estado = estadoDe(Astro.url.searchParams.get('estado'));
+const opcoesFiltro = dados.tabela.filtro.opcoes;
+const filtroAtual = daLista(
+  Astro.url.searchParams.get('situacao'),
+  opcoesFiltro.map((o) => o.valor),
+  'todas',
+);
+const linhas = filtroAtual === 'todas' ? dados.tabela.linhas : dados.tabela.linhas.filter((l) => l.situacao === filtroAtual);
+const itens = dados.vocabulario.flatMap((v) => v.itens);
+const pilulas = Object.fromEntries(itens.map((i) => [i.chave, i]));
+const pil = (chave: string) => pilulas[chave];
+
+const ESTADOS_FAIXA = [
+  { valor: 'normal', rotulo: 'Normal' },
+  { valor: 'vazio', rotulo: 'Vazio' },
+  { valor: 'carregando', rotulo: 'Carregando' },
+  { valor: 'erro', rotulo: 'Erro' },
+  { valor: 'sem-permissao', rotulo: 'Sem permissão' },
+  { valor: 'conflito', rotulo: 'Conflito' },
+];
+const manterNaFaixa = filtroAtual === 'todas' ? {} : { situacao: filtroAtual };
+const manterNoFiltro = estado === 'normal' ? {} : { estado };
+
+const ordemTokens = ['bg', 'surface', 'ink', 'mute', 'brand', 'soft', 'line', 'line-strong', 'warn', 'danger', 'info'];
+const comparacao = ['aberto', 'em_atendimento', 'aguardando', 'resolvido', 'revisao_manual', 'suspensa'];
+const nomeEstados = ['vazio', 'carregando', 'erro', 'sem-permissao', 'conflito'] as const;
+const e = dados.estados;
+---
+
+<Base title="Componentes · Equipe Órbita" description="Base visual da área da equipe (só no ambiente de desenvolvimento)." noindex>
+  <div class="eq">
+    <main id="conteudo" class="eq-pagina">
+      <header class="eq-cab">
+        <div class="eq-cab-texto">
+          <p class="eq-rotulo">Equipe Órbita · Passo 1 · Base visual</p>
+          <h1>Componentes da equipe</h1>
+        </div>
+        <fieldset class="eq-tema">
+          <legend>Tema</legend>
+          <label><input type="radio" name="tema" value="auto" data-eq-tema checked /> Sistema</label>
+          <label><input type="radio" name="tema" value="light" data-eq-tema /> Claro</label>
+          <label><input type="radio" name="tema" value="dark" data-eq-tema /> Escuro</label>
+        </fieldset>
+      </header>
+
+      <BannerAmbiente estado={estado} caminho={CAMINHO} estados={ESTADOS_FAIXA} manter={manterNaFaixa} />
+
+      <section class="eq-bloco" aria-labelledby="s-cores">
+        <h2 id="s-cores">Cores de situação</h2>
+        <p class="eq-nota">
+          Atenção, perigo e informação têm cor própria na ferramenta: os tokens --warn, --danger (vermelho) e --info, definidos só em
+          equipe.css, dentro de .eq. Os componentes leem só as variáveis.
+        </p>
+        <p class="eq-nota">Decidido em 04/12/2026: opção A (vermelho só no escopo da equipe)</p>
+        <div>
+          {[
+            { cls: 'eq-opcao-a', id: 'a', titulo: 'Paleta de situação', texto: 'Perigo, recusa e vencido em vermelho, sempre com texto e marcador de forma.' },
+          ].map((o) => (
+            <section class={`eq-opcao ${o.cls}`} aria-labelledby={`op-${o.id}-t`}>
+              <h3 id={`op-${o.id}-t`} class="eq-t-h2">{o.titulo}</h3>
+              <p class="eq-nota">{o.texto}</p>
+              <ul class="eq-lista-h">
+                {comparacao.map((c) => (
+                  <li><Pilula rotulo={pil(c).rotulo} tom={pil(c).tom} forma={pil(c).forma} /></li>
+                ))}
+              </ul>
+              <div class="eq-acoes">
+                <button type="button" class="eq-bt principal">Aprovar</button>
+                <button type="button" class="eq-bt perigo">Recusar</button>
+              </div>
+              <div class="eq-campo">
+                <label for={`op-${o.id}-campo`}>Motivo (campo com erro)</label>
+                <input id={`op-${o.id}-campo`} type="text" aria-invalid="true" aria-describedby={`op-${o.id}-msg`} value="a" />
+                <p class="eq-msg" id={`op-${o.id}-msg`}>{`Escreva o motivo, de ${dados.motivo.min} a ${dados.motivo.max} caracteres.`}</p>
+              </div>
+              <Estado id={`op-${o.id}-erro`} tipo="erro" titulo={e.erro.titulo} texto={e.erro.texto} codigo={e.erro.codigo} />
+              <Estado id={`op-${o.id}-conflito`} tipo="conflito" titulo={e.conflito.titulo} texto={e.conflito.texto} codigo={e.conflito.codigo} />
+            </section>
+          ))}
+        </div>
+        <p class="eq-nota">Alterne o tema acima para conferir a paleta no claro e no escuro.</p>
+      </section>
+
+      <section class="eq-bloco" aria-labelledby="s-tokens">
+        <h2 id="s-tokens">Tokens</h2>
+        <p class="eq-nota">Os oito primeiros vêm do design system. Os três últimos são os novos da equipe (opção A, decisão D-11).</p>
+        <ul class="eq-amostras">
+          {ordemTokens.map((t) => (
+            <li class="eq-sw" data-token={t}>
+              <span class="eq-sw-cor" aria-hidden="true"></span>
+              <span class="eq-mono">--{t}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section class="eq-bloco" aria-labelledby="s-tipo">
+        <h2 id="s-tipo">Tipografia e densidade</h2>
+        <div class="eq-grade">
+          <div>
+            <p class="eq-t-h1">Título da página em Newsreader 24/30</p>
+            <p class="eq-t-h2">Título de bloco em Hanken 600 15/20</p>
+            <p class="eq-t-corpo">Corpo e texto de apoio em Hanken 14/21.</p>
+            <p class="eq-t-celula">Célula de tabela em Hanken 13/18, números tabulares: 1.042 · 1.043 · 1.044</p>
+            <p><span class="eq-id">Id, hash e código em monoespaçada 12,5/18: R-118 · 4821</span></p>
+            <p class="eq-rotulo">Rótulo de coluna e de grupo</p>
+          </div>
+          <div>
+            <div class="eq-dens" role="img" aria-label="Duas linhas de exemplo: 36 px no computador e 44 px no celular">
+              <div class="eq-dens-36">Linha compacta: 36 px no computador</div>
+              <div class="eq-dens-44">Linha confortável: 44 px abaixo de 768 px</div>
+            </div>
+            <p class="eq-nota">Alvo mínimo de clique: 28 px no computador (a regra pede 24) e 44 px no celular. Sem alternador de densidade na v1.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="eq-bloco" aria-labelledby="s-pil">
+        <h2 id="s-pil">Pílula de situação</h2>
+        <p class="eq-nota">
+          Texto, marcador de forma e token semântico: nunca só cor. O marcador é decorativo e o leitor de tela lê só o texto. Um vocabulário
+          por entidade.
+        </p>
+        {dados.vocabulario.map((v) => (
+          <div>
+            <p class="eq-rotulo">{v.entidade}</p>
+            <ul class="eq-lista-h">
+              {v.itens.map((i) => (
+                <li><Pilula rotulo={i.rotulo} tom={i.tom} forma={i.forma} /></li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </section>
+
+      <section class="eq-bloco" aria-labelledby="s-tab" aria-busy={estado === 'carregando' ? 'true' : undefined}>
+        <h2 id="s-tab">Tabela com filtro e ordenação</h2>
+        <p class="eq-nota">
+          Teclado: Tab entra na tabela, Enter ou Espaço no cabeçalho ordena, o filtro é uma lista fechada refletida na URL. Leitor de tela:
+          lê a legenda, o nome da coluna e o sentido da ordem ("Ordenado por cliente, crescente"). Texto do cliente aparece literal.
+        </p>
+        {estado === 'normal' && linhas.length > 0 ? (
+          <Tabela
+            legenda={dados.tabela.legenda}
+            linhas={linhas}
+            pilulas={pilulas}
+            filtro={{ nome: dados.tabela.filtro.nome, rotulo: dados.tabela.filtro.rotulo, opcoes: opcoesFiltro, atual: filtroAtual }}
+            acao={CAMINHO}
+            manter={manterNoFiltro}
+            limite={50}
+          />
+        ) : (
+          <Estado
+            id="tab-estado"
+            tipo={estado === 'normal' ? 'vazio' : estado}
+            titulo={e[estado === 'normal' ? 'vazio' : estado].titulo}
+            texto={e[estado === 'normal' ? 'vazio' : estado].texto}
+            codigo={'codigo' in e[estado === 'normal' ? 'vazio' : estado] ? (e[estado === 'normal' ? 'vazio' : estado] as { codigo?: string }).codigo : undefined}
+            anunciar
+          />
+        )}
+      </section>
+
+      <section class="eq-bloco" aria-labelledby="s-ficha">
+        <h2 id="s-ficha">{dados.ficha.titulo}</h2>
+        <p class="eq-nota">
+          Rótulo em cinza, valor em tinta. Valor ausente diz "Não informado". Campo sensível mostra o valor mascarado e, para revelar, pede
+          motivo e reautenticação. Leitor de tela: lista de definição com o título acima.
+        </p>
+        <Ficha
+          campos={dados.ficha.campos.map((c) => ('pilula' in c && c.pilula ? { rotulo: c.rotulo, pilula: pil(c.pilula as string) } : c))}
+          revelar="dlg-motivo-revelar"
+          nomeRevelar="Mostrar o documento completo de Carla Mendes (registrado ao revelar)"
+          rotuladoPor="s-ficha"
+        />
+      </section>
+
+      <section class="eq-bloco" aria-labelledby="s-dlg">
+        <h2 id="s-dlg">Diálogo de motivo, reautenticação e resultado de ação</h2>
+        <p class="eq-nota">
+          Teclado: o foco abre no campo, Tab fica dentro do diálogo, Esc cancela e o foco volta ao botão que abriu. Leitor de tela: o título
+          é o nome do diálogo; o contador e o erro são lidos ao digitar e ao enviar. Nada é enviado: é tudo exemplo.
+        </p>
+        <div class="eq-acoes">
+          <button type="button" class="eq-bt perigo" data-eq-abrir="dlg-motivo-recusar">Abrir diálogo de motivo</button>
+          <button type="button" class="eq-bt" data-eq-abrir="dlg-reauth">Abrir reautenticação</button>
+        </div>
+        <ResultadoAcao ok={dados.resultados.ok} erro={dados.resultados.erro} />
+      </section>
+
+      <section class="eq-bloco" aria-labelledby="s-estados">
+        <h2 id="s-estados">Estados</h2>
+        <p class="eq-nota">
+          Vazio diz o que fazer. Carregando é um esqueleto sem animação e com aria-busy. Erro tem mensagem, código curto e "Tentar de novo".
+          Conflito explica quem fez o quê. Na tela real o erro usa role="alert" e os demais, role="status".
+        </p>
+        <div class="eq-grade">
+          {nomeEstados.map((n) => (
+            <Estado id={`g-${n}`} tipo={n} titulo={e[n].titulo} texto={e[n].texto} codigo={'codigo' in e[n] ? (e[n] as { codigo?: string }).codigo : undefined} />
+          ))}
+        </div>
+      </section>
+    </main>
+
+    <DialogoMotivo
+      id="dlg-motivo-recusar"
+      titulo={dados.motivo.titulo}
+      verbo={dados.motivo.verbo}
+      chips={dados.motivo.chips}
+      aviso={dados.motivo.aviso}
+      min={dados.motivo.min}
+      max={dados.motivo.max}
+      seguinte="dlg-reauth"
+      resultadoOk="Pedido R-118 recusado (exemplo). Registrado na auditoria (linha 4821)."
+      perigo
+    />
+    <DialogoMotivo
+      id="dlg-motivo-revelar"
+      titulo="Mostrar o documento de Carla Mendes"
+      verbo="Mostrar documento"
+      chips={dados.motivo.chips}
+      aviso={dados.motivo.aviso}
+      min={dados.motivo.min}
+      max={dados.motivo.max}
+      seguinte="dlg-reauth"
+      resultadoOk="Exemplo: o documento inteiro apareceria aqui. Registrado na auditoria (linha 4822)."
+    />
+    <DialogoReauth
+      id="dlg-reauth"
+      titulo={dados.reauth.titulo}
+      validade={dados.reauth.validade}
+      codigoDeExemplo={dados.reauth.codigoDeExemplo}
+      resultadoSolto="Reautenticado por 5 min (exemplo). Registrado na auditoria (linha 4823)."
+    />
+  </div>
+</Base>
+
+<script>
+  import { iniciarTabelas } from '../../scripts/equipe/tabela';
+  import { iniciarDialogos } from '../../scripts/equipe/dialogo';
+  import { iniciarTema } from '../../scripts/equipe/tema';
+  iniciarTabelas();
+  iniciarDialogos();
+  iniciarTema();
+</script>

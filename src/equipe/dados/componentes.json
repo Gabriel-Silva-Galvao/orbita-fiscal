@@ -1,0 +1,98 @@
+{
+  "aviso": "Dados fictícios para a revisão visual. Nomes, e-mails (@exemplo.com.br), documentos (dígitos verificadores inválidos) e ids não pertencem a ninguém.",
+  "vocabulario": [
+    {
+      "entidade": "Chamado",
+      "itens": [
+        { "chave": "aberto", "rotulo": "Aberto", "tom": "warn", "forma": "triangulo" },
+        { "chave": "em_atendimento", "rotulo": "Em atendimento", "tom": "info", "forma": "circulo" },
+        { "chave": "aguardando", "rotulo": "Aguardando cliente", "tom": "neutro", "forma": "vazado" },
+        { "chave": "resolvido", "rotulo": "Resolvido", "tom": "brand", "forma": "circulo" },
+        { "chave": "fechado", "rotulo": "Fechado", "tom": "brand", "forma": "vazado" }
+      ]
+    },
+    {
+      "entidade": "Conta",
+      "itens": [
+        { "chave": "ativa", "rotulo": "Ativa", "tom": "brand", "forma": "circulo" },
+        { "chave": "suspensa", "rotulo": "Suspensa", "tom": "danger", "forma": "losango" }
+      ]
+    },
+    {
+      "entidade": "Pedido de reembolso",
+      "itens": [
+        { "chave": "em_analise", "rotulo": "Em análise", "tom": "warn", "forma": "triangulo" },
+        { "chave": "revisao_manual", "rotulo": "Revisão manual", "tom": "danger", "forma": "losango" },
+        { "chave": "aprovado", "rotulo": "Aprovado", "tom": "brand", "forma": "circulo" },
+        { "chave": "recusado", "rotulo": "Recusado", "tom": "danger", "forma": "losango" }
+      ]
+    },
+    {
+      "entidade": "Papel",
+      "itens": [
+        { "chave": "papel_suporte", "rotulo": "Suporte", "tom": "neutro", "forma": "vazado" },
+        { "chave": "papel_financeiro", "rotulo": "Financeiro", "tom": "neutro", "forma": "vazado" },
+        { "chave": "papel_admin", "rotulo": "Admin", "tom": "neutro", "forma": "vazado" }
+      ]
+    }
+  ],
+  "tabela": {
+    "legenda": "Chamados de exemplo, do mais antigo ao mais recente",
+    "filtro": {
+      "nome": "situacao",
+      "rotulo": "Situação",
+      "opcoes": [
+        { "valor": "todas", "rotulo": "Todas" },
+        { "valor": "aberto", "rotulo": "Aberto" },
+        { "valor": "em_atendimento", "rotulo": "Em atendimento" },
+        { "valor": "aguardando", "rotulo": "Aguardando cliente" },
+        { "valor": "resolvido", "rotulo": "Resolvido" }
+      ]
+    },
+    "linhas": [
+      { "id": "1042", "cliente": "Carla Mendes", "assunto": "Não consigo conectar o plugin no Claude", "situacao": "aberto", "esperaMin": 180, "espera": "3 h" },
+      { "id": "1043", "cliente": "Rafael Duarte", "assunto": "<b>x</b>", "situacao": "aberto", "esperaMin": 95, "espera": "1 h 35" },
+      { "id": "1044", "cliente": "Beatriz Lemos", "assunto": "<script>alert(1)</script>", "situacao": "em_atendimento", "esperaMin": 42, "espera": "42 min" },
+      { "id": "1045", "cliente": "Tiago Prado", "assunto": "\"><img src=x onerror=alert(1)>", "situacao": "aguardando", "esperaMin": 1440, "espera": "1 dia" },
+      { "id": "1046", "cliente": "Helena Vasques", "assunto": "Quero trocar a forma de pagamento", "situacao": "em_atendimento", "esperaMin": 15, "espera": "15 min" },
+      { "id": "1047", "cliente": "Otávio Brandão", "assunto": "Dúvida sobre a nota fiscal do mês", "situacao": "resolvido", "esperaMin": 5, "espera": "5 min" },
+      { "id": "1048", "cliente": "Lívia Cardoso", "assunto": "Cobrança em duplicidade no cartão", "situacao": "aberto", "esperaMin": 300, "espera": "5 h" },
+      { "id": "1049", "cliente": "Marcelo Furtado", "assunto": "Como cancelo a assinatura?", "situacao": "aguardando", "esperaMin": 720, "espera": "12 h" }
+    ]
+  },
+  "ficha": {
+    "titulo": "Ficha do cliente de exemplo",
+    "campos": [
+      { "rotulo": "Nome", "valor": "Carla Mendes" },
+      { "rotulo": "E-mail", "valor": "carla.mendes@exemplo.com.br" },
+      { "rotulo": "Plano", "valor": "Prata" },
+      { "rotulo": "Documento", "valor": "***.456.789-**", "sensivel": true },
+      { "rotulo": "Telefone", "valor": null },
+      { "rotulo": "Assinatura", "pilula": "ativa" }
+    ]
+  },
+  "motivo": {
+    "titulo": "Recusar pedido R-118",
+    "verbo": "Recusar pedido",
+    "chips": ["Chamado #1042", "Pedido do cliente", "Duplicidade"],
+    "aviso": "Fica na auditoria. Não escreva CPF, senha ou dado de cartão.",
+    "min": 3,
+    "max": 300
+  },
+  "reauth": {
+    "titulo": "Confirme que é você",
+    "validade": "Vale 5 min",
+    "codigoDeExemplo": "123456"
+  },
+  "estados": {
+    "vazio": { "titulo": "Nenhum chamado esperando", "texto": "Quando um cliente abrir um chamado, ele aparece aqui. Nada a fazer agora." },
+    "carregando": { "titulo": "Carregando os chamados", "texto": "Buscando a fila." },
+    "erro": { "titulo": "Não conseguimos carregar os chamados", "texto": "Tente de novo em instantes. Se continuar, informe o código abaixo.", "codigo": "E-4102" },
+    "sem-permissao": { "titulo": "Seu papel não abre esta tela", "texto": "No sistema real a API responde 403 e a tentativa fica no registro de auditoria." },
+    "conflito": { "titulo": "Este pedido já foi decidido", "texto": "Juliana Prates (Financeiro) recusou o pedido R-118 em 03/12/2026 às 14:20. Atualize a página para ver a situação atual.", "codigo": "ja_decidido" }
+  },
+  "resultados": {
+    "ok": "Reembolso aprovado. Registrado na auditoria (linha 4821).",
+    "erro": "Não foi possível recusar o pedido R-118. Nada foi alterado. Código E-4102."
+  }
+}

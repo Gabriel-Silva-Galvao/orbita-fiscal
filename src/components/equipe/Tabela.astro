@@ -1,0 +1,105 @@
+---
+/**
+ * Tabela com filtro e ordenação (PLAN-011, tela 1). Conceito 3.4:
+ * - `caption` visível, `th scope`, ordenação por botão no cabeçalho com `aria-sort` (script `tabela.ts`);
+ * - filtro em lista fechada, espelhado na URL (GET, funciona sem JavaScript; a página valida o valor);
+ * - "Mostrando 1 a N" sem total exato, limite de 50 por página;
+ * - a primeira coluna é o link da linha; texto do cliente entra só por `{}` (escapado pelo Astro).
+ * Recebe dados prontos: não importa dados nem chama rede.
+ */
+import Pilula from './Pilula.astro';
+
+interface Linha {
+  id: string;
+  cliente: string;
+  assunto: string;
+  situacao: string;
+  esperaMin: number;
+  espera: string;
+}
+interface Opcao {
+  valor: string;
+  rotulo: string;
+}
+interface Props {
+  legenda: string;
+  linhas: Linha[];
+  /** Situação -> pílula. */
+  pilulas: Record<
+    string,
+    {
+      rotulo: string;
+      tom: string;
+      forma: string;
+    }
+  >;
+  filtro: { nome: string; rotulo: string; opcoes: Opcao[]; atual: string };
+  /** Endereço que recebe o filtro (a própria página). */
+  acao: string;
+  /** Parâmetros da URL a manter ao filtrar (ex.: `estado`). */
+  manter?: Record<string, string>;
+  limite?: number;
+}
+const { legenda, linhas, pilulas, filtro, acao, manter = {}, limite = 50 } = Astro.props;
+const mostradas = linhas.slice(0, limite);
+const uid = 'tab-' + filtro.nome;
+---
+
+<div class="eq-tabela" data-eq-tabela>
+  <form class="eq-filtro" method="get" action={acao} aria-label="Filtrar a tabela">
+    {Object.entries(manter).map(([k, v]) => <input type="hidden" name={k} value={v} />)}
+    <div class="eq-campo">
+      <label for={`${uid}-f`}>{filtro.rotulo}</label>
+      <select id={`${uid}-f`} name={filtro.nome}>
+        {filtro.opcoes.map((o) => <option value={o.valor} selected={o.valor === filtro.atual}>{o.rotulo}</option>)}
+      </select>
+    </div>
+    <button type="submit" class="eq-bt">Filtrar</button>
+  </form>
+
+  <div class="eq-tab-wrap" role="region" aria-label={`Rolagem: ${legenda}`} tabindex="0">
+    <table class="eq-tab" data-eq-ordenavel>
+      <caption>{legenda}</caption>
+      <thead>
+        <tr>
+          <th scope="col">
+            <button type="button" class="eq-ordem" data-eq-ordenar="numero" data-eq-nome="número">Nº</button>
+          </th>
+          <th scope="col">
+            <button type="button" class="eq-ordem" data-eq-ordenar="texto" data-eq-nome="cliente">Cliente</button>
+          </th>
+          <th scope="col">Assunto</th>
+          <th scope="col">
+            <button type="button" class="eq-ordem" data-eq-ordenar="texto" data-eq-nome="situação">Situação</button>
+          </th>
+          <th scope="col">
+            <button type="button" class="eq-ordem" data-eq-ordenar="numero" data-eq-nome="espera">Espera</button>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {mostradas.map((l) => {
+          const p = pilulas[l.situacao];
+          return (
+            <tr>
+              <td data-valor={l.id}><a class="eq-id" href={`#chamado-${l.id}`}>{l.id}</a></td>
+              <td data-valor={l.cliente}>{l.cliente}</td>
+              <td class="eq-livre">{l.assunto}</td>
+              <td data-valor={p?.rotulo ?? l.situacao}>{p ? <Pilula rotulo={p.rotulo} tom={p.tom} forma={p.forma} /> : l.situacao}</td>
+              <td data-valor={String(l.esperaMin)}>{l.espera}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="eq-rodape-tab">
+    <p>
+      {mostradas.length === 0 ? 'Nenhum resultado para este filtro.' : `Mostrando 1 a ${mostradas.length}`}
+      · até {limite} por página, sem total exato.
+    </p>
+    <button type="button" class="eq-bt" disabled>Próxima página</button>
+  </div>
+  <p class="sr-only" role="status" aria-live="polite" data-eq-ordem-aviso></p>
+</div>

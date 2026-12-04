@@ -1,0 +1,16 @@
+---
+/**
+ * Pílula de situação (PLAN-011, tela 1): texto + marcador de forma + token semântico. Nunca só cor.
+ * O marcador é decorativo (`aria-hidden`); quem lê a tela ouve só o texto. Cores vêm de `equipe.css` (Q-P7).
+ */
+interface Props {
+  rotulo: string;
+  /** neutro, brand, warn, info ou danger (o CSS cai no neutro para qualquer outro valor). */
+  tom?: string;
+  /** circulo, vazado, triangulo ou losango. */
+  forma?: string;
+}
+const { rotulo, tom = 'neutro', forma = 'vazado' } = Astro.props;
+---
+
+<span class="eq-pil" data-tom={tom}><span class="eq-pil-m" data-forma={forma} aria-hidden="true"></span>{rotulo}</span>

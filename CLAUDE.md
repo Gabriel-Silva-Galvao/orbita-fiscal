@@ -3,7 +3,7 @@
 Este arquivo é lido automaticamente no começo de toda conversa sobre o projeto. Ele diz o que é a Órbita, como
 trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seção "Manter este arquivo").
 
-Última atualização: 04/12/2026 (PLAN-010-REMEDIATION-3, ciclo 3: SEC-048: causa raiz corrigida em `8eb6626`, resíduo aceito pelo dono em 04/12/2026; REVIEW-019 verificou; C0 do PLAN-011, só texto).
+Última atualização: 04/12/2026 (PLAN-011, tela 1 `/equipe/componentes` aprovada pelo dono, cores opção A; antes, C0 `9f4fed8`, só texto).
 
 ---
 
@@ -44,11 +44,9 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
 - **Produção do site:** `npm start` (= `node servidor/iniciar.mjs`, com `HOST`/`PORT` pelo ambiente) depois de `npm run build`.
   **Nunca** iniciar por `node dist/server/entry.mjs` nem expor `npm run preview`: não passam pela guarda do servidor
   (ARES-SEC-035; ver `docs/ciberseguranca.md`, 5.1, sexta rodada). A pasta `servidor/` vai junto com o `dist/`.
-- **Testes do site:** `npm run test:site` (**128** passando em 04/12/2026; evidência
-  `audit/evidence/api-tests/plan010/20261204-132847-rem3-tv-test-site.txt`; build em
-  `audit/evidence/api-tests/plan010/20261204-132848-rem3-tv-build.txt`). **Testes do servidor:**
-  `npm run test:servidor` (**31** passando contra `npm start` em 04/12/2026, evidência
-  `audit/evidence/api-tests/plan010/20261204-132856-rem3-tv-test-servidor.txt`; exige `npm run build`;
+- **Testes do site:** `npm run test:site` (**240** passando; evidência: `audit/evidence/api-tests/plan011/20261204-155011-p1c-test-site.txt`). **Testes das telas da equipe:**
+  `npm run test:equipe` (**20**, sobe o `astro dev` numa porta livre; não roda com outro `astro dev` aberto no projeto; evidência: `audit/evidence/api-tests/plan011/20261204-155012-p1c-test-equipe.txt`). **Testes do servidor:**
+  `npm run test:servidor` (**45** passando contra `npm start`; evidência: `audit/evidence/api-tests/plan011/20261204-155036-p1c-test-servidor.txt`; exige `npm run build`;
   contra o comando antigo continuam vermelhos de propósito, 13 falhas).
 - Estilos com escopo do Astro não pegam em elementos criados por JS: use `:global()`.
 - Edições longas: script Python no scratchpad (heredoc com crase falha no bash).
@@ -146,7 +144,10 @@ O plano Demo aparece ao lado de Bronze/Prata/Ouro só com `PUBLIC_DEMO_HABILITAD
 pública emite credencial (depende do OAuth). Para ligar o Demo: `DEMO_HABILITADO=true` e `ANTIABUSO_CHAVE` (≥ 32
 caracteres) no `api/.env`, feitos pelo dono. Falta: telas do Portal lendo a API (a revisão REVIEW-015 e a revisão final já fecharam o PLAN-009).
 
-**Próximo passo (04/12/2026):** (1) **PLAN-011**, telas da equipe com dados de exemplo (este C0 incluído); (2) o **teste manual do
+**Próximo passo (04/12/2026):** (1) **PLAN-011**, telas da equipe com dados de exemplo, **em andamento**: C0 feito, tela 1
+(Componentes) aprovada pelo dono (cores opção A, D-11; densidade única; sem ferramenta nova de acessibilidade); próxima, a tela 2
+(Moldura). As telas `/equipe/*` agora só existem no `astro dev` (rotas em `src/equipe/rotas.mjs`, páginas em
+`src/equipe/paginas/`); (2) o **teste manual do
 dono**: criar `EQUIPE_CHAVE_TOTP` e `ADMIN_IPS` no `api/.env`, rodar `primeiro-admin` (QR no console, 10 códigos de
 recuperação), testar `desbloquear --email` e entrar pelas portas 4322 e 4323 (ficha ARES-QA-068), republicar o guia
 (`docs/guia-de-uso.html`) e o painel (`docs/seguranca/painel.html` com o `registro.json`) no claude.ai e a **decisão do dono**

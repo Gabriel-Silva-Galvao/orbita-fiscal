@@ -17,7 +17,7 @@ equipe: login, segundo fator, permissões). **Fase 2** = telas de suporte e reem
 
 ---
 
-## 1. Decisões de desenho (D-01 a D-08)
+## 1. Decisões de desenho (D-01 a D-08 e D-11)
 
 D-06 (upgrade de plano sem diferença, QA-008) **não foi decidida nesta rodada** e continua em aberto; por isso não
 aparece abaixo. Enquanto não for decidida, não haverá botão "trocar plano" na equipe.
@@ -31,6 +31,7 @@ aparece abaixo. Enquanto não for decidida, não haverá botão "trocar plano" n
 | D-05 | Auditoria de leitura sem digitar motivo | Ver ficha, buscar cliente, abrir chamado, pedido, auditoria ou lista nominal de online **gera linha na auditoria sozinha**, sem pedir motivo. Retenção de 5 anos. Motivo digitado só nas escritas e no CPF/CNPJ inteiro. | Base em F0-T2 (`auditar_em`, gravação atômica) e F1-T4 (`Regra.motivo` vale `nao` para identidade e leituras); as rotas de leitura são da Fase 2 | 03/12/2026, o dono | Base feita: `auditar_em` com motivo explícito, gravação atômica (`8d0c1e0`, `cab04d5`); as rotas de leitura são da Fase 2. |
 | D-07 | Segundo fator e IPs do `admin.` (reescrita em 04/12/2026, ver 3.1) | **Só app autenticador (TOTP)** na v1; chave física fica para quando houver mais de uma pessoa na equipe. Lista de IPs permitidos para o `admin.`, **conferida a cada pedido** (decisão do dono em 03/12/2026, "Conferir a cada pedido"): o login de fora da lista recebe 403 `ip_recusado` antes da senha, e uma sessão já aberta que chegue de fora da lista também recebe 403 `ip_recusado` em `/eu`, na nova confirmação de senha e em qualquer rota futura do `admin.`. O 403 **não apaga a sessão**: ao voltar para um IP da lista, o mesmo cookie volta a valer. Sair (`DELETE /sessao`) funciona de qualquer IP. O `suporte.` nunca confere a lista. Lista vazia não filtra (em produção a configuração a exige, e lista vazia ou só com separadores é recusada na partida, ARES-QA-080). O texto "chave física" da tela de entrar sai. | TOTP em F1-T3 e F1-T4; `ADMIN_IPS` em F1-T4 (configuração) e F1-T6 (conferência); PLAN-010-REMEDIATION R3 (`sessao_da_area`); texto de `entrar.astro` em F1-T9 | 03/12/2026, o dono (conferência a cada pedido: decisão de 03/12/2026, registrada em 04/12/2026) | Feita: só app autenticador (`98b8864`, `cab04d5`), texto de chave física retirado da tela (`1476825`) e, em 04/12/2026, `ADMIN_IPS` a cada pedido (`2bd220f`, corrige a ARES-QA-071). **Verificada no REVIEW-017 (6 corrigidas verificadas, 3 concordâncias cada).** No ciclo 2, lista vazia ou só com separadores passou a ser recusada em produção (`63d08ad`, ARES-QA-080; verificada no REVIEW-018, 3 concordâncias). |
 | D-08 | Motivo no corpo da requisição | O motivo vai no corpo do pedido, não no cabeçalho `X-Motivo` (acentos e travessões em cabeçalho são frágeis). `X-Motivo` sai da sessão e do CORS. | F1-T6 | 03/12/2026, o dono | Feita: `X-Motivo` removido da sessão e do CORS (`8833ad8`); ficha ARES-QA-058. |
+| D-11 | Cores de situação das telas da equipe (Q-P7, PLAN-011) | **Opção A:** tokens semânticos `--warn`, `--danger` (vermelho) e `--info`, definidos **só no escopo da equipe** (`src/styles/equipe.css`, sob `.eq`), nunca em `tokens.json`/`tokens.css`. Perigo continua com texto e marcador de forma, nunca só cor. Promover os três tokens ao design system fica como decisão futura, separada. | PLAN-011, tela 1 (`/equipe/componentes`) | 04/12/2026, o dono | Feita no código da tela 1. Promoção ao design system: pendente. |
 
 ## 2. Decisões do plano (DN-01 a DN-14, "Aceito todas")
 
@@ -125,6 +126,7 @@ Estes atos cabem ao dono pelas regras do ARES. O assistente não os executa nem 
 ## 5. Decisões ainda em aberto
 
 - D-06 (upgrade de plano, QA-008).
+- Promoção de `--warn`, `--danger` e `--info` ao design system (D-11 decidiu só o escopo da equipe).
 - Domínio definitivo, hospedagem e SMTP de produção; topologia final dos hosts da API e das telas da equipe.
 - Quais números o Suporte vê fora do Painel (o Painel inteiro é só do Admin).
 - DN-14, até antes da produção.

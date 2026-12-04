@@ -1,0 +1,64 @@
+---
+/**
+ * Diálogo de motivo (PLAN-011, tela 1). Conceito 3.4 e design-orbita 8:
+ * título = a ação; campo de 3 a 300 caracteres com contador; atalhos (chips); aviso fixo de auditoria; botão
+ * principal com o verbo; foco inicial no campo; Esc cancela; o foco volta ao gatilho (script `dialogo.ts`).
+ * EXEMPLO: o formulário nunca envia. Com `seguinte`, abre a reautenticação por cima, sem perder o motivo.
+ */
+interface Props {
+  id: string;
+  titulo: string;
+  verbo: string;
+  chips: string[];
+  aviso: string;
+  min: number;
+  max: number;
+  /** Id do diálogo de reautenticação que se abre depois do motivo. */
+  seguinte?: string;
+  /** Texto do resultado persistente quando a ação de exemplo termina. */
+  resultadoOk: string;
+  perigo?: boolean;
+}
+const { id, titulo, verbo, chips, aviso, min, max, seguinte, resultadoOk, perigo = false } = Astro.props;
+---
+
+<dialog
+  id={id}
+  class="eq-dlg"
+  aria-labelledby={`${id}-t`}
+  data-eq-dialogo
+  data-eq-motivo-dlg
+  data-eq-resultado-ok={resultadoOk}
+  data-lenis-prevent
+>
+  <div class="eq-dlg-corpo">
+    <div class="eq-dlg-topo">
+      <h2 id={`${id}-t`}>{titulo}</h2>
+      <button type="button" class="eq-dlg-x" data-eq-fechar aria-label="Fechar">×</button>
+    </div>
+    <form novalidate data-eq-demo data-eq-motivo data-eq-seguinte={seguinte}>
+      <div class="eq-campo">
+        <label for={`${id}-m`}>Motivo</label>
+        <textarea
+          id={`${id}-m`}
+          name="motivo"
+          rows="4"
+          maxlength={max}
+          autofocus
+          autocomplete="off"
+          aria-describedby={`${id}-c ${id}-a ${id}-e`}
+        ></textarea>
+        <p class="eq-contador" id={`${id}-c`} data-eq-contador>{`0/${max} · mínimo ${min}`}</p>
+        <p class="eq-msg" id={`${id}-e`} data-eq-msg aria-live="polite"></p>
+      </div>
+      <fieldset class="eq-chips" aria-label="Atalhos de motivo">
+        {chips.map((c) => <button type="button" class="eq-chip" data-eq-chip={c}>{c}</button>)}
+      </fieldset>
+      <p class="eq-aviso-aud" id={`${id}-a`}>{aviso}</p>
+      <div class="eq-acoes fim">
+        <button type="button" class="eq-bt" data-eq-fechar>Cancelar</button>
+        <button type="submit" class:list={['eq-bt', perigo ? 'perigo' : 'principal']}>{verbo}</button>
+      </div>
+    </form>
+  </div>
+</dialog>

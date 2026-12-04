@@ -48,3 +48,16 @@ Feitas na hora do passo, porque dependem de ver a tela:
 - **Equipe (9):** lista de IPs para o `admin.`. A v1 usa só o app autenticador (D-07); a chave física fica para depois.
 - **Auditoria e Segurança (10):** exportação em CSV; resposta ao pedido da LGPD de quem viu os dados; alertas por
   e-mail na hora.
+
+## 4. Decisões por tela
+
+### Tela 1 (04/12/2026)
+
+Componentes (`/equipe/componentes`), decididas pelo dono:
+
+1. **Cores de situação (Q-P7, D-11): opção A.** Tokens `--warn`, `--danger` (vermelho) e `--info` só no escopo da equipe
+   (`src/styles/equipe.css`, sob `.eq`), fora de `tokens.json` e `tokens.css`. Promover ao design system é decisão futura.
+2. **Densidade:** uma só (linha de 36 px no computador, 44 px abaixo de 768 px), sem alternador.
+3. **Acessibilidade (Q-P4):** sem ferramenta nova; testes estáticos, script de contraste e passada manual com teclado e
+   NVDA na tela 12.
+4. **Nomes de exemplo:** mantidos.

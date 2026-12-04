@@ -1,0 +1,136 @@
+// Telas da equipe NÃO existem em produção (PLAN-011, §8 linha "Telas/dados de exemplo publicados", F-12). Rodar: npm run test:servidor
+// Exige o build (npm run build). Sobe `npm start` (servidor/iniciar.mjs) só em 127.0.0.1, numa porta livre.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ROTAS_EQUIPE } from '../../src/equipe/rotas.mjs';
+
+const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const ENTRADA = path.resolve(RAIZ, 'servidor/iniciar.mjs');
+const BUILD = path.resolve(RAIZ, 'dist/server/entry.mjs');
+const DIST = path.resolve(RAIZ, 'dist');
+const HOST = '127.0.0.1';
+const RODADAS = 3;
+
+let filho: ChildProcess | null = null;
+let porta = 0;
+let saidaDoFilho = '';
+
+function portaLivre(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const s = net.createServer();
+    s.once('error', reject);
+    s.listen(0, HOST, () => {
+      const p = (s.address() as net.AddressInfo).port;
+      s.close(() => resolve(p));
+    });
+  });
+}
+
+function aceitaConexao(p: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const s = net.connect(p, HOST);
+    s.once('connect', () => { s.destroy(); resolve(true); });
+    s.once('error', () => resolve(false));
+  });
+}
+
+before(async () => {
+  if (!existsSync(BUILD)) throw new Error('dist/server/entry.mjs não existe: rode npm run build');
+  porta = await portaLivre();
+  const env: NodeJS.ProcessEnv = { ...process.env, HOST, PORT: String(porta), ASTRO_NODE_LOGGING: 'disabled' };
+  delete env.ASTRO_NODE_AUTOSTART;
+  delete env.SERVER_CERT_PATH;
+  delete env.SERVER_KEY_PATH;
+  filho = spawn(process.execPath, [ENTRADA], { cwd: RAIZ, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  filho.stdout?.on('data', (d) => (saidaDoFilho += d));
+  filho.stderr?.on('data', (d) => (saidaDoFilho += d));
+  let saiu = false;
+  filho.once('exit', () => (saiu = true));
+  const limite = Date.now() + 15_000;
+  while (Date.now() < limite) {
+    if (saiu) throw new Error(`o servidor saiu antes de aceitar conexões:\n${saidaDoFilho}`);
+    if (await aceitaConexao(porta)) return;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error(`o servidor não aceitou conexões em 15 s:\n${saidaDoFilho}`);
+});
+
+after(async () => {
+  const f = filho;
+  if (!f || f.exitCode !== null) return;
+  const saiu = new Promise<void>((resolve) => f.once('exit', () => resolve()));
+  f.kill();
+  await saiu;
+});
+
+const pegar = async (caminho: string) => {
+  const r = await fetch(`http://${HOST}:${porta}${caminho}`, { redirect: 'manual' });
+  const corpo = await r.text();
+  return { codigo: r.status, corpo, cab: r.headers };
+};
+
+const CAMINHOS_404 = [...new Set(['/equipe', '/equipe/componentes', '/equipe/entrar', ...ROTAS_EQUIPE.map((r) => r.padrao)])];
+
+for (const caminho of CAMINHOS_404) {
+  test(`produção: GET ${caminho} -> 404 sem conteúdo da equipe (${RODADAS} rodadas)`, async () => {
+    for (let rodada = 1; rodada <= RODADAS; rodada++) {
+      const r = await pegar(caminho);
+      assert.equal(r.codigo, 404, `rodada ${rodada}: ${caminho} deu ${r.codigo}`);
+      assert.ok(!/Dados de exemplo|Carla Mendes|Rafael Duarte/.test(r.corpo), `rodada ${rodada}: ${caminho} vazou dado de exemplo`);
+    }
+  });
+}
+
+test('produção: GET /equipe/ só redireciona para /equipe (trailingSlash never), que dá 404', async () => {
+  const r = await pegar('/equipe/');
+  assert.ok(r.codigo === 404 || (r.codigo === 301 && r.cab.get('location') === '/equipe'), `/equipe/ deu ${r.codigo} -> ${r.cab.get('location')}`);
+  assert.ok(!/Dados de exemplo|Carla Mendes/.test(r.corpo));
+});
+
+test(`produção: /equipe/ana.svg, joao.svg e mauro.svg -> 200 (Nossa história) (${RODADAS} rodadas)`, async () => {
+  for (let rodada = 1; rodada <= RODADAS; rodada++) {
+    for (const f of ['ana', 'joao', 'mauro']) {
+      const r = await pegar(`/equipe/${f}.svg`);
+      assert.equal(r.codigo, 200, `rodada ${rodada}: /equipe/${f}.svg deu ${r.codigo}`);
+      assert.match(r.corpo, /<svg/);
+    }
+  }
+});
+
+// ---- dist/ sem marcadores --------------------------------------------------------------------------------------------
+
+const MARCADORES = [
+  'Dados de exemplo', 'Carla Mendes', 'Rafael Duarte', 'equipe-exemplo', 'src/equipe', 'componentes.json', 'exemplo.com.br', 'alert(1)',
+];
+
+function arquivosDe(dir: string): string[] {
+  return readdirSync(dir).flatMap((n) => {
+    const p = path.join(dir, n);
+    return statSync(p).isDirectory() ? arquivosDe(p) : [p];
+  });
+}
+
+test('dist/ não contém nenhum marcador dos dados ou das páginas de exemplo da equipe', () => {
+  const arquivos = arquivosDe(DIST);
+  assert.ok(arquivos.length > 20, `dist/ quase vazio (${arquivos.length} arquivos)`);
+  const achados: string[] = [];
+  for (const p of arquivos) {
+    if (/\.(png|jpe?g|webp|avif|ico|woff2?|ttf|otf|gif|mp4|webm)$/i.test(p)) continue;
+    const t = readFileSync(p, 'utf8');
+    for (const m of MARCADORES) if (t.includes(m)) achados.push(`${path.relative(DIST, p)}: "${m}"`);
+  }
+  assert.deepEqual(achados, []);
+});
+
+test('dist/ não tem página nem módulo das rotas da equipe (só os SVGs da Nossa história em dist/client/equipe)', () => {
+  const equipe = path.join(DIST, 'client', 'equipe');
+  const nomes = existsSync(equipe) ? readdirSync(equipe).sort() : [];
+  assert.deepEqual(nomes, ['ana.svg', 'joao.svg', 'mauro.svg']);
+  const modulos = arquivosDe(DIST).filter((p) => /equipe/i.test(path.relative(DIST, p).replace(/\\/g, '/').replace(/^client\/equipe\/(ana|joao|mauro)\.svg$/, '')));
+  assert.deepEqual(modulos.map((p) => path.relative(DIST, p)), [], 'arquivo com "equipe" no nome dentro de dist/');
+});

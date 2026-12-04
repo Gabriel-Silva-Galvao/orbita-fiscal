@@ -501,6 +501,14 @@ Os pedidos da rodada, com diagnóstico, decisões e testes, estão em [docs/roda
 - Verificação: o REVIEW-019 confirmou a causa raiz (invariante de linhas 3/3, 8 de 9 células de tempo; R x W da rodada 3 não passou). O dono aceitou o resíduo da SEC-048 em 04/12/2026; o aceite não cobre a medida só em processo (pela rede, nunca medido).
 - Falta: a revisão final do ciclo 3 e o PLAN-011 (telas da equipe com dados de exemplo); o teste manual do dono (QA-068), republicar o guia e o painel e decidir se a troca de senha da equipe vem antes (QA-083); QA-084 a QA-089 depois das telas.
 
+## 04/12/2026: PLAN-011, telas da equipe com dados de exemplo (em andamento)
+
+- [x] **C0:** só texto, commit `9f4fed8` (registro do aceite da SEC-048 e do REVIEW-019).
+- [x] **Base da tela 1:** as telas da equipe saíram de `src/pages/equipe/` e agora só existem no `astro dev` (rotas em `src/equipe/rotas.mjs`, páginas em `src/equipe/paginas/`); no build de produção `/equipe/*` dá 404 e o `dist/` não leva dados de exemplo.
+- [x] **Tela 1, `/equipe/componentes`:** pronta e aprovada pelo dono em 04/12/2026. Decisões: cores de situação opção A (D-11, vermelho só em `.eq`, fora de `tokens.json`/`tokens.css`), densidade única (36 px, 44 px no celular), sem ferramenta nova de acessibilidade (Q-P4), nomes de exemplo mantidos. A opção B foi removida do CSS e da página.
+- Testes (04/12/2026, depois da opção A): `npm run test:site` 240, `npm run build`, `npm run test:servidor` 45 e `npm run test:equipe` 20 (sobe o `astro dev` numa porta livre); evidência: `audit/evidence/api-tests/plan011/20261204-1550*-p1c-*.txt`.
+- Falta: tela 2 (Moldura) em diante, até a revisão final (tela 12).
+
 ## Onde está cada coisa
 
 | Caminho | O que é |

@@ -1,0 +1,35 @@
+---
+/**
+ * Estados de uma área da tela (PLAN-011, tela 1): vazio, carregando, erro, sem permissão e conflito.
+ * - Vazio diz o que fazer. Carregando é um esqueleto SEM animação, com `aria-busy`.
+ * - Erro mostra mensagem humana + código curto + "Tentar de novo". Conflito explica quem fez o quê.
+ * - O estado nunca depende só de cor: título, texto e marcador de forma.
+ * `anunciar` liga `role="alert"` (erro) e `role="status"` (demais) para a tela real; no catálogo fica desligado, para o
+ * leitor de tela não anunciar cinco estados de uma vez.
+ */
+interface Props {
+  tipo: 'vazio' | 'carregando' | 'erro' | 'sem-permissao' | 'conflito';
+  titulo: string;
+  texto: string;
+  /** Código curto do erro ou do conflito (ex.: E-4102, ja_decidido). */
+  codigo?: string;
+  anunciar?: boolean;
+  /** Prefixo único dos ids (vários estados na mesma página). */
+  id: string;
+}
+const { tipo, titulo, texto, codigo, anunciar = false, id } = Astro.props;
+const role = !anunciar ? undefined : tipo === 'erro' ? 'alert' : 'status';
+const forma = tipo === 'erro' ? 'losango' : tipo === 'conflito' ? 'triangulo' : 'vazado';
+---
+
+<section class="eq-estado" data-tipo={tipo} aria-labelledby={`${id}-t`} aria-busy={tipo === 'carregando' ? 'true' : undefined} role={role}>
+  <h3 class="eq-estado-t" id={`${id}-t`}><span class="eq-pil-m" data-forma={forma} aria-hidden="true"></span>{titulo}</h3>
+  <p>{texto}</p>
+  {tipo === 'carregando' && (
+    <div class="eq-esqueleto" aria-hidden="true"><i></i><i></i><i></i></div>
+  )}
+  {codigo && <p>Código: <span class="eq-cod">{codigo}</span></p>}
+  {tipo === 'erro' && (
+    <div class="eq-acoes"><button type="button" class="eq-bt" data-eq-demo-botao>Tentar de novo</button></div>
+  )}
+</section>
