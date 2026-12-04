@@ -23,8 +23,10 @@ os.environ.setdefault("ORBITA_ENV", "development")
 
 from app import migracoes  # noqa: E402
 from app.db import Banco  # noqa: E402
-from app.servicos import registro  # noqa: E402
-from app.servicos.base import Ator  # noqa: E402
+from app.servicos import identidade_equipe as ide  # noqa: E402
+from app.servicos import registro, totp  # noqa: E402
+from app.servicos.base import Ator, ErroDeNegocio  # noqa: E402
+from app.config import CHAVE_TOTP_TESTE, Settings  # noqa: E402
 
 BARREIRA_ESPERA = 60.0
 MOTIVO = "Teste de corrida da Fase 0"
@@ -116,6 +118,69 @@ def _cadeia(caminho: str, indice: int, vezes: int, atraso: float, imediato: bool
     return vezes
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# PLAN-010 / F1-T8: identidade da equipe (login e reautenticação) entre processos
+# ---------------------------------------------------------------------------------------------------------------------
+def _le_fator(sql: str) -> bool:
+    """Leitura da fase 2 do login (sal e último passo do fator): o sono logo depois dela garante que todos os processos
+    verificaram o MESMO `ultimo_passo` antes de qualquer um finalizar; só o UPDATE atômico (rowcount) separa os vencedores."""
+    return sql.startswith("SELECT SAL") and "FROM EQUIPE_FATOR" in sql
+
+
+def _passo_sem_rowcount(con, equipe_id: str, passo: int) -> bool:
+    """CONTROLE NEGATIVO: o defeito que o `rowcount` evita (grava o passo mas sempre diz que consumiu)."""
+    con.execute("UPDATE equipe_fator SET ultimo_passo = ? WHERE equipe_id = ? AND ultimo_passo < ?", (passo, equipe_id, passo))
+    return True
+
+
+def _codigo_sem_rowcount(con, equipe_id: str, codigo: str, agora: float) -> bool:
+    """CONTROLE NEGATIVO: queima o código mas sempre diz que consumiu."""
+    try:
+        h = totp.hash_codigo_recuperacao(codigo)
+    except ValueError:
+        return False
+    con.execute("UPDATE equipe_recuperacao SET usado_em = ? WHERE equipe_id = ? AND codigo_hash = ? AND usado_em IS NULL",
+                (agora, equipe_id, h))
+    return True
+
+
+_livres = {"n": 0}
+
+
+def _preparar_identidade(caminho: str, kw: dict) -> Banco:
+    """Configuração SÓ deste processo: chave TOTP de teste (constante pública), sem ler `.env`, e um espião em `_reservar`
+    que conta quantas tentativas da conta foram reservadas (não bloqueadas)."""
+    cfg = Settings(_env_file=None, orbita_env="development", equipe_chave_totp=CHAVE_TOTP_TESTE)
+    ide.get_settings = lambda: cfg
+    original = ide._reservar
+
+    def espia(*a, **k):
+        r = original(*a, **k)
+        if not r.conta_bloqueada:
+            _livres["n"] += 1
+        return r
+
+    ide._reservar = espia
+    if kw.get("sem_rowcount"):
+        totp.registrar_passo = _passo_sem_rowcount
+        totp.queimar_codigo = _codigo_sem_rowcount
+    return _abrir(caminho, _le_fator, kw.get("atraso", 0))
+
+
+def _identidade(banco: Banco, operacao: str, kw: dict) -> dict:
+    itens: list[tuple] = []
+    for c in kw["chamadas"]:
+        try:
+            if operacao == "entrar":
+                r = ide.entrar(banco, aparelho="Corrida", **c)
+            else:
+                r = ide.reautenticar(banco, aparelho="Corrida", **c)
+            itens.append(("ok", r.token))
+        except ErroDeNegocio as e:
+            itens.append(("erro", e.status, e.codigo))
+    return {"itens": itens, "livres": _livres["n"]}
+
+
 def trabalhador(indice: int, caminho: str, operacao: str, kw: dict, barreira, fila) -> None:
     """Um processo por tarefa: espera a barreira e roda UMA operação."""
     banco = None
@@ -123,6 +188,8 @@ def trabalhador(indice: int, caminho: str, operacao: str, kw: dict, barreira, fi
         banco = _abrir(caminho, _le_migracoes, kw["atraso"])
     elif operacao == "auditar":
         banco = _abrir(caminho, _le_ultimo_hash, kw["atraso"])
+    elif operacao in ("entrar", "reautenticar"):
+        banco = _preparar_identidade(caminho, kw)
     try:
         barreira.wait(BARREIRA_ESPERA)
     except BaseException as e:  # noqa: BLE001
@@ -132,6 +199,8 @@ def trabalhador(indice: int, caminho: str, operacao: str, kw: dict, barreira, fi
         r = _envolver(lambda: _migrar(banco))
     elif operacao == "auditar":
         r = _envolver(lambda: _auditar(banco, indice, kw["vezes"]))
+    elif operacao in ("entrar", "reautenticar"):
+        r = _envolver(lambda: _identidade(banco, operacao, kw))
     elif operacao == "cadeia":
         r = _envolver(lambda: _cadeia(caminho, indice, kw["vezes"], kw["atraso"], kw["imediato"]))
     else:

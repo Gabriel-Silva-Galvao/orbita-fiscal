@@ -1,0 +1,106 @@
+{
+  "paths": {
+    "/equipe/v1/eu": {
+      "GET": {
+        "corpo": null,
+        "respostas": [
+          "200"
+        ]
+      }
+    },
+    "/equipe/v1/sessao": {
+      "DELETE": {
+        "corpo": null,
+        "respostas": [
+          "204"
+        ]
+      },
+      "POST": {
+        "corpo": {
+          "additionalProperties": false,
+          "properties": {
+            "codigo": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9]{6}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "email": {
+              "maxLength": 254,
+              "type": "string"
+            },
+            "recuperacao": {
+              "anyOf": [
+                {
+                  "maxLength": 24,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "senha": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          },
+          "required": [
+            "email",
+            "senha"
+          ],
+          "type": "object"
+        },
+        "respostas": [
+          "200",
+          "422"
+        ]
+      }
+    },
+    "/equipe/v1/sessao/reautenticar": {
+      "POST": {
+        "corpo": {
+          "additionalProperties": false,
+          "properties": {
+            "codigo": {
+              "pattern": "^[0-9]{6}$",
+              "type": "string"
+            },
+            "senha": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          },
+          "required": [
+            "senha",
+            "codigo"
+          ],
+          "type": "object"
+        },
+        "respostas": [
+          "200",
+          "422"
+        ]
+      }
+    },
+    "/saude": {
+      "GET": {
+        "corpo": null,
+        "respostas": [
+          "200"
+        ]
+      }
+    }
+  },
+  "rotas_publicas": [
+    "DELETE /equipe/v1/sessao",
+    "GET /saude",
+    "POST /equipe/v1/sessao"
+  ],
+  "versao": 1
+}

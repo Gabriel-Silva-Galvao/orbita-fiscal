@@ -191,3 +191,200 @@ def test_controle_sem_atraso_e_um_processo_so_a_cadeia_fica_integra(tmp_path):
     assert len(pai.todos("SELECT id FROM auditoria")) == 5
     assert registro.conferir_auditoria(pai) is None
     pai.con.close()
+
+
+# =====================================================================================================================
+# PLAN-010 / F1-T8: corridas de identidade (login e reautenticação da equipe). Verificam código que JÁ existe (F1-T4).
+#
+# Mapa critério (PLAN-010 §9, "Corridas de identidade") -> teste:
+# - "4 processos errando: no máximo 5 tentativas antes do bloqueio":
+#     test_f1t8_quatro_processos_errando_no_maximo_5_tentativas_e_um_bloqueio
+#     test_f1t8_limite_por_ip_de_20_vale_entre_processos
+# - "mesmo TOTP em 2 processos: 1 sessão":
+#     test_f1t8_mesmo_totp_em_varios_processos_cria_uma_sessao
+#     test_f1t8_reautenticacao_simultanea_com_a_mesma_sessao_gera_uma_sessao_nova
+# - "mesmo código de recuperação: 1 uso":
+#     test_f1t8_mesmo_codigo_de_recuperacao_em_varios_processos_vale_uma_vez
+# - Controles negativos (sem o `rowcount` o defeito aparece, logo os testes acima podem falhar):
+#     test_f1t8_controle_sem_rowcount_o_mesmo_totp_cria_varias_sessoes
+#     test_f1t8_controle_sem_rowcount_o_mesmo_codigo_de_recuperacao_vale_varias_vezes
+# Dados: equipe fictícia @orbita.test (fixture EquipeSemeada); chave TOTP = CHAVE_TOTP_TESTE; relógio fixo `AGORA_ID`.
+# =====================================================================================================================
+AGORA_ID = 1_900_000_000.0
+IP_ID = "198.51.100.7"
+
+
+def _equipe(tmp_path, nome: str):
+    from tests.conftest import EquipeSemeada
+
+    return EquipeSemeada(Banco(str(tmp_path / nome)))
+
+
+def _caminho(eq) -> str:
+    return eq.banco.con.execute("PRAGMA database_list").fetchone()[2]
+
+
+def _correr_id(eq, operacao: str, kws: list[dict]) -> list[dict]:
+    """Roda `operacao` em um processo por item de `kws` e devolve `{"itens": [...], "livres": n}` de cada um. Qualquer
+    exceção que não seja `ErroDeNegocio` (ex.: `database is locked`) derruba o teste."""
+    rs = correr(_caminho(eq), operacao, kws)
+    excecoes = [x for x in rs if x[0] == "exc"]
+    assert not excecoes, f"{operacao}: exceção inesperada em {len(excecoes)} processos: {excecoes}"
+    return [x[1] for x in rs]
+
+
+def _itens(rs: list[dict]) -> list[tuple]:
+    return [i for r in rs for i in r["itens"]]
+
+
+def _chave_conta(membro: str, area: str) -> str:
+    import hashlib
+
+    return hashlib.sha256(f"conta:{membro}:{area}".encode()).hexdigest()
+
+
+def _n(eq, sql: str, *args) -> int:
+    return eq.banco.um(sql, *args)["n"]
+
+
+def _chamada(eq, id_: str, **extra) -> dict:
+    base = dict(email=eq.email(id_), senha=eq.senha, area="suporte", ip=IP_ID, agora=AGORA_ID)
+    base.update(extra)
+    return base
+
+
+def test_f1t8_quatro_processos_errando_no_maximo_5_tentativas_e_um_bloqueio(tmp_path):
+    n, vezes = 4, 3  # 12 tentativas erradas, limite 5
+    for r in range(RODADAS):
+        ctx = f"rodada {r}"
+        eq = _equipe(tmp_path, f"lockout_{r}.db")
+        chave = _chave_conta("s1", "suporte")
+        kw = {"chamadas": [_chamada(eq, "s1", senha="Senha-Errada-0000", codigo="000000")] * vezes}
+        rs = _correr_id(eq, "entrar", [kw] * n)
+        itens = _itens(rs)
+        assert len(itens) == n * vezes
+        # Todas falham com o MESMO erro genérico (nada revela o bloqueio); o IP (12 < 20) não chega ao 429.
+        assert set(itens) == {("erro", 401, "credenciais_invalidas")}, f"{ctx}: {sorted(set(itens))}"
+        # No máximo 5 tentativas da conta foram reservadas antes do bloqueio (a 5ª fecha o bloqueio; as outras 7 já nascem barradas).
+        assert sum(x["livres"] for x in rs) <= 5, f"{ctx}: reservas da conta {[x['livres'] for x in rs]}"
+        assert _n(eq, "SELECT COUNT(*) AS n FROM equipe_tentativas WHERE chave_hash = ? AND tipo = 'conta'", chave) <= 5
+        # Exatamente um bloqueio (da conta/área), uma auditoria e um aviso ao único Admin.
+        assert _n(eq, "SELECT COUNT(*) AS n FROM equipe_bloqueios") == 1, f"{ctx}: bloqueios"
+        assert _n(eq, "SELECT COUNT(*) AS n FROM equipe_bloqueios WHERE chave_hash = ?", chave) == 1
+        assert _n(eq, "SELECT COUNT(*) AS n FROM auditoria WHERE acao = 'bloqueou_conta'") == 1, f"{ctx}: auditoria"
+        assert _n(eq, "SELECT COUNT(*) AS n FROM emails_saida WHERE tipo = 'equipe_bloqueio'") == 1, f"{ctx}: avisos"
+        assert _n(eq, "SELECT COUNT(*) AS n FROM equipe_sessoes") == 0
+        # Depois do bloqueio nem as credenciais certas entram.
+        with pytest.raises(Exception) as e:
+            from app.servicos import identidade_equipe as ide
+
+            ide.entrar(eq.banco, email=eq.email("s1"), senha=eq.senha, codigo=eq.codigo("s1", AGORA_ID + 31), area="suporte",
+                       ip=IP_ID, aparelho="x", agora=AGORA_ID + 31)
+        assert getattr(e.value, "codigo", None) == "credenciais_invalidas"
+        assert registro.conferir_auditoria(eq.banco) is None
+        eq.banco.con.close()
+
+
+def test_f1t8_limite_por_ip_de_20_vale_entre_processos(tmp_path):
+    n, vezes = 4, 8  # 32 tentativas do MESMO IP, cada uma com um e-mail inexistente diferente (a conta não limita)
+    for r in range(RODADAS):
+        ctx = f"rodada {r}"
+        eq = _equipe(tmp_path, f"ip_{r}.db")
+        kws = [
+            {"chamadas": [_chamada(eq, "s1", email=f"ninguem-{i}-{k}-{r}@orbita.test", senha="Senha-Errada-0000", codigo="000000")
+                          for k in range(vezes)]}
+            for i in range(n)
+        ]
+        itens = _itens(_correr_id(eq, "entrar", kws))
+        assert len(itens) == n * vezes
+        passaram = [i for i in itens if i == ("erro", 401, "credenciais_invalidas")]
+        limitadas = [i for i in itens if i == ("erro", 429, "muitas_tentativas")]
+        assert len(passaram) == 20 and len(limitadas) == 12, f"{ctx}: 401={len(passaram)} 429={len(limitadas)} outros={set(itens)}"
+        assert _n(eq, "SELECT COUNT(*) AS n FROM equipe_tentativas WHERE tipo = 'ip'") == 20, f"{ctx}: tentativas do IP"
+        assert _n(eq, "SELECT COUNT(*) AS n FROM equipe_sessoes") == 0
+        eq.banco.con.close()
+
+
+@pytest.mark.parametrize("n", [2, 3, 4])
+def test_f1t8_mesmo_totp_em_varios_processos_cria_uma_sessao(tmp_path, n):
+    for r in range(RODADAS):
+        ctx = f"n={n} rodada {r}"
+        eq = _equipe(tmp_path, f"totp_{n}_{r}.db")
+        codigo = eq.codigo("s1", AGORA_ID)
+        kw = {"atraso": 0.5, "chamadas": [_chamada(eq, "s1", codigo=codigo)]}
+        itens = _itens(_correr_id(eq, "entrar", [kw] * n))
+        oks = [i for i in itens if i[0] == "ok"]
+        falhas = [i for i in itens if i[0] != "ok"]
+        assert len(oks) == 1, f"{ctx}: sessões criadas {len(oks)}: {itens}"
+        assert falhas == [("erro", 401, "credenciais_invalidas")] * (n - 1), f"{ctx}: {falhas}"
+        assert _n(eq, "SELECT COUNT(*) AS n FROM equipe_sessoes") == 1, f"{ctx}: linhas em equipe_sessoes"
+        assert _n(eq, "SELECT COUNT(*) AS n FROM auditoria WHERE acao = 'entrou'") == 1
+        passo = eq.banco.um("SELECT ultimo_passo AS p FROM equipe_fator WHERE equipe_id = 's1'")["p"]
+        assert passo == int(AGORA_ID // 30), f"{ctx}: ultimo_passo {passo}"  # avançou uma vez, para o passo do código
+        assert _n(eq, "SELECT COUNT(*) AS n FROM equipe_fator WHERE ultimo_passo = 0") == 2  # a1 e f1 intocados
+        eq.banco.con.close()
+
+
+@pytest.mark.parametrize("n", [2, 3, 4])
+def test_f1t8_mesmo_codigo_de_recuperacao_em_varios_processos_vale_uma_vez(tmp_path, n):
+    for r in range(RODADAS):
+        ctx = f"n={n} rodada {r}"
+        eq = _equipe(tmp_path, f"rec_{n}_{r}.db")
+        codigo = eq.recuperacao["s1"][0]
+        kw = {"chamadas": [_chamada(eq, "s1", recuperacao=codigo)]}
+        itens = _itens(_correr_id(eq, "entrar", [kw] * n))
+        assert len([i for i in itens if i[0] == "ok"]) == 1, f"{ctx}: {itens}"
+        assert [i for i in itens if i[0] != "ok"] == [("erro", 401, "credenciais_invalidas")] * (n - 1), f"{ctx}: {itens}"
+        usados = eq.banco.todos("SELECT usado_em FROM equipe_recuperacao WHERE equipe_id = 's1' AND usado_em IS NOT NULL")
+        assert [u["usado_em"] for u in usados] == [AGORA_ID], f"{ctx}: usado_em {usados}"  # queimado uma vez só
+        assert _n(eq, "SELECT COUNT(*) AS n FROM equipe_sessoes") == 1
+        assert _n(eq, "SELECT COUNT(*) AS n FROM auditoria WHERE acao = 'usou_recuperacao'") == 1
+        assert _n(eq, "SELECT COUNT(*) AS n FROM emails_saida WHERE tipo = 'equipe_recuperacao'") == 1  # 1 Admin, 1 aviso
+        eq.banco.con.close()
+
+
+def test_f1t8_reautenticacao_simultanea_com_a_mesma_sessao_gera_uma_sessao_nova(tmp_path):
+    from app.servicos import identidade_equipe as ide
+    from app.config import CHAVE_TOTP_TESTE, Settings
+
+    n = 3
+    for r in range(RODADAS):
+        ctx = f"rodada {r}"
+        eq = _equipe(tmp_path, f"reauth_{r}.db")
+        cfg = Settings(_env_file=None, orbita_env="development", equipe_chave_totp=CHAVE_TOTP_TESTE)
+        original = ide.get_settings
+        ide.get_settings = lambda: cfg
+        try:
+            antigo = ide.entrar(eq.banco, email=eq.email("s1"), senha=eq.senha, codigo=eq.codigo("s1", AGORA_ID), area="suporte",
+                                ip=IP_ID, aparelho="x", agora=AGORA_ID).token
+        finally:
+            ide.get_settings = original
+        depois = AGORA_ID + 60  # passo novo (o do login já foi gasto)
+        kw = {"atraso": 0.5, "chamadas": [dict(token=antigo, senha=eq.senha, codigo=eq.codigo("s1", depois), ip=IP_ID, agora=depois)]}
+        itens = _itens(_correr_id(eq, "reautenticar", [kw] * n))
+        oks = [i for i in itens if i[0] == "ok"]
+        assert len(oks) == 1, f"{ctx}: {itens}"
+        assert all(i[0] == "erro" and i[1] == 401 for i in itens if i[0] != "ok"), f"{ctx}: {itens}"
+        linhas = eq.banco.todos("SELECT token_hash FROM equipe_sessoes")
+        assert [l["token_hash"] for l in linhas] == [ide.hash_token(oks[0][1])], f"{ctx}: só a sessão nova deve existir"
+        assert eq.banco.um("SELECT 1 FROM equipe_sessoes WHERE token_hash = ?", ide.hash_token(antigo)) is None
+        assert _n(eq, "SELECT COUNT(*) AS n FROM auditoria WHERE acao = 'reautenticou'") == 1
+        eq.banco.con.close()
+
+
+# --- controles negativos: sem o `rowcount` o defeito aparece (a corrida e o gancho são reais) -----------------------------
+def test_f1t8_controle_sem_rowcount_o_mesmo_totp_cria_varias_sessoes(tmp_path):
+    eq = _equipe(tmp_path, "ctrl_totp.db")
+    kw = {"atraso": 0.5, "sem_rowcount": True, "chamadas": [_chamada(eq, "s1", codigo=eq.codigo("s1", AGORA_ID))]}
+    itens = _itens(_correr_id(eq, "entrar", [kw] * 3))
+    assert len([i for i in itens if i[0] == "ok"]) > 1, f"o harness não produziu a corrida do TOTP: {itens}"
+    assert _n(eq, "SELECT COUNT(*) AS n FROM equipe_sessoes") > 1
+    eq.banco.con.close()
+
+
+def test_f1t8_controle_sem_rowcount_o_mesmo_codigo_de_recuperacao_vale_varias_vezes(tmp_path):
+    eq = _equipe(tmp_path, "ctrl_rec.db")
+    kw = {"sem_rowcount": True, "chamadas": [_chamada(eq, "s1", recuperacao=eq.recuperacao["s1"][0])]}
+    itens = _itens(_correr_id(eq, "entrar", [kw] * 3))
+    assert len([i for i in itens if i[0] == "ok"]) > 1, f"o harness não produziu a corrida do código: {itens}"
+    eq.banco.con.close()
