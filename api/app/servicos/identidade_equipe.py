@@ -37,6 +37,7 @@ import ipaddress
 import logging
 import re
 import secrets
+import sqlite3
 import time
 import unicodedata
 from dataclasses import dataclass
@@ -476,6 +477,72 @@ def reautenticar(banco: Banco, *, token: str, senha: str, codigo: str, ip: str |
     if resultado is None:
         raise _credenciais_invalidas()
     return resultado
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Operações do servidor, usadas só pelo CLI `python -m app.equipe.comando` (F1-T5, RF-11, DN-05)
+# --------------------------------------------------------------------------------------------------------------------
+# Quem chama já fez o scrypt, o sal, o segredo e a confirmação do código FORA da transação (RNF-01). Aqui só entra a escrita,
+# numa transação, auditada com `papel="servidor"` e sem motivo digitado (D-05). Nada aqui registra em log.
+
+def existe_admin_ativo(banco: Banco) -> bool:
+    return banco.um("SELECT 1 AS x FROM equipe WHERE papel = 'admin' AND removido_em IS NULL LIMIT 1") is not None
+
+
+def membro_ativo_por_email(banco: Banco, email: str) -> dict | None:
+    """Só `id` e `papel` do membro ativo com este e-mail (sem diferenciar maiúsculas), ou None."""
+    norm = _email_normalizado(email)
+    return banco.um("SELECT id, papel FROM equipe WHERE lower(email) = ? AND removido_em IS NULL", norm) if norm else None
+
+
+def _auditar_servidor(con, acao: str, equipe_id: str) -> None:
+    registro.auditar_em(con, equipe_id=None, papel="servidor", acao=acao, alvo_tipo="equipe", alvo_id=equipe_id, motivo=None,
+                        ip=None, aparelho=None)
+
+
+def _gravar_codigos(con, equipe_id: str, codigos_hash: list[str], agora: float) -> None:
+    con.executemany(
+        "INSERT INTO equipe_recuperacao (equipe_id, codigo_hash, criado_em) VALUES (?,?,?)",
+        [(equipe_id, h, agora) for h in codigos_hash],
+    )
+
+
+def criar_primeiro_admin(banco: Banco, *, equipe_id: str, email: str, nome: str, senha_hash: str, sal: str, passo: int,
+                         codigos_hash: list[str], agora: float) -> None:
+    """Cria o primeiro Admin, o fator (`passo` = passo do código de confirmação, já gasto), os códigos de recuperação e a
+    auditoria `criou_primeiro_admin`, numa só transação. A regra "só um primeiro Admin" é conferida DENTRO dela (409
+    `admin_ja_existe`); e-mail já cadastrado dá 409 `email_ja_cadastrado`. Erro = nada gravado."""
+    _exigir_fora_de_transacao(banco)
+    try:
+        with transacao(banco) as con:
+            if con.execute("SELECT 1 FROM equipe WHERE papel = 'admin' AND removido_em IS NULL LIMIT 1").fetchone():
+                raise ErroDeNegocio(409, "admin_ja_existe", "Já existe um Admin ativo.")
+            con.execute("INSERT INTO equipe (id, nome, email, papel, senha_hash) VALUES (?,?,?,'admin',?)",
+                        (equipe_id, nome, _email_normalizado(email), senha_hash))
+            con.execute("INSERT INTO equipe_fator (equipe_id, versao, sal, ultimo_passo, ativado_em) VALUES (?, 1, ?, ?, ?)",
+                        (equipe_id, sal, passo, agora))
+            _gravar_codigos(con, equipe_id, codigos_hash, agora)
+            _auditar_servidor(con, "criou_primeiro_admin", equipe_id)
+    except sqlite3.IntegrityError:
+        raise ErroDeNegocio(409, "email_ja_cadastrado", "Esse e-mail já está cadastrado.") from None
+
+
+def resetar_fator(banco: Banco, *, equipe_id: str, sal: str, passo: int, codigos_hash: list[str], agora: float) -> None:
+    """Operação privilegiada DO SERVIDOR (quem roda tem acesso à máquina; não pede a senha). Numa só transação: confere que
+    o membro ainda está ativo, troca o fator (novo `sal` invalida o segredo velho; `ultimo_passo` = `passo`, o do código de
+    confirmação já gasto), apaga os códigos de recuperação velhos e grava os novos, apaga TODAS as sessões do membro e
+    audita `resetou_fator`. 404 `membro_inexistente` se não houver membro ativo."""
+    _exigir_fora_de_transacao(banco)
+    with transacao(banco) as con:
+        if con.execute("SELECT 1 FROM equipe WHERE id = ? AND removido_em IS NULL", (equipe_id,)).fetchone() is None:
+            raise ErroDeNegocio(404, "membro_inexistente", "Membro não encontrado.")
+        con.execute("DELETE FROM equipe_fator WHERE equipe_id = ?", (equipe_id,))
+        con.execute("INSERT INTO equipe_fator (equipe_id, versao, sal, ultimo_passo, ativado_em) VALUES (?, 1, ?, ?, ?)",
+                    (equipe_id, sal, passo, agora))
+        con.execute("DELETE FROM equipe_recuperacao WHERE equipe_id = ?", (equipe_id,))
+        _gravar_codigos(con, equipe_id, codigos_hash, agora)
+        con.execute("DELETE FROM equipe_sessoes WHERE equipe_id = ?", (equipe_id,))
+        _auditar_servidor(con, "resetou_fator", equipe_id)
 
 
 # --------------------------------------------------------------------------------------------------------------------
