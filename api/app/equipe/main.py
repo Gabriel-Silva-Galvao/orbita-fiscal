@@ -37,11 +37,13 @@ def create_equipe_app(banco: Banco | None = None, asaas: AsaasClient | None = No
     origens = [s.suporte_url, s.admin_url]
     app.add_middleware(LimiteDeCorpo, maximo=64 * 1024)
     app.add_middleware(ConfereOrigem, permitidas=set(origens), exigir_origem=True)  # só o navegador fala com a equipe (F1-T6)
-    app.add_middleware(CabecalhosDeSeguranca, hsts=s.orbita_env == "production")
     app.add_middleware(
         CORSMiddleware, allow_origins=origens, allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["content-type"],  # `x-motivo` saiu (D-08): o motivo vai no corpo
     )
+    # Por último = mais por fora: os cabeçalhos de segurança valem até para o preflight do CORS, que o CORSMiddleware
+    # responde sozinho (200 e 400 "Disallowed CORS origin") sem chamar o resto da pilha (ARES-QA-076).
+    app.add_middleware(CabecalhosDeSeguranca, hsts=s.orbita_env == "production")
 
     @app.middleware("http")
     async def fora_dos_buscadores(request: Request, call_next):
