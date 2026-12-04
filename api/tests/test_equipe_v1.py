@@ -145,6 +145,53 @@ def test_admin_com_ip_fora_de_admin_ips_leva_403_antes_da_senha(v1, monkeypatch)
     assert login(dentro, eq, "a1", "admin").status_code == 200
 
 
+# --- ARES-SEC-047: o contador do segundo fator pelo HTTP (a rede vem do IP do pedido, o 401 não muda) -----------------------
+
+def _sha(texto: str) -> str:
+    import hashlib
+
+    return hashlib.sha256(texto.encode()).hexdigest()
+
+
+def de_ip(http, ip: str) -> TestClient:
+    return TestClient(http.app, client=(ip, 50000))
+
+
+def codigo_que_nao_vale(eq, id_: str = "s1") -> str:
+    agora = time.time()
+    validos = {eq.codigo(id_, agora + d) for d in (-60, -30, 0, 30, 60)}
+    return next(c for c in (f"{n:06d}" for n in range(111111, 999999, 111111)) if c not in validos)
+
+
+def test_ares_sec_047_http_401_igual_e_rede_pelo_ip_do_pedido(v1):
+    http, eq = v1
+    errados = [login(de_ip(http, f"203.0.{k}.9"), eq, "s1", codigo=codigo_que_nao_vale(eq)) for k in range(1, 11)]  # 10 redes
+    assert [r.status_code for r in errados] == [401] * 10
+    certo = login(de_ip(http, "203.0.11.9"), eq, "s1")  # a 11ª rede, com senha e código certos
+    assert certo.status_code == 401, certo.text  # antes da correção: 200 (cada rede nova valia 5 chutes)
+    assert certo.json() == errados[0].json() and all(r.json() == errados[0].json() for r in errados)
+    assert errados[0].json()["detail"]["codigo"] == "credenciais_invalidas"
+    for r in (*errados, certo):
+        assert "retry-after" not in r.headers and "set-cookie" not in r.headers
+        assert not any(ch.isdigit() for ch in r.json()["detail"]["mensagem"])  # sem tempo
+    assert n_sessoes(eq) == 0
+
+
+def test_ares_sec_047_http_a_rede_e_a_do_ip_do_pedido_e_o_contador_soma_as_redes(v1):
+    http, eq = v1
+    ips = ("203.0.1.9", "203.0.1.200", "198.51.100.4")  # duas da mesma /24 e uma de outra
+    for ip in ips:
+        assert login(de_ip(http, ip), eq, "s1", codigo=codigo_que_nao_vale(eq)).status_code == 401
+    prefixo = _sha("conta:s1:suporte")
+    fator = prefixo + "/" + _sha("fator")
+    chaves = {l["chave_hash"] for l in eq.banco.todos(
+        "SELECT chave_hash FROM equipe_tentativas WHERE tipo = 'conta' AND substr(chave_hash, 1, 65) = ?", prefixo + "/")}
+    por_rede = {prefixo + "/" + _sha("rede:v4:203.0.1.0/24"), prefixo + "/" + _sha("rede:v4:198.51.100.0/24")}
+    assert chaves - {fator} == por_rede  # por rede: duas chaves (a /24 do IP do pedido, nunca o cabeçalho)
+    n = eq.banco.um("SELECT COUNT(*) AS n FROM equipe_tentativas WHERE chave_hash = ? AND tipo = 'conta'", fator)["n"]
+    assert n == 3  # e o contador do fator soma as três, de qualquer rede
+
+
 def test_admin_com_papel_que_nao_e_admin_leva_403_papel(v1):
     http, eq = v1
     r = login(http, eq, "s1", "admin", senha="Senha-Errada-12345")

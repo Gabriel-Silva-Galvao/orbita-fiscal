@@ -64,6 +64,9 @@ class Settings(BaseSettings):
     # ARES-SEC-046: o bloqueio vale por conta + área + REDE de origem (/24, /64). Este teto soma as redes de uma conta+área na
     # janela e SÓ AVISA os Admins por e-mail (um por janela); nunca bloqueia (mesmo desenho da ARES-SEC-020 do cliente).
     equipe_alerta_conta: int = 20
+    # ARES-SEC-047: tentativas com a senha certa e o segundo fator recusado, por conta + área, somando TODAS as redes, na janela.
+    # Ao chegar aqui a conta+área é trancada em todas as redes por `equipe_bloqueio_s`.
+    equipe_limite_fator: int = 10
     equipe_janela_s: int = 900
     equipe_bloqueio_s: int = 900
     equipe_retencao_tentativas_dias: int = 30
@@ -169,6 +172,8 @@ def problemas_da_equipe(s: "Settings") -> list[str]:
                         ("EQUIPE_RETENCAO_TENTATIVAS_DIAS", s.equipe_retencao_tentativas_dias)):
         if valor < 1:
             erros.append(f"{nome} precisa ser 1 ou mais.")
+    if s.equipe_limite_fator < 1:  # ARES-SEC-047: tentativas com a senha certa e o segundo fator recusado, somando as redes
+        erros.append("EQUIPE_LIMITE_FATOR precisa ser 1 ou mais.")
     if s.equipe_alerta_conta < 1:
         erros.append("EQUIPE_ALERTA_CONTA precisa ser 1 ou mais.")
     elif s.equipe_alerta_conta < s.equipe_limite_conta:

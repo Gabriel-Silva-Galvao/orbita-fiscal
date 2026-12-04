@@ -202,6 +202,20 @@ def test_alerta_da_conta_da_equipe_e_configuravel_e_validado(monkeypatch):
     assert any("EQUIPE_ALERTA_CONTA" in e for e in problemas_da_equipe(equipe(equipe_limite_conta=5, equipe_alerta_conta=4)))
 
 
+def test_limite_fator_padrao_10_e_validado(monkeypatch):
+    """ARES-SEC-047: `EQUIPE_LIMITE_FATOR` (padrão 10) é o limite de tentativas com a senha certa e o segundo fator recusado, por
+    conta+área, somando as redes, na janela; precisa ser 1 ou mais."""
+    from app.config import problemas_da_equipe
+
+    assert Settings(_env_file=None).equipe_limite_fator == 10
+    monkeypatch.setenv("EQUIPE_LIMITE_FATOR", "3")
+    assert Settings(_env_file=None).equipe_limite_fator == 3
+    assert problemas_da_equipe(equipe()) == []
+    assert problemas_da_equipe(equipe(equipe_limite_fator=1)) == []
+    for ruim in (0, -1):
+        assert any("EQUIPE_LIMITE_FATOR precisa ser 1 ou mais." in e for e in problemas_da_equipe(equipe(equipe_limite_fator=ruim)))
+
+
 def test_equipe_nao_sobe_com_chave_curta(tmp_path, monkeypatch):
     from app.db import Banco
     from app.equipe.main import create_equipe_app

@@ -377,6 +377,49 @@ def test_f1t8_reautenticacao_simultanea_com_a_mesma_sessao_gera_uma_sessao_nova(
         eq.banco.con.close()
 
 
+def test_ares_sec_047_tentativas_em_voo_de_varias_redes_um_bloqueio_so(tmp_path):
+    """ARES-SEC-047: 15 tentativas com a senha certa e o código errado, de 15 redes, em 5 processos (mais do que o limite, 10), e
+    DUAS com senha e código certos de outras redes, já em voo (reservadas antes do bloqueio) e que só finalizam depois dele.
+    Esperado: um único bloqueio da conta+área, uma auditoria, um e-mail, nenhuma linha sobrando no contador (nada contado depois
+    do bloqueio) e NENHUMA sessão: o acerto em voo é recusado pela reconferência dentro da transação da fase 3."""
+    import hashlib
+
+    def sha(t: str) -> str:
+        return hashlib.sha256(t.encode()).hexdigest()
+
+    for r in range(RODADAS):
+        ctx = f"rodada {r}"
+        eq = _equipe(tmp_path, f"fator_{r}.db")
+        fator = sha("conta:s1:suporte") + "/" + sha("fator")
+        validos = {eq.codigo("s1", AGORA_ID + d) for d in (-30, 0, 30)}
+        errado = next(c for c in (f"{n:06d}" for n in range(111111, 999999, 111111)) if c not in validos)
+        errados = [{"atraso": 0.2, "chamadas": [_chamada(eq, "s1", codigo=errado, ip=f"203.0.{p * 3 + k + 1}.7") for k in range(3)]}
+                   for p in range(5)]
+        certos = []
+        for j in range(2):  # dormem 4 s depois de ler o fator: finalizam bem depois do 10º erro
+            t = AGORA_ID + 31 * (j + 1)
+            certos.append({"atraso": 4.0, "chamadas": [_chamada(eq, "s1", codigo=eq.codigo("s1", t), agora=t, ip=f"198.51.{101 + j}.7")]})
+        itens = _itens(_correr_id(eq, "entrar", errados + certos))
+        assert len(itens) == 17, f"{ctx}: {len(itens)}"
+        assert set(itens) == {("erro", 401, "credenciais_invalidas")}, f"{ctx}: {sorted(set(itens))}"
+        assert _n(eq, "SELECT COUNT(*) AS n FROM equipe_sessoes") == 0, f"{ctx}: sessões"
+        assert _n(eq, "SELECT COUNT(*) AS n FROM equipe_bloqueios WHERE chave_hash = ?", fator) == 1, f"{ctx}: bloqueios do fator"
+        assert _n(eq, "SELECT COUNT(*) AS n FROM equipe_tentativas WHERE chave_hash = ?", fator) == 0, f"{ctx}: contador depois do bloqueio"
+        assert _n(eq, "SELECT COUNT(*) AS n FROM auditoria WHERE acao = 'bloqueou_conta_fator'") == 1, f"{ctx}: auditoria"
+        assert _n(eq, "SELECT COUNT(*) AS n FROM emails_saida WHERE tipo = 'equipe_bloqueio_fator'") == 1, f"{ctx}: avisos"
+        assert _n(eq, "SELECT COUNT(*) AS n FROM auditoria WHERE acao = 'bloqueou_conta'") == 0  # nenhuma rede chegou a 5
+        assert _n(eq, "SELECT COUNT(*) AS n FROM auditoria WHERE acao = 'entrou'") == 0
+        # depois do bloqueio, de uma rede nova e com tudo certo: o mesmo 401
+        from app.servicos import identidade_equipe as ide
+
+        with pytest.raises(Exception) as e:
+            ide.entrar(eq.banco, email=eq.email("s1"), senha=eq.senha, codigo=eq.codigo("s1", AGORA_ID + 93), area="suporte",
+                       ip="192.0.2.50", aparelho="x", agora=AGORA_ID + 93)
+        assert getattr(e.value, "codigo", None) == "credenciais_invalidas", f"{ctx}: {e.value!r}"
+        assert registro.conferir_auditoria(eq.banco) is None
+        eq.banco.con.close()
+
+
 # --- controles negativos: sem o `rowcount` o defeito aparece (a corrida e o gancho são reais) -----------------------------
 def test_f1t8_controle_sem_rowcount_o_mesmo_totp_cria_varias_sessoes(tmp_path):
     eq = _equipe(tmp_path, "ctrl_totp.db")

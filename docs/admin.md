@@ -92,6 +92,14 @@ execução está pendente. As decisões de 03/12/2026 estão em [decisoes-admin-
 - **Teto que só avisa:** se a soma dos erros de uma conta e área, em todas as redes, chegar a `EQUIPE_ALERTA_CONTA` (padrão
   20 em 15 minutos), os Admins recebem um e-mail por janela e a auditoria grava `alertou_tentativas`. O teto **não bloqueia**
   ninguém. O valor tem de ser maior ou igual ao limite por conta.
+- **Bloqueio do segundo fator** (ARES-SEC-047): quem tem a senha certa e erra o segundo fator `EQUIPE_LIMITE_FATOR` vezes
+  (padrão 10 em 15 minutos, mínimo 1) bloqueia a conta naquela área **em todas as redes** por `EQUIPE_BLOQUEIO_S` (900 s),
+  com o mesmo 401 de sempre. Contam: TOTP errado ou fora de formato, código de recuperação errado ou fora de formato, passo
+  repetido ou corrida perdida; na reautenticação, o TOTP errado na área da sessão. **Não contam** senha errada (por isso a
+  ARES-SEC-046 continua corrigida) nem os acertos, e um acerto **não zera** o contador. Os Admins recebem um e-mail
+  (`equipe_bloqueio_fator`, sem o e-mail digitado, o IP nem o código) e a auditoria grava `bloqueou_conta_fator`. O e-mail
+  avisa que a senha provavelmente é conhecida por outra pessoa; não manda trocar a senha, porque a equipe ainda não tem
+  troca de senha (Fase 3). Resíduo: quem tem a senha pode trancar o membro a cada janela; a saída é o `desbloquear`.
 - Limite por IP guardado no banco (não na memória), para valer mesmo com a API reiniciada: 20 tentativas em 15 minutos,
   com resposta 429 genérica, que não diz quanto falta (DN-09). Os limites são configuráveis.
 - Dados de tentativas e bloqueios ficam 30 dias (DN-12, configurável) e só com hash da chave, nunca o e-mail em claro.
@@ -104,7 +112,9 @@ execução está pendente. As decisões de 03/12/2026 estão em [decisoes-admin-
   pela tela fica para a Fase 3. Os comandos recusam rodar sem `EQUIPE_CHAVE_TOTP` válida.
 - **Conta bloqueada por tentativas erradas:** o comando no servidor `python -m app.equipe.comando desbloquear --email …`
   (só o dono, no próprio terminal) apaga os bloqueios e as tentativas da conta nas **duas áreas e em todas as redes** e grava
-  `desbloqueou_conta` na auditoria. Não pede senha nem código, não mostra o e-mail e **não mexe** no segundo fator, nos
+  `desbloqueou_conta` na auditoria. Também apaga o bloqueio do segundo fator (`EQUIPE_LIMITE_FATOR`, ARES-SEC-047), que
+  vale em todas as redes, e o contador dele. Quem vir o e-mail `equipe_bloqueio_fator` deve falar com a pessoa antes de
+  desbloquear, porque a senha dela pode estar com outra pessoa. Não pede senha nem código, não mostra o e-mail e **não mexe** no segundo fator, nos
   códigos, nas sessões, no limite por IP nem em outras contas. Quem errou pode bloquear de novo: é uma saída de emergência,
   não a correção do bloqueio (ARES-QA-070).
 

@@ -496,6 +496,43 @@ def test_desbloquear_destrava_a_conta_nas_duas_areas_e_em_todas_as_redes(equipe_
         assert (r.equipe_id, r.area) == ("a1", area)
 
 
+def _errar_fator(eq, id_: str, inicio: float, *, area: str = "suporte", vezes: int = 10) -> None:
+    """ARES-SEC-047: `vezes` entradas, cada uma de uma /24 diferente, com a senha CERTA e o código do app ERRADO (o 10º tranca a
+    conta+área em todas as redes)."""
+    for i in range(vezes):
+        t = inicio + i
+        validos = {eq.codigo(id_, t + d) for d in (-30, 0, 30)}
+        errado = next(c for c in (f"{n:06d}" for n in range(111111, 999999, 111111)) if c not in validos)
+        try:
+            ide.entrar(eq.banco, email=eq.email(id_), senha=eq.senha, codigo=errado, area=area, ip=f"203.0.{i + 1}.7",
+                       aparelho="Teste", agora=t)
+        except ErroDeNegocio as e:
+            assert (e.status, e.codigo) == (401, "credenciais_invalidas")
+        else:
+            raise AssertionError("o código errado entrou")
+
+
+def test_desbloquear_limpa_o_bloqueio_do_fator(equipe_semeada):
+    """ARES-SEC-047: o bloqueio do contador do segundo fator (`sha(conta:<id>:<área>)/sha("fator")`) tem o mesmo prefixo de 64 hex:
+    o `desbloquear`, sem mudança, o apaga junto com as linhas do contador, só da conta pedida."""
+    eq = equipe_semeada
+    fator = _prefixo("a1", "suporte") + "/" + _sha("fator")
+    _errar_fator(eq, "a1", AGORA)
+    _errar_fator(eq, "f1", AGORA + 20, vezes=3)  # outro membro: contador parcial que não pode sumir
+    tinha_f1 = [l for l in _linhas(eq, "equipe_tentativas", "f1", "suporte")]
+    assert len(tinha_f1) >= 3
+    assert any(b["chave_hash"] == fator for b in eq.banco.todos("SELECT * FROM equipe_bloqueios")), "o fator de a1 deveria estar trancado"
+    assert _recusado(eq, "a1", "198.51.100.7", AGORA + 100)  # trancado em qualquer rede, até a que nunca errou
+
+    cod, c = _desbloquear(eq)
+    assert cod == 0, c.tudo
+
+    assert [b for b in eq.banco.todos("SELECT * FROM equipe_bloqueios") if b["chave_hash"] == fator] == []
+    assert _linhas(eq, "equipe_tentativas", "a1", "suporte") == [] and _linhas(eq, "equipe_bloqueios", "a1", "suporte") == []
+    assert _linhas(eq, "equipe_tentativas", "f1", "suporte") == tinha_f1
+    assert not _recusado(eq, "a1", "198.51.100.7", AGORA + 500)  # entra de uma rede nova
+
+
 def test_desbloquear_apaga_chaves_por_rede_teto_e_marcador_do_aviso_das_duas_areas(equipe_semeada):
     eq = equipe_semeada
     for k, ip in enumerate((REDE_A, REDE_B, REDE_C, REDE_D)):  # 4 redes x 5 erros = 20: tranca as 4 e dispara o aviso do teto

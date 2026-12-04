@@ -9,9 +9,11 @@ Login em TRÊS fases (padrão ARES-SEC-022, RNF-01: nenhum scrypt dentro de `BEG
    tentativas por conta+área+rede e `equipe_limite_ip` por IP na janela, mesmo que todas estejam "em voo").
 2. Fora de qualquer transação: scrypt (contra o hash real ou contra `SENHA_FICTICIA`), TOTP e hash do código de
    recuperação, SEMPRE calculados (mesmo com senha errada ou e-mail inexistente), para o tempo ser parecido.
-3. Finalização curta (uma transação): sucesso = consome o passo TOTP ou o código (UPDATE atômico + rowcount), apaga as
-   tentativas da conta, cria a sessão (token novo, ip, aparelho) e grava a auditoria na MESMA transação. Falha = se esta
-   foi a que chegou ao limite, bloqueia a conta NAQUELA REDE, audita `bloqueou_conta` e enfileira o aviso aos Admins (DN-10).
+3. Finalização curta (uma transação): sucesso = reconfere que o fator da conta+área não foi trancado entre a fase 1 e agora
+   (ARES-SEC-047), consome o passo TOTP ou o código (UPDATE atômico + rowcount), apaga as tentativas da conta NA REDE, cria a
+   sessão (token novo, ip, aparelho) e grava a auditoria na MESMA transação. Falha = se esta foi a que chegou ao limite,
+   bloqueia a conta NAQUELA REDE, audita `bloqueou_conta` e enfileira o aviso aos Admins (DN-10); e, se a senha estava certa e o
+   segundo fator foi recusado, conta no orçamento do fator (abaixo) e, ao chegar a `equipe_limite_fator`, tranca a conta+área.
 
 Respostas: e-mail inexistente, senha errada, código errado, conta bloqueada pelo limite da conta e corrida perdida pelo
 passo/código dão TODOS o mesmo 401 `credenciais_invalidas` (nada revela se o e-mail existe nem se a conta está bloqueada).
@@ -26,6 +28,19 @@ cliente, `auth.py`). Cada bloqueio é auditado; o e-mail de bloqueio sai no máx
 redes trancadas não gerarem K e-mails. `ADMIN_IPS` não isenta ninguém do bloqueio. Sem migração: as linhas do teto usam
 `tipo='ip'` (a `CHECK` só aceita 'conta'/'ip') com a chave de 64 hex da conta+área, que não colide com `sha(ip:<ip>)`; o
 marcador do aviso do teto é uma linha de `equipe_bloqueios` com essa mesma chave de 64 hex (nenhuma busca de bloqueio a lê).
+
+Orçamento do segundo fator (ARES-SEC-047, decisão do dono de 04/12/2026): depois da SEC-046, quem SABE a senha de um membro
+tinha 5 chutes de TOTP por rede (/24, /64) e por janela: 5 x N redes. Por isso há um contador por conta+área SOMANDO TODAS AS
+REDES, com a chave `sha(conta:<id>:<área>)/sha("fator")` (`tipo='conta'`, sem migração; o prefixo de 64 hex a deixa ao alcance
+do `desbloquear`, que não muda). Só conta a tentativa com a senha CERTA e o segundo fator RECUSADO: TOTP errado ou fora de
+formato, código de recuperação errado ou fora de formato, passo repetido ou corrida perdida; na reautenticação, o TOTP errado
+(na área da sessão). Senha errada e e-mail inexistente NUNCA o tocam (o anônimo continua sem trancar ninguém: SEC-046), e a
+senha certa com o código certo vindo de uma rede já bloqueada também não (o código nem chega a ser aceito). Ao chegar a
+`equipe_limite_fator` (10) na janela, a conta+área fica trancada em TODAS as redes por `equipe_bloqueio_s` (linha em
+`equipe_bloqueios` com a mesma chave e `avisado_em` NULL, para ficar fora da deduplicação do e-mail por rede), o contador zera,
+audita `bloqueou_conta_fator` e enfileira UM e-mail `equipe_bloqueio_fator` só aos Admins. A resposta é o mesmo 401. A fase 1
+trata o fator trancado como a rede trancada; a fase 3 RECONFERE dentro da transação, para as tentativas em voo de muitas redes
+não passarem do limite. Um acerto NÃO zera este contador (D-R9): as linhas vencem com a janela.
 
 Decisões registradas (ver relatório da F1-T4):
 - Na área `admin`, o IP fora de `ADMIN_IPS` (403 `ip_recusado`) e o papel diferente de Admin (403 `papel`) são conferidos
@@ -178,11 +193,19 @@ class _Limites:
     janela: int
     bloqueio: int
     alerta: int  # teto por conta+área somando as redes: só avisa, nunca bloqueia (ARES-SEC-046)
+    fator: int  # senha certa + segundo fator recusado, por conta+área somando as redes: ao chegar, tranca a conta+área (ARES-SEC-047)
 
 
 def _limites() -> _Limites:
     s = get_settings()
-    return _Limites(s.equipe_limite_conta, s.equipe_limite_ip, s.equipe_janela_s, s.equipe_bloqueio_s, s.equipe_alerta_conta)
+    return _Limites(s.equipe_limite_conta, s.equipe_limite_ip, s.equipe_janela_s, s.equipe_bloqueio_s, s.equipe_alerta_conta,
+                    s.equipe_limite_fator)
+
+
+def _chave_do_fator(chave_teto: str | None) -> str | None:
+    """ARES-SEC-047: chave do orçamento do segundo fator = `sha(conta:<id>:<área>)/sha("fator")` (129 caracteres, como as chaves por
+    rede; não colide com elas nem com o teto de 64 hex). Só existe para membro real. O prefixo de 64 hex é o do `desbloquear`."""
+    return f"{chave_teto}/{_sha('fator')}" if chave_teto else None
 
 
 def _exigir_fora_de_transacao(banco: Banco) -> None:
@@ -208,15 +231,19 @@ def _bloqueada(con, chave: str, agora: float) -> bool:
 class _Reserva:
     chave_conta: str  # `sha(conta:<id>:<área>)/sha(rede:<rede>)` (ou `email:...` se o e-mail não existe): o bloqueio da rede
     chave_ip: str
-    conta_bloqueada: bool  # a conta NESTA REDE (ou o e-mail inexistente) já está no limite: esta tentativa não pode dar certo
+    conta_bloqueada: bool  # a conta NESTA REDE (ou o fator da conta+área, ou o e-mail inexistente) já está no limite: não pode dar certo
     chave_teto: str | None = None  # `sha(conta:<id>:<área>)`, só para membro real: o teto que soma as redes (só avisa)
     id_teto: int | None = None  # linha do teto gravada por esta tentativa (desfeita no acerto)
+    chave_fator: str | None = None  # `sha(conta:<id>:<área>)/sha("fator")`, só para membro real: o orçamento do segundo fator (SEC-047)
 
 
-def _reservar(banco: Banco, *, chave_conta: str, ip: str | None, agora: float, lim: _Limites, chave_teto: str | None = None) -> _Reserva:
+def _reservar(banco: Banco, *, chave_conta: str, ip: str | None, agora: float, lim: _Limites, chave_teto: str | None = None,
+              chave_fator: str | None = None) -> _Reserva:
     """Fase 1. Levanta 429 se o IP estourou o limite (sem gravar nada). Senão grava a tentativa do IP e, se a conta ainda tem
     folga NESTA REDE, a da conta+rede. Conta+rede já bloqueada ou já no limite: não grava (não empurra o desbloqueio) e a
-    tentativa vai falhar. Com `chave_teto` (membro real), grava também a linha do teto da conta+área, que NUNCA recusa."""
+    tentativa vai falhar. Com `chave_teto` (membro real), grava também a linha do teto da conta+área, que NUNCA recusa. Com
+    `chave_fator` (membro real), a conta+área trancada pelo orçamento do segundo fator (ARES-SEC-047) conta como bloqueada em
+    qualquer rede: a tentativa não grava a linha da rede e vai falhar. Aqui não se conta o fator: a senha ainda não foi conferida."""
     chave_ip = _sha("ip:" + (_limpo(ip, 64) or "?"))
     id_teto = None
     with transacao(banco) as con:
@@ -225,7 +252,10 @@ def _reservar(banco: Banco, *, chave_conta: str, ip: str | None, agora: float, l
             conta_bloqueada = True
         else:
             estourou_ip = False
-            conta_bloqueada = _bloqueada(con, chave_conta, agora) or _contar(con, chave_conta, "conta", agora, lim.janela) >= lim.conta
+            conta_bloqueada = (
+                _bloqueada(con, chave_conta, agora) or _contar(con, chave_conta, "conta", agora, lim.janela) >= lim.conta
+                or (chave_fator is not None and _bloqueada(con, chave_fator, agora))
+            )
             con.execute("INSERT INTO equipe_tentativas (chave_hash, tipo, quando) VALUES (?, 'ip', ?)", (chave_ip, agora))
             if not conta_bloqueada:
                 con.execute("INSERT INTO equipe_tentativas (chave_hash, tipo, quando) VALUES (?, 'conta', ?)", (chave_conta, agora))
@@ -239,7 +269,7 @@ def _reservar(banco: Banco, *, chave_conta: str, ip: str | None, agora: float, l
     if estourou_ip:
         log.warning("login da equipe: limite por IP atingido")
         raise _muitas_tentativas()
-    return _Reserva(chave_conta, chave_ip, conta_bloqueada, chave_teto, id_teto)
+    return _Reserva(chave_conta, chave_ip, conta_bloqueada, chave_teto, id_teto, chave_fator)
 
 
 def _enfileirar_email(con, destino: str, assunto: str, texto: str, tipo: str, agora: float) -> None:
@@ -266,11 +296,15 @@ def _auditar(con, membro: dict | None, acao: str, ip: str | None, aparelho: str 
     )
 
 
-def _registrar_falha(con, reserva: _Reserva, membro: dict | None, ip, aparelho, agora: float, lim: _Limites, area: str) -> None:
+def _registrar_falha(con, reserva: _Reserva, membro: dict | None, ip, aparelho, agora: float, lim: _Limites, area: str,
+                     fator_recusado: bool = False) -> None:
     """Fase 3, caminho de falha. (1) Se a conta chegou ao limite NESTA REDE na janela, bloqueia a rede (uma vez só), zera a
     contagem dela e, para conta REAL, audita `bloqueou_conta` (a cada bloqueio) e avisa os Admins (no máximo um e-mail de
     bloqueio por conta+área por janela). (2) Se as falhas da conta+área somando as redes chegaram ao teto, avisa os Admins
-    (um e-mail por janela) e audita `alertou_tentativas`; NÃO bloqueia."""
+    (um e-mail por janela) e audita `alertou_tentativas`; NÃO bloqueia. (3) ARES-SEC-047: com `fator_recusado` (membro real, senha
+    CERTA e segundo fator recusado) e o fator ainda não trancado, grava uma linha do orçamento do fator; ao chegar a
+    `lim.fator`, tranca a conta+área em TODAS as redes por `lim.bloqueio` (`avisado_em` NULL), zera o contador, audita
+    `bloqueou_conta_fator` e avisa só os Admins (um e-mail por bloqueio). Senha errada e e-mail inexistente nunca passam por (3)."""
     n = _contar(con, reserva.chave_conta, "conta", agora, lim.janela)
     if n >= lim.conta and not _bloqueada(con, reserva.chave_conta, agora):
         avisado_em = None
@@ -317,10 +351,28 @@ def _registrar_falha(con, reserva: _Reserva, membro: dict | None, ip, aparelho, 
                 "equipe_alerta", agora,
             )
             log.warning("conta da equipe com muitas tentativas de entrada")
+    if membro and fator_recusado and reserva.chave_fator and not _bloqueada(con, reserva.chave_fator, agora):
+        con.execute("INSERT INTO equipe_tentativas (chave_hash, tipo, quando) VALUES (?, 'conta', ?)", (reserva.chave_fator, agora))
+        if _contar(con, reserva.chave_fator, "conta", agora, lim.janela) >= lim.fator:
+            con.execute(
+                "INSERT OR REPLACE INTO equipe_bloqueios (chave_hash, ate, avisado_em) VALUES (?, ?, NULL)",
+                (reserva.chave_fator, agora + lim.bloqueio),
+            )
+            con.execute("DELETE FROM equipe_tentativas WHERE chave_hash = ? AND tipo = 'conta'", (reserva.chave_fator,))
+            _auditar(con, membro, "bloqueou_conta_fator", ip, aparelho, area=area)
+            _avisar_admins(
+                con, "Conta da equipe bloqueada por código errado · Órbita",
+                f"A conta de {membro['nome']} ({membro['papel']}) foi bloqueada na área {area}, em todas as redes de origem, depois de "
+                "várias entradas com a senha certa e o código do app (ou de recuperação) errado.\n\nIsso indica que a senha desta "
+                "pessoa provavelmente é conhecida por outra pessoa. Fale com ela e confira a auditoria.\n\nEquipe Órbita\n",
+                "equipe_bloqueio_fator", agora,
+            )
+            log.warning("conta da equipe bloqueada por segundo fator recusado")
 
 
 def _limpar_tentativas_da_conta(con, reserva: _Reserva) -> None:
-    """Acerto: zera a contagem da rede e desfaz a reserva do teto desta tentativa (como `falhas_por_email.desfazer`)."""
+    """Acerto: zera a contagem da rede e desfaz a reserva do teto desta tentativa (como `falhas_por_email.desfazer`). NÃO apaga o
+    orçamento do segundo fator (ARES-SEC-047, D-R9): quem acerta no meio não devolve chutes a quem tem a senha; as linhas vencem com a janela."""
     con.execute("DELETE FROM equipe_tentativas WHERE chave_hash = ? AND tipo = 'conta'", (reserva.chave_conta,))
     if reserva.id_teto is not None:
         con.execute("DELETE FROM equipe_tentativas WHERE id = ?", (reserva.id_teto,))
@@ -410,9 +462,11 @@ def entrar(banco: Banco, *, email: str, senha: str, codigo: str | None = None, r
 
     # O bloqueio vale POR ÁREA (C01/R6): errar pelo `suporte.` não pode trancar o Admin no `admin.`. O limite por IP segue global.
     # E POR REDE DE ORIGEM (ARES-SEC-046): erros de outra rede nunca trancam o membro. O teto da conta+área (soma das redes) só avisa.
+    # ARES-SEC-047: com a senha certa, o segundo fator tem um orçamento por conta+área SOMANDO as redes (`chave_fator`).
     base = f"conta:{membro['id']}:{area}" if membro else f"email:{norm}:{area}"
+    chave_teto = _sha(base) if membro else None
     reserva = _reservar(banco, chave_conta=_chave_da_rede(base, rede.rede_de_origem(ip)), ip=ip, agora=agora, lim=lim,
-                        chave_teto=_sha(base) if membro else None)
+                        chave_teto=chave_teto, chave_fator=_chave_do_fator(chave_teto))
     senha_ok, passo = _verificar_credenciais(banco, membro=membro, senha=senha, codigo=codigo, recuperacao=recuperacao, agora=agora)
 
     resultado: ResultadoLogin | None = None
@@ -420,6 +474,8 @@ def entrar(banco: Banco, *, email: str, senha: str, codigo: str | None = None, r
         vivo = None
         if membro and senha_ok and passo is not None and not reserva.conta_bloqueada:
             vivo = con.execute("SELECT id, nome, papel FROM equipe WHERE id = ? AND removido_em IS NULL", (membro["id"],)).fetchone()
+            if vivo and _bloqueada(con, reserva.chave_fator, agora):
+                vivo = None  # reconferência (SEC-047): o fator foi trancado depois da fase 1 (tentativas em voo de outras redes)
         consumiu = False
         restantes: int | None = None
         if vivo:
@@ -448,7 +504,10 @@ def entrar(banco: Banco, *, email: str, senha: str, codigo: str | None = None, r
                 expira_em=agora + MAXIMO_SEGUNDOS, ociosa_ate=agora + OCIOSA_SEGUNDOS, codigos_restantes=restantes,
             )
         else:
-            _registrar_falha(con, reserva, membro, ip, aparelho, agora, lim, area)
+            # Segundo fator RECUSADO (SEC-047): senha certa e (código fora de formato ou errado, ou o consumo falhou: código de
+            # recuperação errado, passo repetido, corrida perdida). Senha errada e e-mail inexistente nunca contam.
+            fator_recusado = bool(membro and senha_ok and (passo is None or vivo))
+            _registrar_falha(con, reserva, membro, ip, aparelho, agora, lim, area, fator_recusado)
     # Fora do `with`: a falha precisa CONFIRMAR o bloqueio e a auditoria antes de levantar o erro.
     if resultado is None:
         raise _credenciais_invalidas()
@@ -471,7 +530,8 @@ def _sessao_viva(s: dict | None, agora: float) -> bool:
 
 def reautenticar(banco: Banco, *, token: str, senha: str, codigo: str, ip: str | None, aparelho: str | None,
                  agora: float | None = None) -> ResultadoReautenticacao:
-    """Senha + código do app de novo, para ações sensíveis. Mesmas três fases e mesmos limites do login. Sucesso, numa só
+    """Senha + código do app de novo, para ações sensíveis. Mesmas três fases e mesmos limites do login, inclusive o orçamento do
+    segundo fator (ARES-SEC-047): TOTP errado, fora de formato ou repetido, com a senha certa, conta na área da SESSÃO. Sucesso, numa só
     transação: sessão NOVA com o mesmo `criada_em` (as 8 h não se estendem), `reauth_ate = agora + 300`, a antiga apagada e a
     auditoria `reautenticou`. Erros: 401 `sem_sessao_equipe` (token desconhecido/vencido); 401 `credenciais_invalidas`; 429."""
     if not isinstance(token, str) or not token:
@@ -489,8 +549,9 @@ def reautenticar(banco: Banco, *, token: str, senha: str, codigo: str, ip: str |
     membro = {"id": atual["id"], "nome": atual["nome"], "papel": atual["papel"], "senha_hash": atual["senha_hash"]}
     # A área vem da LINHA da sessão, nunca do chamador: tentativas e bloqueio valem para a área em que a sessão vive.
     base = f"conta:{membro['id']}:{atual['area']}"
+    chave_teto = _sha(base)
     reserva = _reservar(banco, chave_conta=_chave_da_rede(base, rede.rede_de_origem(ip)), ip=ip, agora=agora, lim=lim,
-                        chave_teto=_sha(base))
+                        chave_teto=chave_teto, chave_fator=_chave_do_fator(chave_teto))
     senha_ok, passo = _verificar_credenciais(banco, membro=membro, senha=senha, codigo=codigo, recuperacao=None, agora=agora)
 
     resultado: ResultadoReautenticacao | None = None
@@ -498,9 +559,13 @@ def reautenticar(banco: Banco, *, token: str, senha: str, codigo: str, ip: str |
     with transacao(banco) as con:
         linha = con.execute(_SQL_SESSAO, (antigo_hash,)).fetchone()
         s = dict(linha) if linha else None
+        # `tentou`: o código chegou a ser aceito para consumo (reconferência do fator trancado, SEC-047, dentro da transação).
+        tentou = bool(_sessao_viva(s, agora) and senha_ok and passo is not None and not reserva.conta_bloqueada
+                      and not _bloqueada(con, reserva.chave_fator, agora))
+        consumiu = tentou and totp.registrar_passo(con, membro["id"], passo)
         if not _sessao_viva(s, agora):
             sem_sessao = True
-        elif senha_ok and passo is not None and not reserva.conta_bloqueada and totp.registrar_passo(con, membro["id"], passo):
+        elif consumiu:
             _limpar_tentativas_da_conta(con, reserva)
             novo = secrets.token_urlsafe(32)
             ate = agora + REAUTH_SEGUNDOS
@@ -513,7 +578,10 @@ def reautenticar(banco: Banco, *, token: str, senha: str, codigo: str, ip: str |
                 ociosa_ate=agora + OCIOSA_SEGUNDOS,
             )
         else:
-            _registrar_falha(con, reserva, membro, ip, aparelho, agora, lim, atual["area"])
+            # TOTP recusado com a senha certa (fora de formato, errado, passo repetido ou corrida perdida) conta no fator da
+            # ÁREA DA SESSÃO (SEC-047); senha errada nunca conta.
+            _registrar_falha(con, reserva, membro, ip, aparelho, agora, lim, atual["area"],
+                             bool(senha_ok and (passo is None or tentou)))
     if sem_sessao:
         raise _sem_sessao()
     if resultado is None:

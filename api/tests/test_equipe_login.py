@@ -779,6 +779,282 @@ def test_ares_sec_046_chaves_sem_email_nem_ip_em_claro(equipe_semeada):
         assert not any(x in str(linha) for x in ("s1@", "orbita.test", "203.0.113", "2001:db8"))
 
 
+# --- ARES-SEC-047: orçamento de chutes do segundo fator, por conta + área, somando TODAS as redes (ciclo 2, 04/12/2026) ----------
+# Depois da SEC-046, quem SABE a senha de um membro tinha 5 chutes de TOTP por /24 ou /64 por janela (5 x N redes). Agora, por
+# conta+área e somando as redes, só conta a tentativa com a senha CERTA e o segundo fator RECUSADO (TOTP errado ou fora de
+# formato, código de recuperação errado ou fora de formato, passo repetido ou corrida perdida). Ao chegar a `equipe_limite_fator`
+# (10) a conta+área é trancada em todas as redes por `equipe_bloqueio_s`, com o mesmo 401. Senha errada e e-mail inexistente
+# NUNCA contam (o anônimo continua sem trancar ninguém: SEC-046). Um acerto não zera o contador. Chave: `sha(conta:<id>:<área>)
+# / sha("fator")`, `tipo='conta'`, sem migração. Os testes calculam a chave sozinhos (nenhum símbolo novo é importado).
+
+def ip_da_rede(k: int) -> str:
+    """Um IP de uma /24 diferente para cada `k` (1..250): cada chamada vem de uma rede nova."""
+    return f"203.0.{k}.7"
+
+
+def rede_de(ip: str) -> str:
+    return "v4:" + ip.rsplit(".", 1)[0] + ".0/24"
+
+
+def chave_fator(base: str) -> str:
+    return sha(base) + "/" + sha("fator")
+
+
+def n_fator(eq, base: str) -> int:
+    return eq.banco.um("SELECT COUNT(*) AS n FROM equipe_tentativas WHERE chave_hash = ? AND tipo = 'conta'", chave_fator(base))["n"]
+
+
+def bloqueios_do_fator(eq, base: str) -> list[dict]:
+    return eq.banco.todos("SELECT * FROM equipe_bloqueios WHERE chave_hash = ?", chave_fator(base))
+
+
+def linhas_do_fator(eq) -> int:
+    """Quantas linhas de contador ou de bloqueio de QUALQUER conta têm a chave do fator (sufixo `/sha("fator")`)."""
+    sufixo = "%/" + sha("fator")
+    return (eq.banco.um("SELECT COUNT(*) AS n FROM equipe_tentativas WHERE chave_hash LIKE ?", sufixo)["n"]
+            + eq.banco.um("SELECT COUNT(*) AS n FROM equipe_bloqueios WHERE chave_hash LIKE ?", sufixo)["n"])
+
+
+def forma_ou_ok(fn):
+    """'ok' se a chamada entrou; senão a `forma` do erro. Mantém a falha dos vermelhos por ASSERÇÃO (nunca `DID NOT RAISE`)."""
+    try:
+        fn()
+    except ErroDeNegocio as e:
+        return forma(e)
+    return "ok"
+
+
+def errar_fator(eq, id_, ips, *, inicio, area="suporte", como="totp"):
+    """Uma entrada por IP de `ips` (um segundo entre elas) com a senha CERTA e o segundo fator RECUSADO, todas com o 401 de sempre.
+    `como`: `totp` (errado), `totp_malformado`, `recuperacao_errada`, `recuperacao_malformada`."""
+    for i, ip in enumerate(ips):
+        t = inicio + i
+        if como == "totp":
+            kw = {"codigo": codigo_errado(eq, id_, t)}
+        elif como == "totp_malformado":
+            kw = {"codigo": "12ab56"}
+        elif como == "recuperacao_errada":
+            kw = {"recuperacao": "AAAA-BBBB-CCCC-DDDD"}
+        else:
+            kw = {"recuperacao": "isto não é um código"}
+        assert resultado(lambda: entrar(eq, id_, area=area, ip=ip, agora=t, **kw)) == (401, "credenciais_invalidas"), (i, ip)
+
+
+def dez_redes(primeira: int = 1) -> list[str]:
+    return [ip_da_rede(k) for k in range(primeira, primeira + 10)]
+
+
+def test_ares_sec_047_n_redes_com_senha_certa_e_codigo_errado_param_no_limite(equipe_semeada):
+    eq = equipe_semeada
+    errar_fator(eq, "s1", dez_redes()[:9], inicio=AGORA)
+    assert bloqueios_do_fator(eq, "conta:s1:suporte") == [] and n_fator(eq, "conta:s1:suporte") == 9  # a 9ª ainda não tranca
+    errar_fator(eq, "s1", [ip_da_rede(10)], inicio=AGORA + 9)  # a 10ª tranca
+    assert len(bloqueios_do_fator(eq, "conta:s1:suporte")) == 1
+    # a 11ª rede, com senha E código certos: o mesmo 401 (antes: entrava, e cada rede nova valia 5 chutes)
+    assert resultado(lambda: entrar(eq, "s1", ip=ip_da_rede(11), agora=AGORA + 20)) == (401, "credenciais_invalidas")
+    assert sessoes(eq) == []
+    bs = bloqueios_do_fator(eq, "conta:s1:suporte")
+    assert len(bs) == 1 and bs[0]["ate"] == AGORA + 9 + 900 and bs[0]["avisado_em"] is None  # fora da deduplicação do e-mail por rede
+    assert n_fator(eq, "conta:s1:suporte") == 0  # o contador zera ao trancar
+
+
+def test_ares_sec_047_tres_redes_com_quatro_erros_cada_a_decima_tranca(equipe_semeada):
+    eq = equipe_semeada
+    ips = [ip_da_rede(1)] * 4 + [ip_da_rede(2)] * 4 + [ip_da_rede(3)] * 2  # nenhuma rede chega ao limite de 5
+    errar_fator(eq, "s1", ips[:9], inicio=AGORA)
+    assert bloqueios_do_fator(eq, "conta:s1:suporte") == []
+    assert eq.banco.todos("SELECT * FROM equipe_bloqueios") == []
+    errar_fator(eq, "s1", ips[9:], inicio=AGORA + 9)
+    assert len(bloqueios_do_fator(eq, "conta:s1:suporte")) == 1
+    assert resultado(lambda: entrar(eq, "s1", ip=ip_da_rede(4), agora=AGORA + 20)) == (401, "credenciais_invalidas")
+    assert resultado(lambda: entrar(eq, "s1", ip=ip_da_rede(1), agora=AGORA + 21)) == (401, "credenciais_invalidas")  # nem a rede que errou 4x
+    assert sessoes(eq) == []
+
+
+def test_ares_sec_047_codigo_de_recuperacao_errado_conta(equipe_semeada):
+    eq = equipe_semeada
+    redes = dez_redes()
+    errar_fator(eq, "s1", redes[:5], inicio=AGORA, como="recuperacao_errada")  # formato certo, código que não existe
+    errar_fator(eq, "s1", redes[5:], inicio=AGORA + 5, como="recuperacao_malformada")  # fora de formato
+    assert len(bloqueios_do_fator(eq, "conta:s1:suporte")) == 1
+    assert resultado(lambda: entrar(eq, "s1", ip=ip_da_rede(11), agora=AGORA + 20)) == (401, "credenciais_invalidas")  # TOTP certo
+    assert resultado(lambda: entrar(eq, "s1", ip=ip_da_rede(12), agora=AGORA + 21, recuperacao=eq.recuperacao["s1"][0])) == (401, "credenciais_invalidas")
+    assert eq.banco.um("SELECT COUNT(*) AS n FROM equipe_recuperacao WHERE equipe_id='s1' AND usado_em IS NULL")["n"] == 10
+
+
+def test_ares_sec_047_totp_fora_de_formato_conta(equipe_semeada):
+    eq = equipe_semeada
+    errar_fator(eq, "s1", dez_redes(), inicio=AGORA, como="totp_malformado")
+    assert len(bloqueios_do_fator(eq, "conta:s1:suporte")) == 1
+    assert resultado(lambda: entrar(eq, "s1", ip=ip_da_rede(11), agora=AGORA + 20)) == (401, "credenciais_invalidas")
+
+
+def test_ares_sec_047_passo_repetido_conta(equipe_semeada):
+    eq = equipe_semeada
+    antigo = eq.codigo("s1", AGORA)
+    entrar(eq, "s1", agora=AGORA, codigo=antigo)  # consome o passo
+    for i, ip in enumerate(dez_redes()):  # o mesmo código de novo, de 10 redes: senha certa, passo já gasto
+        assert resultado(lambda: entrar(eq, "s1", ip=ip, agora=AGORA + 1 + i % 5, codigo=antigo)) == (401, "credenciais_invalidas")
+    assert len(bloqueios_do_fator(eq, "conta:s1:suporte")) == 1
+    assert resultado(lambda: entrar(eq, "s1", ip=ip_da_rede(11), agora=AGORA + 60)) == (401, "credenciais_invalidas")  # passo novo, certo
+
+
+def test_ares_sec_047_corrida_perdida_pelo_passo_conta(equipe_semeada, monkeypatch):
+    eq = equipe_semeada
+    with monkeypatch.context() as m:
+        m.setattr(ide.totp, "registrar_passo", lambda con, eid, passo: False)  # outro processo gastou o passo antes
+        for i, ip in enumerate(dez_redes()):
+            assert resultado(lambda: entrar(eq, "s1", ip=ip, agora=AGORA + i)) == (401, "credenciais_invalidas")
+    assert len(bloqueios_do_fator(eq, "conta:s1:suporte")) == 1
+    assert resultado(lambda: entrar(eq, "s1", ip=ip_da_rede(11), agora=AGORA + 20)) == (401, "credenciais_invalidas")
+
+
+def test_ares_sec_047_reautenticar_com_codigo_errado_conta_na_area_da_sessao(equipe_semeada):
+    eq = equipe_semeada
+    r = entrar(eq, "a1", area="admin", agora=AGORA)
+    for i, ip in enumerate(dez_redes()):  # quem tem o token E a senha, de 10 redes, chutando o código
+        t = AGORA + 10 + i
+        assert resultado(lambda: reauth(eq, r.token, agora=t, ip=ip, codigo=codigo_errado(eq, "a1", t))) == (401, "credenciais_invalidas")
+    assert len(bloqueios_do_fator(eq, "conta:a1:admin")) == 1  # a área da SESSÃO, nunca a do chamador
+    assert bloqueios_do_fator(eq, "conta:a1:suporte") == []
+    assert resultado(lambda: reauth(eq, r.token, agora=AGORA + 100, ip=ip_da_rede(11))) == (401, "credenciais_invalidas")  # tudo certo
+    assert resultado(lambda: entrar(eq, "a1", area="admin", ip=ip_da_rede(12), agora=AGORA + 120)) == (401, "credenciais_invalidas")
+    assert resultado(lambda: entrar(eq, "a1", area="suporte", ip=ip_da_rede(13), agora=AGORA + 140)) == "ok"  # a outra área segue livre
+
+
+def test_ares_sec_047_acerto_antes_do_limite_nao_zera_o_contador_nem_toca_o_resto(equipe_semeada):
+    eq = equipe_semeada
+    errar_fator(eq, "f1", [ip_da_rede(40)] * 2, inicio=AGORA)  # outro membro
+    errar_fator(eq, "a1", [ip_da_rede(41)] * 2, inicio=AGORA + 5, area="admin")  # outra área do mesmo membro
+    redes = [ip_da_rede(k) for k in range(1, 10)]
+    errar_fator(eq, "a1", redes, inicio=AGORA + 10)  # 9 no suporte
+    assert n_fator(eq, "conta:a1:suporte") == 9
+    outros = (n_fator(eq, "conta:f1:suporte"), n_fator(eq, "conta:a1:admin"))
+    assert outros == (2, 2)
+    teto = sha("conta:a1:suporte")
+
+    def n_teto() -> int:
+        return eq.banco.um("SELECT COUNT(*) AS n FROM equipe_tentativas WHERE chave_hash = ? AND tipo = 'ip'", teto)["n"]
+
+    assert n_teto() == 9
+    # acerto na rede da 1ª tentativa (que já tinha uma linha da rede): a linha da rede e a reserva do teto somem, o resto fica
+    assert resultado(lambda: entrar(eq, "a1", ip=redes[0], agora=AGORA + 100)) == "ok"
+    assert n_fator(eq, "conta:a1:suporte") == 9  # o acerto NÃO devolve chutes
+    assert eq.banco.um("SELECT COUNT(*) AS n FROM equipe_tentativas WHERE chave_hash = ? AND tipo = 'conta'",
+                       chave_bloqueio("conta:a1:suporte", rede_de(redes[0])))["n"] == 0
+    assert n_teto() == 9
+    assert (n_fator(eq, "conta:f1:suporte"), n_fator(eq, "conta:a1:admin")) == outros
+    errar_fator(eq, "a1", [ip_da_rede(10)], inicio=AGORA + 200)  # a 10ª do suporte
+    assert resultado(lambda: entrar(eq, "a1", ip=ip_da_rede(11), agora=AGORA + 300)) == (401, "credenciais_invalidas")
+
+
+def test_ares_sec_047_bloqueio_audita_e_avisa_uma_vez_por_janela(equipe_semeada):
+    eq = equipe_semeada
+    errar_fator(eq, "s1", dez_redes(), inicio=AGORA)
+    errar_fator(eq, "s1", dez_redes(11), inicio=AGORA + 20)  # mais erros DURANTE o bloqueio: nada novo
+    auds = auditoria(eq, "bloqueou_conta_fator")
+    assert len(auds) == 1
+    a = auds[0]
+    assert (a["equipe_id"], a["papel"], a["alvo_tipo"], a["alvo_id"], a["motivo"]) == ("s1", "suporte", "area", "suporte", None)
+    msgs = fila(eq, "equipe_bloqueio_fator")
+    assert [f["destino"] for f in msgs] == ["a1@orbita.test"]  # só os Admins (nem o próprio membro)
+    assert msgs[0]["situacao"] == "pendente"
+    texto = texto_do_email(msgs[0])
+    cabecalho, _, corpo = texto.partition("\n\n")
+    assert "Sara" in corpo and "suporte" in corpo
+    assert "s1@orbita.test" not in texto and "203.0." not in texto and "AAAA" not in texto  # nem e-mail digitado, nem IP, nem código
+    assert not any(c.isdigit() for c in corpo + cabecalho.split("Subject:", 1)[1])  # nem tempo, nem número
+    assert "troca de senha" not in corpo.lower() and "trocar a senha" not in corpo.lower()  # nenhuma ação que não existe
+    assert "senha" in corpo.lower() and "código" in corpo.lower()  # diz que a senha certa foi usada com código errado
+    assert n_fator(eq, "conta:s1:suporte") == 0  # nenhuma linha nova no contador durante o bloqueio
+    assert auditoria(eq, "bloqueou_conta") == [] and fila(eq, "equipe_bloqueio") == []  # nenhuma rede chegou a 5
+    assert registro.conferir_auditoria(eq.banco) is None
+    # janela nova (o bloqueio venceu): um novo bloqueio, uma nova auditoria e um novo e-mail
+    errar_fator(eq, "s1", dez_redes(31), inicio=AGORA + 2000)
+    assert len(auditoria(eq, "bloqueou_conta_fator")) == 2 and len(fila(eq, "equipe_bloqueio_fator")) == 2
+
+
+def test_ares_sec_047_bloqueio_vence_em_equipe_bloqueio_s(equipe_semeada, monkeypatch):
+    eq = equipe_semeada
+    configurar(monkeypatch, equipe_bloqueio_s=300)
+    errar_fator(eq, "s1", dez_redes(), inicio=AGORA)  # a 10ª, em AGORA + 9
+    bs = bloqueios_do_fator(eq, "conta:s1:suporte")
+    assert len(bs) == 1 and bs[0]["ate"] == AGORA + 9 + 300
+    assert resultado(lambda: entrar(eq, "s1", ip=ip_da_rede(11), agora=AGORA + 9 + 299)) == (401, "credenciais_invalidas")
+    assert resultado(lambda: entrar(eq, "s1", ip=ip_da_rede(12), agora=AGORA + 9 + 301)) == "ok"
+
+
+def test_ares_sec_047_so_tranca_a_area_e_a_conta_dos_erros(equipe_semeada):
+    eq = equipe_semeada
+    errar_fator(eq, "a1", dez_redes(), inicio=AGORA)
+    assert resultado(lambda: entrar(eq, "a1", area="suporte", ip=ip_da_rede(11), agora=AGORA + 20)) == (401, "credenciais_invalidas")
+    assert resultado(lambda: entrar(eq, "a1", area="admin", ip=ip_da_rede(12), agora=AGORA + 21)) == "ok"  # a outra área
+    assert resultado(lambda: entrar(eq, "f1", ip=ip_da_rede(13), agora=AGORA + 22)) == "ok"  # outro membro
+    assert resultado(lambda: entrar(eq, "s1", ip=ip_da_rede(14), agora=AGORA + 23)) == "ok"
+
+
+def test_ares_sec_047_limite_vem_da_configuracao(equipe_semeada, monkeypatch):
+    eq = equipe_semeada
+    configurar(monkeypatch, equipe_limite_fator=3)
+    errar_fator(eq, "s1", dez_redes()[:2], inicio=AGORA)
+    assert bloqueios_do_fator(eq, "conta:s1:suporte") == [] and n_fator(eq, "conta:s1:suporte") == 2
+    errar_fator(eq, "s1", [ip_da_rede(3)], inicio=AGORA + 2)
+    assert len(bloqueios_do_fator(eq, "conta:s1:suporte")) == 1
+    assert resultado(lambda: entrar(eq, "s1", ip=ip_da_rede(4), agora=AGORA + 10)) == (401, "credenciais_invalidas")
+
+
+def test_ares_sec_047_mesmo_401_em_todos_os_casos(equipe_semeada):
+    eq = equipe_semeada
+    errar_fator(eq, "s1", dez_redes(), inicio=AGORA)  # o fator de s1 está trancado
+    errar(eq, "f1", 5, ip=ip_da_rede(20), inicio=AGORA + 20)  # a rede 20 está trancada para f1
+    casos = [
+        forma_ou_ok(lambda: entrar(eq, "s1", ip=ip_da_rede(11), agora=AGORA + 40, senha=ERRADA)),  # senha errada
+        forma_ou_ok(lambda: entrar(eq, "s1", ip=ip_da_rede(12), agora=AGORA + 41, codigo=codigo_errado(eq, "s1", AGORA + 41))),  # código errado
+        forma_ou_ok(lambda: entrar(eq, "s1", ip=ip_da_rede(13), agora=AGORA + 42)),  # código certo, fator trancado
+        forma_ou_ok(lambda: entrar(eq, email="fantasma@orbita.test", ip=ip_da_rede(14), agora=AGORA + 43)),  # e-mail inexistente
+        forma_ou_ok(lambda: entrar(eq, "f1", ip=ip_da_rede(20), agora=AGORA + 44)),  # tudo certo, rede trancada
+    ]
+    assert set(casos) == {(401, "credenciais_invalidas", "E-mail, senha ou código incorretos.")}, casos
+
+
+# Guardas (verdes antes e depois): o anônimo continua sem poder trancar ninguém (SEC-046) e o resto do desenho não muda.
+
+def test_ares_sec_047_senha_errada_de_n_redes_nunca_toca_o_contador(equipe_semeada):
+    eq = equipe_semeada
+    for k in range(1, 31):  # 30 redes, a senha ERRADA, com código certo ou errado
+        t = AGORA + k
+        kw = {} if k % 2 else {"codigo": codigo_errado(eq, "s1", t)}
+        assert resultado(lambda: entrar(eq, "s1", ip=ip_da_rede(k), agora=t, senha=ERRADA, **kw)) == (401, "credenciais_invalidas")
+    assert linhas_do_fator(eq) == 0 and auditoria(eq, "bloqueou_conta_fator") == [] and fila(eq, "equipe_bloqueio_fator") == []
+    assert resultado(lambda: entrar(eq, "s1", ip=ip_da_rede(31), agora=AGORA + 100)) == "ok"  # rede nova entra
+
+
+def test_ares_sec_047_email_inexistente_nunca_conta(equipe_semeada):
+    eq = equipe_semeada
+    for k in range(1, 31):
+        assert resultado(lambda: entrar(eq, email="fantasma@orbita.test", ip=ip_da_rede(k), agora=AGORA + k)) == (401, "credenciais_invalidas")
+    assert linhas_do_fator(eq) == 0
+    assert resultado(lambda: entrar(eq, "s1", ip=ip_da_rede(31), agora=AGORA + 100)) == "ok"
+
+
+def test_ares_sec_047_reautenticar_com_senha_errada_nao_toca_o_contador(equipe_semeada):
+    eq = equipe_semeada
+    r = entrar(eq, "a1", area="admin", agora=AGORA)
+    for i, ip in enumerate(dez_redes()):
+        assert resultado(lambda: reauth(eq, r.token, agora=AGORA + 10 + i, ip=ip, senha=ERRADA)) == (401, "credenciais_invalidas")
+    assert linhas_do_fator(eq) == 0
+    assert resultado(lambda: reauth(eq, r.token, agora=AGORA + 100, ip=ip_da_rede(11))) == "ok"
+
+
+def test_ares_sec_047_codigo_certo_de_rede_ja_trancada_nao_conta(equipe_semeada):
+    eq = equipe_semeada
+    errar(eq, "s1", 5, ip=ip_da_rede(1), inicio=AGORA)  # a rede 1 fica trancada por senha errada (SEC-046)
+    for i in range(12):  # senha E código certos, vindos da rede trancada: recusados, mas não são "segundo fator recusado"
+        assert resultado(lambda: entrar(eq, "s1", ip=ip_da_rede(1), agora=AGORA + 10 + 31 * i)) == (401, "credenciais_invalidas")
+    assert linhas_do_fator(eq) == 0
+    assert resultado(lambda: entrar(eq, "s1", ip=ip_da_rede(2), agora=AGORA + 1000)) == "ok"
+
+
 def test_login_nao_tropeca_em_transacao_de_outra_thread_no_mesmo_banco(equipe_semeada):
     """C02: a checagem 'não estou dentro de transação' é feita sob a trava do banco. Outra thread segurando uma transação
     faz o login ESPERAR; nunca levanta RuntimeError."""
