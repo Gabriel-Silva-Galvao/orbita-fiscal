@@ -16,8 +16,10 @@ interface Props {
   anunciar?: boolean;
   /** Prefixo único dos ids (vários estados na mesma página). */
   id: string;
+  /** Erro com "Tentar de novo" como link (funciona sem JavaScript): endereço que repete o pedido. Sem ele, vira botão de exemplo. */
+  repetir?: string;
 }
-const { tipo, titulo, texto, codigo, anunciar = false, id } = Astro.props;
+const { tipo, titulo, texto, codigo, anunciar = false, id, repetir } = Astro.props;
 const role = !anunciar ? undefined : tipo === 'erro' ? 'alert' : 'status';
 const forma = tipo === 'erro' ? 'losango' : tipo === 'conflito' ? 'triangulo' : 'vazado';
 ---
@@ -30,6 +32,8 @@ const forma = tipo === 'erro' ? 'losango' : tipo === 'conflito' ? 'triangulo' : 
   )}
   {codigo && <p>Código: <span class="eq-cod">{codigo}</span></p>}
   {tipo === 'erro' && (
-    <div class="eq-acoes"><button type="button" class="eq-bt" data-eq-demo-botao>Tentar de novo</button></div>
+    <div class="eq-acoes">
+      {repetir ? <a class="eq-bt" href={repetir}>Tentar de novo</a> : <button type="button" class="eq-bt" data-eq-demo-botao>Tentar de novo</button>}
+    </div>
   )}
 </section>

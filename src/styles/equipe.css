@@ -1049,3 +1049,51 @@
     margin-left: 0;
   }
 }
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * Início do suporte (PLAN-011, tela 4): números como links e carimbo de atualização
+ * ---------------------------------------------------------------------------------------------------------------- */
+.eq .eq-numeros {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.eq .eq-num {
+  display: grid;
+  gap: 2px;
+  min-height: var(--eq-alvo);
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: var(--ink);
+  text-decoration: none;
+}
+.eq .eq-num b {
+  font: 600 1.5rem/1.2 var(--font-body);
+  font-variant-numeric: tabular-nums;
+}
+.eq .eq-num span {
+  color: var(--mute);
+  font-size: 0.8125rem;
+}
+.eq .eq-num:hover {
+  border-color: var(--line-strong);
+}
+.eq .eq-carimbo {
+  color: var(--mute);
+  font-size: 0.8125rem;
+}
+.eq .eq-atualiza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.eq .eq-atualiza form {
+  margin: 0;
+}

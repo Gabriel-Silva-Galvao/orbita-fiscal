@@ -96,3 +96,17 @@ Entrar (`/equipe/entrar`, só o ramo de exemplo), aprovada pelo dono com os padr
 5. **Caixa de erro sem vermelho:** a página de entrar não usa o escopo `.eq` (opção A); o dono aprovou assim.
 6. **Para a tela real:** o motivo da sessão expirada deve vir do servidor, não de `?motivo=` (um link montado poderia mostrar um
    "acesso removido" falso). Aprovar esta tela não prova o login real (QA-068).
+
+### Tela 4 (04/12/2026)
+
+Início do suporte (`/equipe`), aprovada pelo dono com os padrões do plano:
+
+1. **Números:** os 4 do desenho (chamados abertos, maior espera, reembolsos a decidir, revisões manuais); os 2 últimos só para
+   Financeiro e Admin. O JSON do suporte não tem reembolsos.
+2. **Aviso de chamado novo:** só por e-mail e no resumo das 9h, sem som.
+3. **Meta de resposta:** sem meta pública; marca interna "Passou de 1 dia útil" (`--warn`).
+4. **Fila:** nome e plano do cliente, id na coluna.
+5. **Total de clientes online:** não aparece (conflito entre o conceito §4.4 e a D-12; menor dado até o dono decidir).
+6. **Busca:** a caixa "buscar cliente" do protótipo saiu; a busca fica na barra do topo (tela 2).
+7. **Largura:** perto de 800 px a fila rola para o lado e a marca de 1 dia útil fica cortada; fica para a tela 11 (celular).
+8. Com sessão real o `?estado=` de exemplo é ignorado.

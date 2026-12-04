@@ -244,6 +244,7 @@ Catálogo: `/equipe/componentes`.
 | `Estado` | vazio, carregando (esqueleto sem animação, `aria-busy`), erro (mensagem, código, "Tentar de novo"), sem permissão, conflito. |
 | `ResultadoAcao` | aviso na página (`aria-live="polite"`) que fica até ser dispensado; resultado novo vem de um `<template>` clonado. |
 | `BannerAmbiente` | faixa "Dados de exemplo" com o seletor "Estado" (`?estado=`, lista fechada). |
+| `Estado` com `repetir` | (tela 4) no erro, "Tentar de novo" vira link para a mesma tela (funciona sem JavaScript); sem `repetir` continua botão de exemplo. Números do Início: lista de links `eq-num` (valor + rótulo, `aria-label` com o nome completo). |
 
 **Moldura da equipe (PLAN-011, passo 2).** `layouts/Equipe.astro` com `MenuLateral` (itens já filtrados pela visão no servidor; links levam `?como=`), `BarraTopo` (área, pessoa, papel, busca por e-mail completo ou id, `SeletorTema`, "Sessão 27 min", "Reautenticado 4:32" simulado, lista de atalhos), `VerComo` (links `?como=suporte|financeiro|admin`, lista fechada, outro valor = suporte), `AvisoSessao` (`<dialog>` com `aria-labelledby`, "Continuar sessão" só por clique, foco volta) e `SoPara` (trecho que só algumas visões veem, recortado no servidor). Scripts `tema.ts`, `aviso-sessao.ts`, `atalhos.ts` (atalhos só navegam e nunca valem dentro de campos). Quem abre cada tela vem de `src/equipe/rotas.mjs`; a área Admin fica em `/equipe/admin/*`.
 

@@ -107,7 +107,7 @@ test(`produção: /equipe/ana.svg, joao.svg e mauro.svg -> 200 (Nossa história)
 const MARCADORES = [
   'Dados de exemplo', 'Carla Mendes', 'Rafael Duarte', 'equipe-exemplo', 'src/equipe', 'componentes.json', 'exemplo.com.br', 'alert(1)',
   'Bruno Tavares', 'Cecília Prado', 'eq-aviso-sessao', 'Simular aviso', 'equipe-papel',
-  'EXEMPLO-AAAA-01', 'Guardei os códigos', 'Quadro de exemplo', 'Estados do exemplo', 'ent-qr',
+  'EXEMPLO-AAAA-01', 'Esperando resposta há mais tempo', 'Tiago Lacerda', 'inicio-estados', 'area-suporte', 'Passou de 1 dia útil', 'Guardei os códigos', 'Quadro de exemplo', 'Estados do exemplo', 'ent-qr',
 ];
 
 function arquivosDe(dir: string): string[] {

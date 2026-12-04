@@ -23,7 +23,7 @@ import VerComo from '../components/equipe/VerComo.astro';
 import AvisoSessao from '../components/equipe/AvisoSessao.astro';
 import { modoReal } from '../scripts/equipe-api';
 import { ROTAS_EQUIPE, rotaDe } from '../equipe/rotas.mjs';
-import { visaoDe, itensDoMenu, podeAbrir, comVisao, type Area } from '../scripts/equipe/visao';
+import { visaoDaRequisicao, itensDoMenu, podeAbrir, comVisao, type Area } from '../scripts/equipe/visao';
 
 interface Props {
   titulo: string;
@@ -34,7 +34,7 @@ const { titulo, decidir = [] } = Astro.props;
 
 const real = modoReal();
 // Q-P3: a visão vem da URL, por lista fechada; com sessão real, sempre "suporte" (Q-P5).
-const visao = real ? 'suporte' : visaoDe(Astro.url.searchParams.get('como'));
+const visao = visaoDaRequisicao(Astro.url.searchParams, real);
 // Os trechos `SoPara` das páginas leem a visão daqui (a moldura renderiza antes do conteúdo).
 (Astro.locals as Record<string, unknown>).visaoEquipe = visao;
 

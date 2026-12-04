@@ -18,7 +18,6 @@ const LEGADO = new Set([
   'src/equipe/paginas/chamados.astro',
   'src/equipe/paginas/clientes.astro',
   'src/equipe/paginas/entrar.astro',
-  'src/equipe/paginas/index.astro',
   'src/equipe/paginas/admin/painel.astro',
   'src/equipe/paginas/reembolsos.astro',
   'src/equipe/paginas/admin/seguranca.astro',
@@ -63,7 +62,9 @@ test('chamadas de rede nos arquivos legado ficam no baseline (nenhuma nova)', ()
 
 test('equipe-api.ts é importado só pelos arquivos que já o importavam (Equipe.astro e entrar.astro)', () => {
   const importadores = ARQUIVOS.filter((f) => /equipe-api/.test(semComentarios(ler(f)).replace(/^\s*\*.*$/gm, '')));
-  assert.deepEqual(importadores.sort(), ['src/equipe/paginas/entrar.astro', 'src/layouts/Equipe.astro']);
+  // EXCEÇÃO (tela 4): index.astro importa só `modoReal` para escolher o JSON da visão antes de a moldura renderizar
+  // (mesma regra do layout, via `visaoDaRequisicao`). O teste de equipe-inicio.test.ts confere que é o único nome importado.
+  assert.deepEqual(importadores.sort(), ['src/equipe/paginas/entrar.astro', 'src/equipe/paginas/index.astro', 'src/layouts/Equipe.astro']);
 });
 
 test('arquivos novos não têm URL externa https?://', () => {
@@ -211,8 +212,6 @@ const LEGADO_CONHECIDO: Record<string, number> = {
   'src/equipe/paginas/chamados.astro: th sem scope': 3,
   'src/equipe/paginas/clientes.astro: table sem caption/aria-label': 1,
   'src/equipe/paginas/clientes.astro: th sem scope': 3,
-  'src/equipe/paginas/index.astro: table sem caption/aria-label': 1,
-  'src/equipe/paginas/index.astro: th sem scope': 6,
   'src/equipe/paginas/admin/seguranca.astro: table sem caption/aria-label': 1,
   'src/equipe/paginas/admin/seguranca.astro: th sem scope': 4,
   'src/equipe/paginas/admin/equipe.astro: table sem caption/aria-label': 2,

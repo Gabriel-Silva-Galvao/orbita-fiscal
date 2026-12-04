@@ -21,6 +21,14 @@ export function visaoDe(bruto: unknown): Visao {
   return daLista(bruto, VISOES, 'suporte');
 }
 
+/**
+ * Visão da requisição: com sessão real é sempre `suporte` (Q-P5); na maquete vem de `?como=`, por lista fechada.
+ * Fonte única da moldura e das páginas que precisam escolher o JSON da visão antes de a moldura renderizar.
+ */
+export function visaoDaRequisicao(busca: URLSearchParams, real: boolean): Visao {
+  return real ? 'suporte' : visaoDe(busca.get('como'));
+}
+
 /** `?estado=`: estado de exemplo da tela; qualquer outro valor vira `normal`. */
 export function estadoDe(bruto: unknown): Estado {
   return daLista(bruto, ESTADOS, 'normal');

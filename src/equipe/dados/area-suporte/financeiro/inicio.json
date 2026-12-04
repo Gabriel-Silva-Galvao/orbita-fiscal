@@ -1,0 +1,94 @@
+{
+  "aviso": "Dados fictícios para a revisão visual. Nomes, e-mails (@exemplo.com.br) e ids não pertencem a ninguém. O que a visão não vê nem existe neste arquivo.",
+  "numeros": [
+    {
+      "id": "abertos",
+      "valor": "4",
+      "rotulo": "chamados abertos",
+      "nome": "4 chamados abertos, abrir a fila",
+      "href": "/equipe/chamados",
+      "vazio": {
+        "valor": "0",
+        "nome": "0 chamados abertos, abrir a fila"
+      }
+    },
+    {
+      "id": "espera",
+      "valor": "1 dia 3 h",
+      "rotulo": "maior espera",
+      "nome": "Maior espera: 1 dia 3 h, abrir a fila",
+      "href": "/equipe/chamados",
+      "vazio": {
+        "valor": "—",
+        "nome": "Maior espera: nenhuma, abrir a fila"
+      }
+    },
+    {
+      "id": "decidir",
+      "valor": "2",
+      "rotulo": "reembolsos a decidir",
+      "nome": "2 reembolsos a decidir, abrir os pedidos",
+      "href": "/equipe/reembolsos",
+      "vazio": {
+        "valor": "0",
+        "nome": "0 reembolsos a decidir, abrir os pedidos"
+      }
+    },
+    {
+      "id": "revisoes",
+      "valor": "1",
+      "rotulo": "revisões manuais",
+      "nome": "1 revisão manual, abrir os pedidos",
+      "href": "/equipe/reembolsos",
+      "vazio": {
+        "valor": "0",
+        "nome": "0 revisões manuais, abrir os pedidos"
+      }
+    }
+  ],
+  "fila": {
+    "legenda": "Esperando resposta há mais tempo",
+    "linhas": [
+      {
+        "id": "1040",
+        "cliente": "Escritório Lima",
+        "plano": "Ouro",
+        "assunto": "Nota fiscal com CNPJ errado",
+        "situacao": "aberto",
+        "espera": "1 dia 3 h",
+        "esperaMin": 1620,
+        "passouReferencia": true
+      },
+      {
+        "id": "1039",
+        "cliente": "Paulo Reis",
+        "plano": "Bronze",
+        "assunto": "Resposta sem a fonte do julgado",
+        "situacao": "aberto",
+        "espera": "5 h",
+        "esperaMin": 300,
+        "passouReferencia": false
+      },
+      {
+        "id": "1042",
+        "cliente": "Carla Mendes",
+        "plano": "Prata",
+        "assunto": "O plugin não aparece no Claude",
+        "situacao": "em_atendimento",
+        "espera": "3 h",
+        "esperaMin": 180,
+        "passouReferencia": false
+      },
+      {
+        "id": "1046",
+        "cliente": "Tiago Lacerda",
+        "plano": "Bronze",
+        "assunto": "Plugin <b>x</b> não abre",
+        "situacao": "aberto",
+        "espera": "40 min",
+        "esperaMin": 40,
+        "passouReferencia": false
+      }
+    ]
+  }
+}

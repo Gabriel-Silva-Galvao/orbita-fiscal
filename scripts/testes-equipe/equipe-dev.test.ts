@@ -235,8 +235,8 @@ test('recorte no servidor dentro da página: faturas só para financeiro e admin
   // PLAN-011 §7: o número de perguntas do plugin não sai na área Suporte para nenhuma visão.
   for (const h of [sup, fin, adm]) assert.ok(!/<dt[^>]*>Perguntas<\/dt>/.test(h), 'perguntas do plugin na área Suporte');
   const ini = await html('/equipe?como=suporte');
-  assert.ok(!ini.includes('reembolsos em análise'));
-  assert.ok((await html('/equipe?como=financeiro')).includes('reembolsos em análise'));
+  assert.ok(!ini.includes('reembolsos a decidir'));
+  assert.ok((await html('/equipe?como=financeiro')).includes('reembolsos a decidir'));
 });
 
 test('aviso "ações de admin ficam em admin" só para Admin na área Suporte; troca de área só para Admin', async () => {
@@ -442,4 +442,79 @@ test('entrar: autocomplete e inputmode preservados nos passos de exemplo', async
   assert.match(b, /inputmode="numeric"/);
   assert.match(b, /autocomplete="one-time-code"/);
   assert.match(await html('/equipe/entrar?passo=recuperacao'), /autocomplete="off"/);
+});
+
+// ---- Tela 4: Início do suporte -----------------------------------------------------------------------------------------
+
+const ESTADOS_INICIO = ['normal', 'vazio', 'carregando', 'erro', 'sem-permissao', 'conflito'];
+const numerosDe = (h: string) => [...h.matchAll(/<a class="eq-num"[^>]*aria-label="([^"]+)"/g)].map((m) => m[1]);
+
+test('início: suporte vê 2 números e nenhum texto de reembolso; financeiro e admin veem 4', async () => {
+  const sup = await html('/equipe?como=suporte');
+  assert.equal(numerosDe(sup).length, 2);
+  assert.ok(!/reembolso|revis(ão|ões) manua/i.test(sup), 'reembolso em qualquer parte do HTML do suporte (inclui as perguntas da tela)');
+  for (const v of ['financeiro', 'admin']) {
+    const h = await html(`/equipe?como=${v}`);
+    assert.equal(numerosDe(h).length, 4, v);
+    assert.ok(h.includes('reembolsos a decidir') && h.includes('revisões manuais'));
+  }
+});
+
+test('início: cada número é link com nome completo; a fila é tabela com caption e th scope; id na primeira coluna', async () => {
+  const h = await html('/equipe?como=financeiro');
+  assert.deepEqual(numerosDe(h).slice(0, 2), ['4 chamados abertos, abrir a fila', 'Maior espera: 1 dia 3 h, abrir a fila']);
+  assert.match(h, /<a class="eq-num" href="\/equipe\/chamados\?como=financeiro"/);
+  assert.match(h, /<caption[^>]*>Esperando resposta há mais tempo/);
+  const ths = h.match(/<th(?=[\s>])[^>]*>/g) ?? [];
+  assert.equal(ths.length, 6, `th: ${ths.join(" | ")}`);
+  for (const th of ths) assert.match(th, /\bscope=["']?col/, th);
+  assert.match(h, /<td[^>]*><a class="eq-id"[^>]*>1040<\/a><\/td>\s*<td[^>]*>Escritório Lima<\/td>\s*<td[^>]*>Ouro<\/td>/);
+  assert.match(h, /Passou de 1 dia útil/);
+});
+
+test('início: carimbo "Atualizado às" com aria-live, botão Atualizar, sem timer nem fetch nem "online"', async () => {
+  for (const v of ['suporte', 'financeiro', 'admin']) {
+    const h = await html(`/equipe?como=${v}`);
+    assert.match(h, /<p[^>]*aria-live="polite"[^>]*>Atualizado às <time[^>]*>\d\d:\d\d<\/time>/);
+    assert.match(h, /<button[^>]*>Atualizar<\/button>/);
+    const m = h.slice(h.indexOf('<main'), h.indexOf('</main>'));
+    assert.ok(!/online/i.test(m), `${v}: online no Início`);
+    assert.equal((h.match(/<h1[\s>]/g) ?? []).length, 1, `${v}: h1`);
+    assert.ok(!/setInterval|\/equipe\/v1\//.test(h));
+  }
+});
+
+test('início: texto hostil do assunto aparece escapado', async () => {
+  const h = await html('/equipe');
+  assert.ok(h.includes('Plugin &lt;b&gt;x&lt;/b&gt; não abre'));
+  assert.ok(!h.includes('<b>x</b>'));
+});
+
+test('início: cada ?estado= renderiza 200 com um só <h1>; lixo = normal', async () => {
+  const normal = await html('/equipe');
+  for (const e of ESTADOS_INICIO) {
+    const r = await pegar(`/equipe?estado=${e}`);
+    const h = await r.text();
+    assert.equal(r.status, 200, e);
+    assert.equal((h.match(/<h1[\s>]/g) ?? []).length, 1, `${e}: h1`);
+    const main = h.slice(h.indexOf('<main'), h.indexOf('</main>'));
+    if (e === 'vazio') assert.ok(main.includes('Nenhum chamado esperando') && main.includes('>0<'));
+    if (e === 'carregando') assert.ok(/aria-busy="true"/.test(main) && !/<table/.test(main));
+    if (e === 'erro') assert.ok(main.includes('E-5031') && main.includes('Tentar de novo') && /<a class="eq-num"/.test(main) && !/<table/.test(main));
+    if (e === 'conflito') assert.ok(main.includes('ja_assumido') && !/<table/.test(main));
+    if (e === 'sem-permissao') assert.ok(main.includes('acesso_negado') && !/<a class="eq-num"/.test(main));
+    if (e === 'normal') assert.ok(/<table/.test(main));
+  }
+  for (const lixo of ['xyz', '%3Cscript%3Ealert(1)%3C/script%3E', '__proto__', '']) {
+    const h = await html(`/equipe?estado=${lixo}`);
+    assert.ok(!h.includes('<script>alert(1)'));
+    assert.equal(h.includes('<table'), normal.includes('<table'));
+  }
+});
+
+test('início: o estado e a visão se mantêm no seletor e no formulário Atualizar', async () => {
+  const h = await html('/equipe?como=admin&estado=erro');
+  assert.match(h, /<input type="hidden" name="como" value="admin"/);
+  assert.match(h, /<input type="hidden" name="estado" value="erro"/);
+  assert.match(h, /href="\/equipe\?como=admin"[^>]*>Tentar de novo/);
 });

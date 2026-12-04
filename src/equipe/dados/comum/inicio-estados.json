@@ -1,0 +1,28 @@
+{
+  "aviso": "Textos dos estados do Início (iguais para as três visões).",
+  "estados": {
+    "vazio": {
+      "titulo": "Nenhum chamado esperando",
+      "texto": "A fila está limpa. Quando chegar um chamado novo, ele aparece aqui depois de Atualizar."
+    },
+    "carregando": {
+      "titulo": "Carregando a fila",
+      "texto": "Buscando os chamados que esperam resposta."
+    },
+    "erro": {
+      "titulo": "Não foi possível carregar a fila",
+      "texto": "Os números acima continuam valendo. Tente de novo; se repetir, avise o Admin com o código.",
+      "codigo": "E-5031"
+    },
+    "sem-permissao": {
+      "titulo": "Seu papel não vê este bloco",
+      "texto": "No sistema real a API responde 403 e a tentativa fica na auditoria.",
+      "codigo": "acesso_negado"
+    },
+    "conflito": {
+      "titulo": "A fila mudou enquanto você olhava",
+      "texto": "Outra pessoa da equipe assumiu o chamado 1039. Atualize para ver a fila como ela está agora.",
+      "codigo": "ja_assumido"
+    }
+  }
+}

@@ -1,51 +1,179 @@
 ---
-/** Início do suporte (item 51): o que pede atenção agora. Estrutura para discussão, dados de exemplo. */
+/**
+ * Início do suporte (PLAN-011, tela 4): o que pede atenção agora. Só no `astro dev`, dados de exemplo.
+ *
+ * - O JSON da visão pedida é o ÚNICO carregado (`area-suporte/<visao>/inicio.json`): o de suporte não tem a chave nem a contagem
+ *   de reembolsos, então nada sobra para esconder. A visão vem de `visaoDaRequisicao` (mesma regra da moldura).
+ * - Cada número é um link com nome completo. A fila usa as convenções da `Tabela` (caption, `th scope`, id na primeira coluna);
+ *   o texto do cliente entra só por `{}`, escapado pelo Astro.
+ * - "Atualizar" é um formulário GET que recarrega a página: sem recarga automática, sem timer, sem rede. O carimbo é a região
+ *   `aria-live`, o único lugar anunciado.
+ * - `?estado=` (lista fechada): vazio, carregando, erro (só o bloco da fila), sem permissão e conflito (idem).
+ * - Fora da tela, por decisão provisória: quantos estão online (conceito 4.4 diz fora do Início; D-12 diz total). Menor dado até
+ *   o dono decidir.
+ */
 import Equipe from '../../layouts/Equipe.astro';
-import SoPara from '../../components/equipe/SoPara.astro';
-import { chamados, reembolsos, numeros } from '../../data/equipe-exemplo';
+import BannerAmbiente from '../../components/equipe/BannerAmbiente.astro';
+import Estado from '../../components/equipe/Estado.astro';
+import Pilula from '../../components/equipe/Pilula.astro';
+import { modoReal } from '../../scripts/equipe-api';
+import { comVisao, estadoDe, visaoDaRequisicao } from '../../scripts/equipe/visao';
+import vocabulario from '../dados/componentes.json';
+import textosEstados from '../dados/comum/inicio-estados.json';
 export const prerender = false;
-const abertos = chamados.filter((c) => c.situacao !== 'Resolvido');
+
+interface Numero {
+  id: string;
+  valor: string;
+  rotulo: string;
+  nome: string;
+  href: string;
+  vazio: { valor: string; nome: string };
+}
+interface Linha {
+  id: string;
+  cliente: string;
+  plano: string;
+  assunto: string;
+  situacao: string;
+  espera: string;
+  esperaMin: number;
+  passouReferencia: boolean;
+}
+interface Inicio {
+  numeros: Numero[];
+  fila: { legenda: string; linhas: Linha[] };
+}
+
+const CAMINHO = '/equipe';
+const real = modoReal();
+const visao = visaoDaRequisicao(Astro.url.searchParams, real);
+// Com sessão real o estado de exemplo não vale: um link montado não deve mostrar um erro inventado (P4-SEC-C08).
+const estado = real ? 'normal' : estadoDe(Astro.url.searchParams.get('estado'));
+
+// Só o arquivo da visão é carregado (os outros nem entram no módulo).
+const arquivos = import.meta.glob('../dados/area-suporte/*/inicio.json', { import: 'default' });
+const dados = (await (arquivos[`../dados/area-suporte/${visao}/inicio.json`] as () => Promise<Inicio>)()) as Inicio;
+
+const pilulas = Object.fromEntries(vocabulario.vocabulario.flatMap((v) => v.itens).map((i) => [i.chave, i]));
+const ESTADOS_FAIXA = [
+  { valor: 'normal', rotulo: 'Normal' },
+  { valor: 'vazio', rotulo: 'Vazio' },
+  { valor: 'carregando', rotulo: 'Carregando' },
+  { valor: 'erro', rotulo: 'Erro' },
+  { valor: 'sem-permissao', rotulo: 'Sem permissão' },
+  { valor: 'conflito', rotulo: 'Conflito' },
+];
+const e = textosEstados.estados;
+const carimbo = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }).format(new Date());
+const linkChamados = comVisao('/equipe/chamados', visao);
+const repetir = comVisao(CAMINHO, visao);
+const blocoFila = estado === 'carregando' ? 'carregando' : estado === 'erro' ? 'erro' : estado === 'conflito' ? 'conflito' : null;
+const textoDe = (k: 'vazio' | 'carregando' | 'erro' | 'sem-permissao' | 'conflito') => e[k] as { titulo: string; texto: string; codigo?: string };
 ---
 
 <Equipe
   titulo="Início"
   decidir={[
-    'Quais números o suporte precisa ver ao abrir (fila, tempo de espera, plugins com erro)?',
-    'Haverá meta de tempo de resposta? (o Portal deixou de prometer prazo no item 45)',
-    'O suporte recebe aviso de chamado novo (e-mail, som, nada)?',
+    'Quais números o suporte precisa ver ao abrir? Padrão: os 4 do desenho; os 2 últimos só para Financeiro e Admin.',
+    'Aviso de chamado novo? Padrão: só por e-mail e o resumo das 9h, sem som.',
+    'Haverá meta de tempo de resposta? Padrão: sem meta pública; só uma marca interna depois de 1 dia útil.',
+    'A fila mostra nome ou só o id? Padrão: nome e plano, com o id na primeira coluna (é o que vai para a auditoria).',
+    'O Suporte vê o total de clientes conectados agora? Padrão: não mostrar (o conceito diz fora do Início, a decisão D-12 diz só o total).',
   ]}
 >
-  <div class="numeros">
-    <div class="num"><b>{abertos.length}</b><span>chamados abertos</span></div>
-    <div class="num"><b>5 h</b><span>maior espera</span></div>
-    <SoPara para="financeiro admin"><div class="num"><b>{reembolsos.length}</b><span>reembolsos em análise</span></div></SoPara>
-    <div class="num"><b>{numeros.online.agora}</b><span>clientes online agora</span></div>
-  </div>
-  <section class="cx" aria-labelledby="fila-t">
-    <h2 id="fila-t">Esperando resposta há mais tempo</h2>
-    <div class="tabela">
-      <table>
-        <thead><tr><th>#</th><th>Cliente</th><th>Plano</th><th>Assunto</th><th>Situação</th><th>Espera</th></tr></thead>
-        <tbody>
-          {abertos.map((c) => (
-            <tr>
-              <td>{c.id}</td><td>{c.cliente}</td><td>{c.plano}</td>
-              <td class="quebra"><a href="/equipe/chamados">{c.assunto}</a></td>
-              <td><span class={c.situacao === 'Aberto' ? 'pilula alerta' : 'pilula neutra'}>{c.situacao}</span></td>
-              <td>{c.espera}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  </section>
-  <section class="cx" aria-labelledby="busca-t">
-    <h2 id="busca-t">Buscar cliente</h2>
-    <form class="busca" method="post" data-demo>
-      <label class="sr-only" for="busca-cliente">E-mail completo ou id</label>
-      <input id="busca-cliente" placeholder="E-mail completo ou id do cliente" autocomplete="off" />
-      <button class="bt principal" type="submit" disabled>Buscar</button>
-    </form>
-    <p class="nota">Só e-mail completo ou id: sem busca parcial e sem lista de todos, para ninguém varrer a base. Cada busca entra na auditoria.</p>
-  </section>
+  {!real && <BannerAmbiente estado={estado} caminho={CAMINHO} estados={ESTADOS_FAIXA} manter={{ como: visao }} />}
+
+  {estado === 'sem-permissao' ? (
+    <section class="eq-bloco" aria-labelledby="ini-sp-t">
+      <h2 id="ini-sp-t">Início do suporte</h2>
+      <Estado id="ini-sp" tipo="sem-permissao" titulo={textoDe('sem-permissao').titulo} texto={textoDe('sem-permissao').texto} codigo={textoDe('sem-permissao').codigo} anunciar />
+    </section>
+  ) : (
+    <>
+      <div class="eq-atualiza">
+        <p class="eq-carimbo" aria-live="polite" data-eq-carimbo>Atualizado às <time>{carimbo}</time></p>
+        <form method="get" action={CAMINHO} aria-label="Atualizar o Início">
+          <input type="hidden" name="como" value={visao} />
+          {estado !== 'normal' && <input type="hidden" name="estado" value={estado} />}
+          <button type="submit" class="eq-bt">Atualizar</button>
+        </form>
+      </div>
+
+      <section class="eq-bloco" aria-labelledby="ini-n" aria-busy={estado === 'carregando' ? 'true' : undefined}>
+        <h2 id="ini-n">O que pede atenção</h2>
+        {estado === 'carregando' ? (
+          <Estado id="ini-n-est" tipo="carregando" titulo="Carregando os números" texto="Buscando os totais do dia." />
+        ) : (
+          <ul class="eq-numeros">
+            {dados.numeros.map((n) => {
+              const vazio = estado === 'vazio';
+              return (
+                <li>
+                  <a class="eq-num" href={comVisao(n.href, visao)} aria-label={vazio ? n.vazio.nome : n.nome} data-numero={n.id}>
+                    <b>{vazio ? n.vazio.valor : n.valor}</b>
+                    <span>{n.rotulo}</span>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section class="eq-bloco" aria-labelledby="ini-fila" aria-busy={estado === 'carregando' ? 'true' : undefined}>
+        <h2 id="ini-fila">Esperando resposta há mais tempo</h2>
+        {blocoFila ? (
+          <Estado
+            id="ini-fila-est"
+            tipo={blocoFila}
+            titulo={textoDe(blocoFila).titulo}
+            texto={textoDe(blocoFila).texto}
+            codigo={textoDe(blocoFila).codigo}
+            repetir={blocoFila === 'erro' ? repetir : undefined}
+            anunciar={blocoFila !== 'carregando'}
+          />
+        ) : estado === 'vazio' ? (
+          <Estado id="ini-fila-est" tipo="vazio" titulo={textoDe('vazio').titulo} texto={`${textoDe('vazio').texto} Última atualização às ${carimbo}.`} />
+        ) : (
+          <>
+            <div class="eq-tab-wrap" role="region" aria-label={`Rolagem: ${dados.fila.legenda}`} tabindex="0">
+              <table class="eq-tab">
+                <caption>{dados.fila.legenda}, a mais antiga primeiro</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Nº</th>
+                    <th scope="col">Cliente</th>
+                    <th scope="col">Plano</th>
+                    <th scope="col">Assunto</th>
+                    <th scope="col">Situação</th>
+                    <th scope="col">Espera</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dados.fila.linhas.map((l) => {
+                    const p = pilulas[l.situacao];
+                    return (
+                      <tr>
+                        <td><a class="eq-id" href={linkChamados} aria-label={`Abrir o chamado ${l.id}`}>{l.id}</a></td>
+                        <td>{l.cliente}</td>
+                        <td>{l.plano}</td>
+                        <td class="eq-livre">{l.assunto}</td>
+                        <td>{p ? <Pilula rotulo={p.rotulo} tom={p.tom} forma={p.forma} /> : l.situacao}</td>
+                        <td>
+                          {l.espera}
+                          {l.passouReferencia && <Pilula rotulo="Passou de 1 dia útil" tom="warn" forma="triangulo" />}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p class="eq-nota">Mostrando 1 a {dados.fila.linhas.length} · até 5 na fila do Início, sem total exato. A marca "Passou de 1 dia útil" é só uma referência interna, não uma promessa ao cliente.</p>
+          </>
+        )}
+      </section>
+    </>
+  )}
 </Equipe>
