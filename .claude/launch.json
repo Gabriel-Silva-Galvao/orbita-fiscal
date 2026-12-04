@@ -17,6 +17,20 @@
       "port": 8001
     },
     {
+      "name": "site-suporte",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "--", "--port", "4322"],
+      "env": { "PUBLIC_EQUIPE_API_URL": "http://localhost:8001" },
+      "port": 4322
+    },
+    {
+      "name": "site-admin",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "--", "--port", "4323"],
+      "env": { "PUBLIC_EQUIPE_API_URL": "http://localhost:8001" },
+      "port": 4323
+    },
+    {
       "name": "site-com-api",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],

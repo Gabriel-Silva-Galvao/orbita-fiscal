@@ -45,6 +45,6 @@ Feitas na hora do passo, porque dependem de ver a tela:
 - **Clientes (6):** o Suporte vê datas e perguntas por IA ou só ativo e inativo; quais ações o Suporte faz sozinho.
 - **Reembolsos (7):** oferta de retenção aqui ou no pop-up do cliente; validação do texto com o jurídico.
 - **Painel (8):** quais números entram; o Suporte vê os online sem nomes.
-- **Equipe (9):** chave física obrigatória para o Admin; lista de IPs para o `admin.`.
+- **Equipe (9):** lista de IPs para o `admin.`. A v1 usa só o app autenticador (D-07); a chave física fica para depois.
 - **Auditoria e Segurança (10):** exportação em CSV; resposta ao pedido da LGPD de quem viu os dados; alertas por
   e-mail na hora.

@@ -2,6 +2,9 @@
 /**
  * Telas da equipe (suporte e administração, itens 51 e 52). ESTRUTURA PARA DISCUSSÃO, 27/11/2026.
  *
+ * - Sem `PUBLIC_EQUIPE_API_URL` (maquete): tudo abaixo vale como descrito. Com ela (PLAN-010 F1-T9, RF-20): a moldura chama
+ *   GET /equipe/v1/eu (401 leva a /equipe/entrar), mostra o nome e o papel REAIS, esconde "Ver como", não guarda o papel no
+ *   navegador e o "Sair" chama DELETE /equipe/v1/sessao. O conteúdo das telas continua de exemplo até as fases seguintes.
  * - Só existem no desenvolvimento: o middleware responde 404 em /equipe fora do `astro dev` (F-12 no registro de segurança).
  * - Nenhuma chamada à API e nenhum dado real: tudo vem de src/data/equipe-exemplo.ts.
  * - O seletor de papel no topo é só para a discussão (mostra o que Suporte, Financeiro e Admin veriam). No sistema real o
@@ -10,6 +13,7 @@
 import Base from './Base.astro';
 import Logo from '../components/Logo.astro';
 import Icon from '../components/Icon.astro';
+import { modoReal } from '../scripts/equipe-api';
 
 type Papel = 'suporte' | 'financeiro' | 'admin';
 interface Props {
@@ -32,11 +36,12 @@ const menu: { id: string; href: string; label: string; icon: string; papeis: Pap
   { id: 'auditoria', href: '/equipe/auditoria', label: 'Auditoria', icon: 'solar:document-text-linear', papeis: ['admin'], grupo: 'Administração' },
   { id: 'seguranca', href: '/equipe/seguranca', label: 'Segurança', icon: 'solar:shield-check-linear', papeis: ['admin'], grupo: 'Administração' },
 ];
+const real = modoReal();
 const grupos = [...new Set(menu.map((m) => m.grupo))];
 ---
 
 <Base title={`${titulo} · Equipe Órbita`} description="Área da equipe (estrutura para discussão)." noindex>
-  <div class="eq" data-equipe data-papeis={papeis.join(' ')}>
+  <div class="eq" data-equipe data-papeis={papeis.join(' ')} data-real={real ? '' : undefined}>
     <aside class="eq-lado" aria-label="Área da equipe">
       <div class="eq-logo"><Logo /><span class="eq-tag">Equipe</span></div>
       <nav class="eq-menu" aria-label="Telas da equipe">
@@ -52,26 +57,41 @@ const grupos = [...new Set(menu.map((m) => m.grupo))];
           </div>
         ))}
       </nav>
-      <a class="eq-sair" href="/equipe/entrar"><Icon name="solar:logout-2-linear" size={18} /> Sair</a>
+      {real ? (
+        <button type="button" class="eq-sair" data-sair><Icon name="solar:logout-2-linear" size={18} /> <span>Sair</span></button>
+      ) : (
+        <a class="eq-sair" href="/equipe/entrar"><Icon name="solar:logout-2-linear" size={18} /> Sair</a>
+      )}
     </aside>
 
     <div class="eq-corpo">
-      <div class="eq-aviso" role="note">
-        <strong>Estrutura para discussão.</strong> Dados de exemplo, nada é real e nada é salvo. Esta área só abre no ambiente de desenvolvimento.
-        <label class="eq-papel">
-          Ver como
-          <select data-papel-sel>
-            <option value="suporte">Suporte</option>
-            <option value="financeiro">Financeiro</option>
-            <option value="admin">Admin</option>
-          </select>
-        </label>
-      </div>
+      {real ? (
+        <div class="eq-aviso" role="note">
+          <strong>Sessão real.</strong> O nome e o papel vêm da API. O conteúdo das telas ainda é de exemplo e nada é salvo.
+        </div>
+      ) : (
+        <div class="eq-aviso" role="note">
+          <strong>Estrutura para discussão.</strong> Dados de exemplo, nada é real e nada é salvo. Esta área só abre no ambiente de desenvolvimento.
+          <label class="eq-papel">
+            Ver como
+            <select data-papel-sel>
+              <option value="suporte">Suporte</option>
+              <option value="financeiro">Financeiro</option>
+              <option value="admin">Admin</option>
+            </select>
+          </label>
+        </div>
+      )}
+      {real && <p class="eq-erro" role="alert" data-erro-sessao hidden></p>}
       <header class="eq-topo">
         <h1>{titulo}</h1>
-        <span class="eq-quem">Ana Souza · <span data-papel-nome>Suporte</span> · sessão expira em 30 min</span>
+        {real ? (
+          <span class="eq-quem"><span data-nome>Confirmando a sessão…</span> · <span data-papel-nome></span> · <span data-expira></span></span>
+        ) : (
+          <span class="eq-quem">Ana Souza · <span data-papel-nome>Suporte</span> · sessão expira em 30 min</span>
+        )}
       </header>
-      <main class="eq-main" data-conteudo>
+      <main class="eq-main" data-conteudo hidden={real}>
         <slot />
       </main>
       <div class="eq-bloqueado" data-bloqueado hidden>
@@ -89,19 +109,13 @@ const grupos = [...new Set(menu.map((m) => m.grupo))];
 </Base>
 
 <script>
+  import { baseDoAmbiente, eu, sair } from '../scripts/equipe-api';
+
   const NOMES: Record<string, string> = { suporte: 'Suporte', financeiro: 'Financeiro', admin: 'Admin' };
   const root = document.querySelector<HTMLElement>('[data-equipe]')!;
-  const sel = document.querySelector<HTMLSelectElement>('[data-papel-sel]')!;
-  const ler = () => {
-    try {
-      return localStorage.getItem('equipe-papel') ?? 'admin';
-    } catch {
-      return 'admin';
-    }
-  };
+  const base = baseDoAmbiente();
   function aplicar(papel: string) {
-    sel.value = papel;
-    document.querySelector('[data-papel-nome]')!.textContent = NOMES[papel];
+    document.querySelector('[data-papel-nome]')!.textContent = NOMES[papel] ?? '';
     document.querySelectorAll<HTMLElement>('.eq-menu a').forEach((a) => (a.hidden = !a.dataset.papeis!.split(' ').includes(papel)));
     // Partes de uma tela que só alguns papéis veem (ex.: CPF inteiro, ações de reembolso).
     document.querySelectorAll<HTMLElement>('[data-so]').forEach((el) => (el.hidden = !el.dataset.so!.split(' ').includes(papel)));
@@ -109,15 +123,57 @@ const grupos = [...new Set(menu.map((m) => m.grupo))];
     document.querySelector<HTMLElement>('[data-conteudo]')!.hidden = !pode;
     document.querySelector<HTMLElement>('[data-bloqueado]')!.hidden = pode;
   }
-  sel.addEventListener('change', () => {
-    try {
-      localStorage.setItem('equipe-papel', sel.value);
-    } catch {
-      /* só a demonstração */
-    }
-    aplicar(sel.value);
-  });
-  aplicar(ler());
+
+  if (base && root.hasAttribute('data-real')) {
+    // Sessão real: papel e nome vêm da API (valor externo só por textContent); nada vai para o navegador.
+    const erro = document.querySelector<HTMLElement>('[data-erro-sessao]')!;
+    const mostrar = (m: string) => {
+      erro.textContent = m;
+      erro.hidden = false;
+    };
+    const ENTRAR = '/equipe/entrar';
+    void eu(base).then((r) => {
+      if (!r.ok) {
+        if (r.erro.status === 401) return location.replace(ENTRAR);
+        document.querySelector('[data-nome]')!.textContent = 'Sessão não confirmada';
+        return mostrar(r.erro.mensagem);
+      }
+      const d = r.dados;
+      document.querySelector('[data-nome]')!.textContent = d.nome;
+      const falta = Math.max(0, Math.round((Math.min(d.expira_em, d.ociosa_ate) - Date.now() / 1000) / 60));
+      document.querySelector('[data-expira]')!.textContent = `sessão expira em ${falta} min`;
+      aplicar(d.papel);
+    });
+    const bt = document.querySelector<HTMLButtonElement>('[data-sair]')!;
+    bt.addEventListener('click', async () => {
+      bt.disabled = true;
+      const r = await sair(base);
+      if (r.ok) return location.assign(ENTRAR);
+      bt.disabled = false;
+      mostrar(r.erro.mensagem);
+    });
+  } else {
+    // Maquete: o papel fica no navegador só para a discussão.
+    const sel = document.querySelector<HTMLSelectElement>('[data-papel-sel]')!;
+    const ler = () => {
+      try {
+        return localStorage.getItem('equipe-papel') ?? 'admin';
+      } catch {
+        return 'admin';
+      }
+    };
+    sel.addEventListener('change', () => {
+      try {
+        localStorage.setItem('equipe-papel', sel.value);
+      } catch {
+        /* só a demonstração */
+      }
+      aplicar(sel.value);
+    });
+    const inicial = ler();
+    sel.value = inicial;
+    aplicar(inicial);
+  }
   // Formulários de demonstração: nunca enviam.
   document.querySelectorAll('form[data-demo]').forEach((f) => f.addEventListener('submit', (e) => e.preventDefault()));
 </script>
@@ -188,6 +244,26 @@ const grupos = [...new Set(menu.map((m) => m.grupo))];
     color: var(--mute);
     text-decoration: none;
     font-size: 0.9375rem;
+  }
+  button.eq-sair {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    font-size: 0.9375rem;
+    cursor: pointer;
+    text-align: left;
+  }
+  button.eq-sair:disabled {
+    opacity: 0.7;
+    cursor: progress;
+  }
+  .eq-erro {
+    margin: 0;
+    padding: 10px 14px;
+    border: 2px solid var(--ink);
+    border-radius: var(--radius-md);
+    font-size: 0.875rem;
   }
   .eq-menu a:hover,
   .eq-sair:hover {
