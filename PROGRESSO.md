@@ -463,6 +463,17 @@ Os pedidos da rodada, com diagnóstico, decisões e testes, estão em [docs/roda
 - Testes (03/12/2026): API 910, site 107, servidor 31 (por `npm start`).
 - Falta: REVIEW-015 e revisão final; depois o admin e o suporte, Fase 0 e Fase 1.
 
+## 03/12/2026: PLAN-010, admin e suporte, Fase 0 e Fase 1
+
+- [x] **Base segura entre processos (Fase 0):** migrações e cadeia de auditoria sob `BEGIN IMMEDIATE`, formato de erro único nas duas APIs, sem eco da entrada no 422, API da equipe com o cliente do Asaas injetável e varredura de todas as rotas da equipe.
+- [x] **Login da equipe (Fase 1, API):** `/equipe/v1` com senha e app autenticador (TOTP) ou código de recuperação, cookie por área, bloqueio por conta e por área (5 em 15 min) e 20 por IP, tabela de permissões que nega por padrão, `ADMIN_IPS`, comandos `primeiro-admin` e `resetar-fator`.
+- [x] **Telas:** o entrar e a moldura de `/equipe` falam com a API quando `PUBLIC_EQUIPE_API_URL` existe; configurações `site-suporte` e `site-admin`. Sem a variável, continuam maquete.
+- [x] **Revisão do F1-T4:** corrigidas ARES-QA-050 (bloqueio valia para as duas áreas) e ARES-QA-051; QA-052 a QA-056 ficaram como observação.
+- [x] **Registro de segurança:** 145 fichas (QA-057 a QA-068: R6, R13, banco compartilhado `futura`, topologia de cookies `needs_validation` e resíduos).
+- [x] **Documentos:** `docs/decisoes-admin-suporte.md` (D-01 a D-08 e DN-01 a DN-14, com o que foi feito) e `docs/admin.md` atualizado.
+- Testes (03/12/2026): API 1453 (1452 passaram e 1 xfail esperado), site 128, servidor 31.
+- Falta: a verificação 3x de QA-050 a QA-052 e a revisão de segurança da execução; o teste manual do dono (primeiro Admin e as telas nas portas 4322 e 4323); nada foi aberto num navegador nem contra a API ao vivo.
+
 ## Onde está cada coisa
 
 | Caminho | O que é |

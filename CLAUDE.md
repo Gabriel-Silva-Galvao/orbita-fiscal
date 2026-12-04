@@ -3,7 +3,7 @@
 Este arquivo é lido automaticamente no começo de toda conversa sobre o projeto. Ele diz o que é a Órbita, como
 trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seção "Manter este arquivo").
 
-Última atualização: 03/12/2026 (PLAN-009 e remediação, ciclo 1: Demo, Nossa história no ar, aparelhos; SEC-035 e SEC-004 verificadas; SEC-045 e QA-034/040/041 corrigidas; commit `ef92ac0` + DOC).
+Última atualização: 03/12/2026 (PLAN-010, Fase 0 e Fase 1: login da equipe na API e nas telas, `api-equipe` + `site-suporte` / `site-admin`; commit `1476825` + DOC).
 
 ---
 
@@ -29,19 +29,23 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
 - **Cobrança:** Asaas. Hoje roda a **simulação local** (`api/app/asaas_sim`), guardada em `api/orbita-dev-asaas-sim.json`.
 - **Rodar:** pelo `.claude/launch.json`, iniciar **"api"** e **"site-com-api"** (o "site" sozinho é modo
   demonstração, sem API). Site em http://localhost:4321, API em http://localhost:8000. Depois de mexer na API,
-  reiniciar o "api". A API da equipe é outro processo: **"api-equipe"** (porta 8001, origens 4322 e 4323).
+  reiniciar o "api". A API da equipe é outro processo: **"api-equipe"** (porta 8001, origens 4322 e 4323). Para ver o login
+  da equipe de ponta a ponta: **"api-equipe"** + **"site-suporte"** (4322) e/ou **"site-admin"** (4323), que já levam
+  `PUBLIC_EQUIPE_API_URL=http://localhost:8001`; sem essa variável as telas `/equipe` continuam maquete. Antes, o dono
+  cria a `EQUIPE_CHAVE_TOTP` (32 caracteres ou mais) e, se quiser testar o `admin.`, o `ADMIN_IPS` no `api/.env` e roda o
+  `python -m app.equipe.comando primeiro-admin --email … --nome …` (ver `docs/admin.md`, seção 9).
 - **Conta de teste:** `fetch` em `/auth/cadastro` e `/auth/codigo` (o `codigo_dev` vem na resposta no
   desenvolvimento); `POST /billing/assinatura` com Pix e `POST /billing/assinatura/simular-pagamento`.
-- **Testes da API** (910 passando em 03/12/2026, evidência `audit/evidence/pytest/20261203-163126-plan009-rem1-tv-suite`): em `api/`,
+- **Testes da API** (**1453** em 03/12/2026: 1452 passaram e 1 xfail esperado, o OpenAPI da equipe sem 401/403/413/429; evidência
+  `audit/evidence/pytest/20261203-220706-plan010-f1-t789-suite`): em `api/`,
   `.venv/Scripts/python -m pytest -q -p no:cacheprovider --basetemp="$TEMP/orbita-pt-$RANDOM$RANDOM" -W ignore`
   (sempre um `basetemp` novo; reaproveitar dá erro no Windows).
 - **Produção do site:** `npm start` (= `node servidor/iniciar.mjs`, com `HOST`/`PORT` pelo ambiente) depois de `npm run build`.
   **Nunca** iniciar por `node dist/server/entry.mjs` nem expor `npm run preview`: não passam pela guarda do servidor
   (ARES-SEC-035; ver `docs/ciberseguranca.md`, 5.1, sexta rodada). A pasta `servidor/` vai junto com o `dist/`.
-- **Testes do site:** `npm run test:site` (107 passando em 03/12/2026; evidência
-  `audit/evidence/api-tests/plan009-site/20261203-163111-tv-rem1-test-site`). **Testes do servidor:**
-  `npm run test:servidor` (31 passando contra `npm start` no build de 03/12/2026, `.../plan009-site/20261203-163045-tv-rem1-g2-servidor`; exige `npm run build`; contra o comando antigo continuam
-  vermelhos de propósito, 13 falhas, `.../20261203-163109-tv-rem1-g3-entry-cru`).
+- **Testes do site:** `npm run test:site` (**128** passando em 03/12/2026; evidência `TV-PENDENTE`). **Testes do servidor:**
+  `npm run test:servidor` (**31** passando contra `npm start` em 03/12/2026, evidência `TV-PENDENTE`; exige `npm run build`;
+  contra o comando antigo continuam vermelhos de propósito, 13 falhas).
 - Estilos com escopo do Astro não pegam em elementos criados por JS: use `:global()`.
 - Edições longas: script Python no scratchpad (heredoc com crase falha no bash).
 
@@ -84,7 +88,7 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
   equipe, a rotina aprova por prazo.
 - Plugin: download de demonstração, status ativo/inativo, contagem de perguntas por IA e downloads; cada reembolso
   grava a foto de uso do plugin.
-- Segurança: fase encerrada em 27/11/2026 (`docs/ciberseguranca.md`, seção 8). 133 fichas no registro (QA-044 a QA-049 do REVIEW-015; QA-050 a QA-056 da F1-T4 do PLAN-010). Em 03/12/2026
+- Segurança: fase encerrada em 27/11/2026 (`docs/ciberseguranca.md`, seção 8). 145 fichas no registro (QA-044 a QA-049 do REVIEW-015; QA-050 a QA-056 da F1-T4 e QA-057 a QA-068 da F1-T10 do PLAN-010: R6, R13, banco compartilhado `futura`, topologia de cookies e resíduos). Em 03/12/2026
   (PLAN-009, bloco S) a SEC-035 (redirect do servidor estático) e a SEC-004 (`?next=`) foram corrigidas (commit `8355b5d`) e
   **verificadas no REVIEW-014** (3 concordâncias). A SEC-004 só chega ao site publicado depois de `npm run build`; a SEC-035
   só depois de a produção iniciar por `npm start`. Na remediação (ciclo 1) foram corrigidas a SEC-045 (ex-assinante
@@ -94,10 +98,17 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
   QA-038, QA-039, QA-043 e DEP-008.
 - Rotinas: `python -m app.rotinas` (em `api/`) roda fila de e-mail, online, reembolsos vencidos e limpeza; em produção,
   agendar a cada minuto.
+- **Login da equipe (PLAN-010, Fase 0 e Fase 1, construído e testado só por testes automáticos):** API da equipe em
+  `/equipe/v1` (`POST` e `DELETE /sessao`, `/sessao/reautenticar`, `GET /eu`), senha mais app autenticador (TOTP) ou código
+  de recuperação, cookie `__Host-orbita_<área>` e bloqueio por área (5 em 15 min; 20 por IP), tabela de permissões que
+  nega por padrão, `ADMIN_IPS`, comandos `primeiro-admin` e `resetar-fator` no servidor, formato de erro único nas duas
+  APIs. A tela de entrar e a moldura de `/equipe` falam com a API só com `PUBLIC_EQUIPE_API_URL`. Decisões em
+  `docs/decisoes-admin-suporte.md`. **Não** foi aberto num navegador nem contra a API ao vivo.
 
 **Planejado, não construído**
-- Suporte e administração: planos em `docs/suporte.md` e `docs/admin.md`; estrutura das telas para discussão em
-  `/equipe` (só no `astro dev`, 404 em produção). Decisões: subdomínios `admin.` e `suporte.`, app autenticador
+- Suporte e administração, além do login: telas de trabalho (clientes, reembolsos, auditoria, equipe), convite por link e
+  troca de senha da equipe (Fases 2 e 3). Planos em `docs/suporte.md` e `docs/admin.md`; estrutura das telas para
+  discussão em `/equipe` (só no `astro dev`, 404 em produção). Decisões: subdomínios `admin.` e `suporte.`, app autenticador
   para a equipe, sem "entrar como o cliente", auditoria por 5 anos, chamados próprios pelo Portal e por e-mail,
   reembolso aprovado pela equipe, API da equipe em processo separado (30/11/2026).
 
@@ -112,15 +123,14 @@ O plano Demo aparece ao lado de Bronze/Prata/Ouro só com `PUBLIC_DEMO_HABILITAD
 pública emite credencial (depende do OAuth). Para ligar o Demo: `DEMO_HABILITADO=true` e `ANTIABUSO_CHAVE` (≥ 32
 caracteres) no `api/.env`, feitos pelo dono. Falta: telas do Portal lendo a API e o REVIEW-015 com a revisão final.
 
-**Próximo passo:** fechar o REVIEW-015 (verificação independente da remediação) e a revisão final do PLAN-009 e depois o admin e o suporte, Fase 0
-(base segura entre processos, formato de erro, testes por papel) e Fase 1 (login da equipe com senha + app autenticador).
-Rascunho do plano: `ARES/audit/reports/RASCUNHO-PLANO-admin-fase0-1-orbita-fiscal.md` (03/12/2026; decisões D-01 a D-05,
-D-07 e D-08 aceitas; DN-01 a DN-14 em aberto). Login da equipe: `docs/admin.md`, seção 9, passo 1. A preparação do app atual
-(`docs/preparacao-suporte-admin.md`, seção 11) está concluída, passos 1 (migrações numeradas e WAL), 2 (cobrança em `api/app/servicos/assinaturas.py`, com `Ator`) e 3
-(conta e plugin em `servicos/contas.py` e `servicos/plugin.py`; conta pode ser suspensa; `ultima_atividade`) e 4
-(`servicos/registro.py`: histórico da conta e auditoria só de inserção, com cadeia de hashes) e 5 (fila de e-mail em
-`servicos/emails.py` e rotinas em `python -m app.rotinas`) e 6 (reembolso como pedido: `decidir_reembolso`,
-`aprovar_vencidos`) e 7 (API da equipe em processo separado, `api/app/equipe/`, com sessão por área e papel).
+**Próximo passo:** (1) a **revisão de segurança do PLAN-010** (verificação 3x de ARES-QA-050 a ARES-QA-052, `security-audit`
+e a revisão final da execução ARES-2026-002); (2) o **teste manual do dono**: criar `EQUIPE_CHAVE_TOTP` e `ADMIN_IPS` no
+`api/.env`, rodar `primeiro-admin` (QR no console, 10 códigos de recuperação) e entrar pelas portas 4322 e 4323 (ficha
+ARES-QA-068); (3) fechar o REVIEW-015 e a revisão final do PLAN-009; (4) depois, a Fase 2 (telas de suporte e reembolso).
+Decisões abertas: D-06 (upgrade) e DN-14 (banco compartilhado, ARES-QA-059) antes da produção. A preparação do app atual
+(`docs/preparacao-suporte-admin.md`, seção 11) está concluída: migrações numeradas e WAL, cobrança e conta em
+`servicos/` com `Ator`, `servicos/registro.py` (histórico e auditoria com cadeia de hashes), fila de e-mail, reembolso como
+pedido e a API da equipe em processo separado (`api/app/equipe/`).
 
 **Pendências que dependem de terceiros ou de decisão**
 - Sandbox do Asaas (item 29) e o resto do item 37; cartão por página ou tokenização do Asaas (S3).
@@ -141,7 +151,8 @@ D-07 e D-08 aceitas; DN-01 a DN-14 em aberto). Login da equipe: `docs/admin.md`,
 | `docs/seguranca/registro.json` e `painel.html` | Registro único de vulnerabilidades e o painel interativo |
 | `docs/backend-e-seguranca.md` | Rotas da API e riscos S1 a S18 |
 | `docs/design-orbita.md` | Hábitos e costumes de design da Órbita (cores, texto, botões, formulários, pop-ups, movimento) para todo design novo |
-| `docs/suporte.md`, `docs/admin.md`, `docs/suporte-e-admin.md` | Planos do suporte e da administração |
+| `docs/suporte.md`, `docs/admin.md`, `docs/suporte-e-admin.md` | Planos do suporte e da administração (o login da equipe está na seção 9 do `admin.md`) |
+| `docs/decisoes-admin-suporte.md` | Decisões do dono sobre o admin e o suporte (D-01 a D-08, DN-01 a DN-14) e o que já foi feito de cada uma |
 | `docs/historia-entrevista.md` | Roteiro da entrevista da página "Nossa história": uma pergunta por texto não revisado, autorizações e fontes |
 | `docs/revisao-oficial.md` | Pedidos de revisão dos textos do site: o que mudou e o que fica para rever depois |
 | `docs/revisao-juridica.docx` | Word para o advogado: Termos, Privacidade, Reembolso na íntegra, frases com efeito jurídico, decisões e exemplos |

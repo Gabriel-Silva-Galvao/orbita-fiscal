@@ -2,10 +2,13 @@
 
 Documento de planejamento da área de administração (item 52), aberto em 27/11/2026. Detalha a parte de admin de
 [suporte-e-admin.md](suporte-e-admin.md); o suporte está em [suporte.md](suporte.md). A estrutura das telas para
-discussão está em `/equipe` (só no `astro dev`). **Situação em 03/12/2026:** existe a base (API da equipe em processo
-separado, sessão por área e papel, auditoria só de inserção). **Não existe** ainda o login, o TOTP, o comando do primeiro
-Admin, as rotas `/equipe/v1` nem as telas reais: isso é a Fase 1 do PLAN-010 e está descrito aqui como planejado. As
-decisões de 03/12/2026 estão em [decisoes-admin-suporte.md](decisoes-admin-suporte.md).
+discussão está em `/equipe` (só no `astro dev`). **Situação em 03/12/2026 (PLAN-010, Fase 0 e Fase 1, commit `1476825`):**
+existem a base (API da equipe em processo separado, auditoria só de inserção) e o **login da equipe**: rotas `/equipe/v1`,
+senha mais código do app autenticador (TOTP), sessão e cookie por área, tabela de permissões, bloqueios, comandos
+`primeiro-admin` e `resetar-fator` e a tela de entrar ligada à API quando `PUBLIC_EQUIPE_API_URL` existe. **Ainda não
+existem** as telas de trabalho (clientes, reembolsos, auditoria, equipe), o convite por link e a troca de senha: são as
+Fases 2 e 3. O que foi construído **não foi testado num navegador nem com a API ao vivo**, e a revisão de segurança da
+execução está pendente. As decisões de 03/12/2026 estão em [decisoes-admin-suporte.md](decisoes-admin-suporte.md).
 
 ---
 
@@ -31,7 +34,9 @@ decisões de 03/12/2026 estão em [decisoes-admin-suporte.md](decisoes-admin-sup
 | Administração | `admin.<domínio>` | Só Admin | `__Host-orbita_admin` |
 
 - **Cookie `__Host-`:** só vale no próprio subdomínio, sempre `Secure`, sem `Domain` e com `Path=/`. A sessão do admin
-  não vai para o suporte nem para o site, e vice-versa. `SameSite=Strict` nas duas áreas.
+  não vai para o suporte nem para o site, e vice-versa. `SameSite=Strict` e `HttpOnly` nas duas áreas, sem `Max-Age`; o
+  token nunca vai no corpo da resposta. A área do login vem da `Origin` do pedido, nunca do corpo. A topologia final dos
+  cookies entre os subdomínios e o do cliente ainda precisa ser validada na produção (ARES-QA-060).
 - **Login próprio em cada área.** Quem é Admin e quer usar o suporte entra lá também (mesma conta, sessão separada).
 - **API:** as rotas da equipe ficam num serviço separado do da API do cliente (`api/app/equipe/`, processo próprio;
   decidido em 30/11/2026). O CORS de cada área aceita só a própria origem.
@@ -41,16 +46,19 @@ decisões de 03/12/2026 estão em [decisoes-admin-suporte.md](decisoes-admin-sup
   'none'`, HSTS com `includeSubDomains` no domínio todo.
 - **Lista de IPs do `admin.` (D-07, DN-07):** configuração `ADMIN_IPS`, endereços ou faixas (CIDR) separados por
   vírgula. Obrigatória em produção; vazia só no desenvolvimento. Com uma pessoa só, o IP de casa e do escritório bastam.
-  Atrás de proxy, o IP lido depende de configurar o proxy de forma confiável (risco SEC-030). Planejada na Fase 1.
+  É conferida **antes da senha**: IP de fora recebe 403 sem gastar tentativa. Em produção, a API recusa subir com ela vazia. Atrás de proxy, o IP lido depende de configurar o proxy de forma confiável (risco SEC-030, ARES-QA-053).
 - No desenvolvimento, as telas continuam em `/equipe` no `astro dev` (404 fora dele, ficha F-12) até os subdomínios
   existirem.
 
 ## 3. Acesso da equipe
 
 **Contas**
-- Só um Admin cria contas, por convite com link de uso único que vale 24 horas. Não há cadastro aberto.
+- Só um Admin cria contas, por convite com link de uso único que vale 24 horas. Não há cadastro aberto. **O convite pela
+  tela é da Fase 3**; a tabela `equipe_convites` já existe (migração 11).
 - A primeira conta de Admin é criada por um comando no servidor (não por tela), com a senha definida pela própria
-  pessoa no primeiro acesso.
+  pessoa, digitada duas vezes e sem eco: `python -m app.equipe.comando primeiro-admin --email … --nome …`. O comando recusa
+  se já houver Admin ativo, mostra o QR do app e a chave em texto, só grava depois de um código válido do app e mostra uma
+  vez os 10 códigos de recuperação.
 - Remover alguém derruba todas as sessões dela na hora.
 
 **Entrar**
@@ -58,27 +66,33 @@ decisões de 03/12/2026 estão em [decisoes-admin-suporte.md](decisoes-admin-sup
    comuns**: um arquivo de texto no repositório, pequeno, com fonte e licença no cabeçalho; não é uma dependência
    nem uma consulta na internet, DN-06).
 2. Código do app autenticador (TOTP) **ou** um código de recuperação. No cadastro do app, a pessoa recebe **10 códigos
-   de recuperação** de uso único, guardados só como hash. Chave física não existe na v1 (D-07).
+   de recuperação** de uso único, guardados só como hash; cada um só vale uma vez, mesmo em pedidos simultâneos. **Só app
+   autenticador na v1**; chave física não existe (D-07). O mesmo código do app não vale duas vezes.
 3. Sem "lembrar de mim" e sem "lembrar este aparelho".
 4. **Tudo numa só requisição** (DN-04): e-mail, senha e código seguem juntos; a tela pode mostrar em duas etapas, mas a
    API só decide no fim. A resposta e o tempo são iguais para e-mail inexistente, senha errada e código errado.
 
 **Sessão**
-- 30 minutos sem uso; no máximo 8 horas; sai de todos os aparelhos ao trocar a senha ou ser removido.
-- **Reautenticação** (senha + código do app de novo) antes de: reembolso, suspensão, exclusão de conta, mudar papel,
-  convidar, mostrar CPF/CNPJ inteiro e exportar a auditoria. Vale por 5 minutos.
+- 30 minutos sem uso; no máximo 8 horas. Cada login ou reautenticação gera um token novo. Sair de todos os aparelhos ao
+  trocar a senha ou ser removido é da Fase 3 (hoje só o `resetar-fator` apaga as sessões da pessoa). Várias sessões da
+  mesma pessoa são permitidas (DN-13).
+- **Reautenticação** (senha + código do app de novo, `POST /equipe/v1/sessao/reautenticar`, com a sessão da própria
+  área) antes de: reembolso, suspensão, exclusão de conta, mudar papel, convidar, mostrar CPF/CNPJ inteiro e exportar a
+  auditoria. Vale por 5 minutos. O mecanismo está pronto; as ações que o exigem são das Fases 2 e 3.
 
 **Tentativas**
-- 5 erros de senha ou de código por conta em 15 minutos: bloqueio de 15 minutos e e-mail ao Admin.
+- 5 erros de senha ou de código por conta **e por área** em 15 minutos: bloqueio de 15 minutos e e-mail ao Admin. Errar
+  no `suporte.` não tranca o `admin.` (ARES-QA-050).
 - Limite por IP guardado no banco (não na memória), para valer mesmo com a API reiniciada: 20 tentativas em 15 minutos,
   com resposta 429 genérica, que não diz quanto falta (DN-09). Os limites são configuráveis.
 - Dados de tentativas e bloqueios ficam 30 dias (DN-12, configurável) e só com hash da chave, nunca o e-mail em claro.
 
 **Perdeu o celular do app**
 - Entra com um código de recuperação e cadastra o app de novo. Sem códigos, outro Admin reseta o segundo fator; com uma
-  pessoa só, o reset é pelo comando no servidor `resetar-fator` (planejado, Fase 1), que só o dono roda no próprio
-  terminal. O primeiro Admin é criado por `primeiro-admin`, também no terminal (DN-05); o convite pela tela fica para a
-  Fase 3.
+  pessoa só, o reset é pelo comando no servidor `resetar-fator --email …`, que só o dono roda no próprio terminal: troca o
+  segredo do app, gera novos códigos, apaga as sessões da pessoa e grava na auditoria. Aceita qualquer pessoa ativa da
+  equipe, não só Admin (ARES-QA-065). O primeiro Admin é criado por `primeiro-admin`, também no terminal (DN-05); o convite
+  pela tela fica para a Fase 3. Os dois comandos recusam rodar sem `EQUIPE_CHAVE_TOTP` válida.
 
 ## 4. Telas da administração
 
@@ -111,7 +125,7 @@ O Admin também abre o `suporte.` (fila e chamados) com a mesma conta, entrando 
 
 ## 6. Alertas para o Admin
 
-**Na Fase 1 (DN-10) saem só dois:** bloqueio por tentativas erradas e uso de código de recuperação. Os outros ficam para
+**Na Fase 1 (DN-10) saem só dois, e já estão feitos:** bloqueio por tentativas erradas e uso de código de recuperação, por e-mail aos Admins ativos (dependem do SMTP). Os outros ficam para
 as fases seguintes. Lista completa, por e-mail, na hora:
 - login da equipe de IP ou aparelho novo;
 - bloqueio por tentativas erradas;
@@ -125,9 +139,11 @@ as fases seguintes. Lista completa, por e-mail, na hora:
 | Tabela | Campos principais |
 |---|---|
 | `equipe` | id, nome, email, papel, senha_hash, criado_em, removido_em (a coluna `totp_segredo` existe mas fica sem uso: o segredo é derivado, ver seção 8) |
-| `equipe_recuperacao` | equipe_id, codigo_hash, usado_em |
+| `equipe_fator` | equipe_id, versao, sal, ultimo_passo (impede reusar o mesmo código), ativado_em (migração 11) |
+| `equipe_recuperacao` | id, equipe_id, codigo_hash, criado_em, usado_em |
 | `equipe_sessoes` | token_hash, equipe_id, area (suporte ou admin), criada_em, ultimo_uso, ip, aparelho, reauth_ate |
-| `equipe_convites` | token_hash, email, papel, expira, usado_em, criado_por |
+| `equipe_convites` | token_hash, email, nome, papel, tipo, equipe_id, criado_por, criado_em, expira, usado_em (a tela é da Fase 3) |
+| `equipe_tentativas` e `equipe_bloqueios` | chave_hash (SHA-256 de `conta:…:<área>`, `email:…:<área>` ou `ip:…`, nunca o dado em claro), quando, bloqueio até; guarda de 30 dias |
 | `auditoria` | id, quando, equipe_id, papel, acao, alvo_tipo, alvo_id, motivo, ip, aparelho, hash_anterior |
 | `avisos_portal` | id, titulo, texto, publicado_em, despublicado_em, criado_por |
 
@@ -140,17 +156,41 @@ as fases seguintes. Lista completa, por e-mail, na hora:
   papel errado (403), sem reautenticação (403), sem motivo (422), cliente inexistente (404), e a linha de auditoria criada.
 - **Segredos:** o segredo do TOTP **não fica no banco**: é derivado de `EQUIPE_CHAVE_TOTP` (mínimo de 32 caracteres, só
   no arquivo de ambiente da API, criada pelo dono) e de um sal por pessoa (DN-02). Trocar a chave obriga a recadastrar o
-  app de todos; guardar uma cópia da chave fora do servidor. Comparação em tempo constante. Planejado na Fase 1.
-- **Navegador:** CSRF com `SameSite=Strict`, conferência do `Origin` e token por formulário; texto de cliente por
-  `textContent`.
+  app de todos; guardar uma cópia da chave fora do servidor. Comparação em tempo constante. Pronto (F1-T3 e F1-T4); a API da equipe recusa subir em produção sem a chave, com chave curta ou com a chave de teste.
+- **Navegador:** CSRF com `SameSite=Strict` e `Origin` obrigatório e conferido em toda escrita (pronto); token por
+  formulário não existe; texto vindo da API é posto por `textContent`. O banco é compartilhado com o processo do cliente
+  (risco futuro, ARES-QA-059, DN-14).
 - **Revisão:** `/security-review` em toda mudança destas telas; OWASP ZAP e teste manual de invasão antes de ligar em
   produção.
 
-## 9. Ordem de construção
+## 9. Ordem de construção e o login da equipe
 
-1. Tabelas da equipe, comando de criação do primeiro Admin, login com app autenticador e códigos de recuperação.
-2. Sessões por área, reautenticação e auditoria (sem isso nenhuma tela entra).
-3. Equipe e papéis (convite, remover, resetar segundo fator) e Segurança.
+**Login da equipe, como está hoje (PLAN-010, Fase 1; API em `api/app/equipe/`, porta 8001 no desenvolvimento):**
+
+| Rota | O que faz |
+|---|---|
+| `POST /equipe/v1/sessao` | Entra: e-mail, senha e **ou** o código do app **ou** um código de recuperação, num pedido só. Define o cookie da área. Erros iguais para e-mail inexistente, senha errada e código errado. |
+| `DELETE /equipe/v1/sessao` | Sai (pode repetir sem erro) e expira o cookie. |
+| `POST /equipe/v1/sessao/reautenticar` | Senha e código de novo; troca o token e vale por 5 minutos. |
+| `GET /equipe/v1/eu` | Quem é, o papel e as ações que o papel pode nesta área. |
+
+- Toda ação passa por `exige(ação)`: sessão da área, área, papel e reautenticação, e o que não está na tabela é negado.
+  Cada resposta leva `Cache-Control: no-store`, e todo erro tem `detail.codigo` e `detail.mensagem`.
+- 5 erros por conta e por área em 15 minutos bloqueiam 15 minutos; 20 erros por IP dão 429 sem dizer o tempo. Em `admin.`,
+  papel e `ADMIN_IPS` são conferidos antes da senha.
+- A rota antiga `GET /equipe/eu` e o cabeçalho `X-Motivo` foram removidos (DN-08, D-08).
+- No site, sem `PUBLIC_EQUIPE_API_URL` as telas `/equipe` continuam maquete; com ela, o entrar e a moldura falam com a API
+  (configurações `api-equipe`, `site-suporte` e `site-admin` do `.claude/launch.json`).
+- **Falta fazer pelo dono:** criar a `EQUIPE_CHAVE_TOTP` e o `ADMIN_IPS` no `api/.env`, rodar o `primeiro-admin` e testar
+  as telas à mão.
+
+**Ordem das fases:**
+
+1. **Pronto (sem teste em navegador):** tabelas da equipe, comando de criação do primeiro Admin, login com app
+   autenticador e códigos de recuperação.
+2. **Pronto, em parte:** sessões por área e reautenticação. As telas que exigem reautenticação e a auditoria de leitura
+   vêm com as Fases 2 e 3.
+3. Equipe e papéis (convite, remover, resetar segundo fator pela tela) e Segurança.
 4. Clientes e Assinaturas (com Asaas pela mesma regra da API do cliente).
 5. Reembolsos com aprovação (muda o fluxo do cliente, seção 8 de suporte-e-admin.md).
 6. Painel e usuários online.
@@ -166,5 +206,5 @@ as fases seguintes. Lista completa, por e-mail, na hora:
   30/11/2026: processo separado**, por segurança (`api/app/equipe/`, porta 8001 no desenvolvimento).
 - Quais números o Suporte vê fora do Painel (sem nomes). O **Painel** em si é só do Admin (D-02); o total de usuários
   online dado ao Suporte em `suporte-e-admin.md`, seção 9, é uma proposta anterior a rever junto com o Painel.
-- Banco compartilhado entre o processo do cliente e o da equipe (DN-14): registrado como risco futuro; decidir antes da
-  produção.
+- Banco compartilhado entre o processo do cliente e o da equipe (DN-14): registrado como risco futuro (ARES-QA-059);
+  decidir antes da produção.
