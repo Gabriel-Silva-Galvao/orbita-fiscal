@@ -150,3 +150,172 @@ test('/equipe/ana.svg e /equipe/mauro.svg -> 200', async () => {
     assert.equal(r.status, 200, f);
   }
 });
+
+// ---- Tela 2: moldura, "Ver como" validado no servidor, menu e recorte por visão ---------------------------------------
+
+const html = async (caminho: string) => (await pegar(caminho)).text();
+const PESSOAS = { suporte: 'Ana Souza', financeiro: 'Bruno Tavares', admin: 'Cecília Prado' } as const;
+const links = (h: string) => [...h.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]);
+const menu = (h: string) => links(h.slice(h.indexOf('class="eq-menu'), h.indexOf('</nav>', h.indexOf('class="eq-menu'))));
+const nomeDoMenu = (h: string) => {
+  const i = h.indexOf('class="eq-menu');
+  return h.slice(i, h.indexOf('</nav>', i)).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+};
+
+test('?como=: cada visão mostra a sua pessoa e nenhuma outra (conteúdo vem do servidor)', async () => {
+  for (const v of ['suporte', 'financeiro', 'admin'] as const) {
+    const h = await html(`/equipe?como=${v}`);
+    assert.ok(h.includes(PESSOAS[v]), `${v}: sem ${PESSOAS[v]}`);
+    for (const [o, nome] of Object.entries(PESSOAS)) if (o !== v) assert.ok(!h.includes(nome), `${v}: vazou ${nome} de ${o}`);
+  }
+});
+
+test('?como= com lixo ou ausente = suporte (menor privilégio)', async () => {
+  const base = await html('/equipe');
+  assert.ok(base.includes(PESSOAS.suporte));
+  for (const lixo of ['lixo', 'ADMIN', 'admin%20', '__proto__', '%3Cscript%3Ealert(1)%3C/script%3E', 'admin,financeiro', '', 'a'.repeat(3000)]) {
+    const r = await pegar(`/equipe?como=${lixo}`);
+    const h = await r.text();
+    assert.equal(r.status, 200, `como=${lixo.slice(0, 20)}`);
+    assert.ok(h.includes(PESSOAS.suporte) && !h.includes(PESSOAS.admin) && !h.includes(PESSOAS.financeiro), `como=${lixo.slice(0, 20)} não caiu em suporte`);
+    assert.ok(!h.includes('<script>alert(1)'));
+  }
+});
+
+test('menu por visão no servidor: o item que a visão não abre não existe no HTML', async () => {
+  const sup = menu(await html('/equipe?como=suporte'));
+  assert.deepEqual(sup, ['/equipe?como=suporte', '/equipe/chamados?como=suporte', '/equipe/clientes?como=suporte']);
+  const fin = menu(await html('/equipe?como=financeiro'));
+  assert.ok(fin.includes('/equipe/reembolsos?como=financeiro'));
+  assert.ok(!fin.some((l) => l.includes('/equipe/admin')));
+  const adm = menu(await html('/equipe/admin/painel?como=admin'));
+  assert.deepEqual(adm, ['/equipe/admin/painel?como=admin', '/equipe/admin/clientes?como=admin', '/equipe/admin/equipe?como=admin', '/equipe/admin/auditoria?como=admin', '/equipe/admin/seguranca?como=admin']);
+  assert.ok(!nomeDoMenu(await html('/equipe?como=suporte')).includes('Reembolsos'));
+  assert.ok(!(await html('/equipe?como=suporte')).includes('/equipe/admin'), 'suporte vê link para admin');
+});
+
+const SENTINELAS_ADMIN = [
+  ['/equipe/admin/equipe', ['Rafael Dias', 'ana@orbita']],
+  ['/equipe/admin/auditoria', ['aprovar_reembolso', 'mudar_papel']],
+  ['/equipe/admin/seguranca', ['Tentativas de login', 'IP novo']],
+  ['/equipe/admin/painel', ['receita do mês', 'Quem está online']],
+] as const;
+
+test('página de admin com visão sem acesso: "Seu papel não abre esta tela" e nenhum dado da página no HTML', async () => {
+  for (const [rota, sentinelas] of SENTINELAS_ADMIN) {
+    const aberta = await html(`${rota}?como=admin`);
+    for (const s of sentinelas) assert.ok(aberta.includes(s), `controle: ${rota} como admin deveria ter "${s}"`);
+    for (const como of ['suporte', 'financeiro', 'lixo', '']) {
+      const r = await pegar(`${rota}?como=${como}`);
+      const h = await r.text();
+      assert.equal(r.status, 200);
+      assert.ok(h.includes('Seu papel não abre esta tela'), `${rota} como ${como}`);
+      for (const s of sentinelas) assert.ok(!h.includes(s), `${rota} como ${como} vazou "${s}"`);
+      assert.ok(!h.includes('Para decidir nesta tela'), 'perguntas da tela aparecem para quem não abre');
+    }
+  }
+});
+
+test('reembolsos: suporte não abre (sem dados); financeiro e admin abrem', async () => {
+  const sup = await html('/equipe/reembolsos?como=suporte');
+  assert.ok(sup.includes('Seu papel não abre esta tela'));
+  for (const s of ['Marina Costa', 'R-117', 'Paulo Reis']) assert.ok(!sup.includes(s), `suporte vê ${s}`);
+  for (const v of ['financeiro', 'admin']) assert.ok((await html(`/equipe/reembolsos?como=${v}`)).includes('Marina Costa'), v);
+});
+
+test('recorte no servidor dentro da página: faturas só para financeiro e admin, "Suspender conta" só admin', async () => {
+  const sup = await html('/equipe/clientes?como=suporte');
+  const fin = await html('/equipe/clientes?como=financeiro');
+  const adm = await html('/equipe/clientes?como=admin');
+  assert.ok(!sup.includes('Assinatura e faturas') && !sup.includes('Forma de pagamento'));
+  assert.ok(fin.includes('Assinatura e faturas') && adm.includes('Assinatura e faturas'));
+  assert.ok(!sup.includes('Suspender conta') && !fin.includes('Suspender conta') && adm.includes('Suspender conta'));
+  assert.ok(!sup.includes('Mostrar inteiro') && adm.includes('Mostrar inteiro'));
+  assert.ok(!/data-so=/.test(sup + fin + adm), 'recorte por atributo no navegador');
+  // PLAN-011 §7: o número de perguntas do plugin não sai na área Suporte para nenhuma visão.
+  for (const h of [sup, fin, adm]) assert.ok(!/<dt[^>]*>Perguntas<\/dt>/.test(h), 'perguntas do plugin na área Suporte');
+  const ini = await html('/equipe?como=suporte');
+  assert.ok(!ini.includes('reembolsos em análise'));
+  assert.ok((await html('/equipe?como=financeiro')).includes('reembolsos em análise'));
+});
+
+test('aviso "ações de admin ficam em admin" só para Admin na área Suporte; troca de área só para Admin', async () => {
+  const adm = await html('/equipe/chamados?como=admin');
+  assert.ok(adm.includes('ações de admin ficam em admin'));
+  assert.ok(adm.includes('Ir para a área Admin'));
+  for (const v of ['suporte', 'financeiro']) {
+    const h = await html(`/equipe/chamados?como=${v}`);
+    assert.ok(!h.includes('ações de admin ficam em admin'));
+    assert.ok(!h.includes('Ir para a área Admin'));
+  }
+  const na = await html('/equipe/admin/painel?como=admin');
+  assert.ok(!na.includes('ações de admin ficam em admin'));
+  assert.ok(na.includes('Ir para a área Suporte'));
+});
+
+test('moldura: área, pessoa, papel, busca por e-mail completo ou id, tema, sessão, reautenticação, caminho e skip link', async () => {
+  const h = await html('/equipe/chamados?como=financeiro');
+  assert.match(h, /Área <strong[^>]*>Suporte<\/strong>/);
+  assert.ok(h.includes('Bruno Tavares') && /data-papel-nome[^>]*>Financeiro</.test(h));
+  assert.match(h, /<form[^>]*role="search"[^>]*action="\/equipe\/clientes"/);
+  assert.match(h, /name="como" value="financeiro"/);
+  assert.match(h, /for="eq-busca-campo"/);
+  assert.match(h, /E-mail completo ou id/);
+  for (const v of ['auto', 'light', 'dark']) assert.match(h, new RegExp(`data-eq-tema[^>]*>|value="${v}"`));
+  for (const t of ['Sistema', 'Claro', 'Escuro']) assert.match(h, new RegExp(`<span[^>]*>${t}</span>`), t);
+  assert.ok(h.includes('Sessão 27 min'));
+  assert.ok(h.includes('Reautenticado 4:32'));
+  assert.match(h, /aria-label="Caminho"[\s\S]*Órbita[\s\S]*Suporte[\s\S]*aria-current="page"[^>]*>Chamados/);
+  assert.match(h, /class="skip-link" href="#conteudo"/);
+  assert.match(h, /<main id="conteudo"/);
+  assert.equal((h.match(/<h1[\s>]/g) ?? []).length, 1);
+  const ad = await html('/equipe/admin/painel?como=admin');
+  assert.match(ad, /action="\/equipe\/admin\/clientes"/);
+  assert.match(ad, /Área <strong[^>]*>Admin<\/strong>/);
+});
+
+test('aviso de sessão: diálogo com aria-labelledby, botão "Simular aviso" e "Continuar sessão" como botão; sem relógio', async () => {
+  const h = await html('/equipe?como=suporte');
+  assert.match(h, /<dialog[^>]*id="eq-aviso-sessao"[^>]*aria-labelledby="eq-aviso-sessao-t"/);
+  assert.match(h, /<h2[^>]*id="eq-aviso-sessao-t"/);
+  assert.match(h, /<button[^>]*data-eq-aviso-abrir[^>]*>Simular aviso<\/button>/);
+  assert.match(h, /<button[^>]*data-eq-aviso-continuar[^>]*>Continuar sessão<\/button>/);
+  assert.ok(!/meta[^>]*http-equiv="refresh"/i.test(h));
+});
+
+test('atalhos: a ajuda lista os 4 atalhos e o menu marca Chamados e Clientes para g c e g l', async () => {
+  const h = await html('/equipe?como=suporte');
+  assert.match(h, /<dialog[^>]*aria-labelledby="eq-atalhos-t"[^>]*data-eq-atalhos/);
+  assert.match(h, /data-eq-atalho="chamados"/);
+  assert.match(h, /data-eq-atalho="clientes"/);
+  for (const t of ['g depois c', 'g depois l']) assert.ok(h.includes(t));
+});
+
+test('sem script inline novo: o único <script> sem src é o de tema do Base (of-theme); sem equipe-papel nem #d98a00', async () => {
+  for (const rota of ['/equipe?como=admin', '/equipe/admin/painel?como=admin', '/equipe/clientes?como=suporte']) {
+    const h = await html(rota);
+    const inline = [...h.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    const proprios = inline.filter((s) => /of-theme/.test(s));
+    assert.equal(proprios.length, 1, `${rota}: script de tema`);
+    // Qualquer outro inline é do próprio Astro (dev), nunca código nosso.
+    for (const s of inline) assert.ok(!/equipe-papel|localStorage\.setItem\('(papel|como)/.test(s), `${rota}: inline nosso`);
+    assert.ok(!h.includes('equipe-papel'));
+    assert.ok(!/d98a00/i.test(h.replace(/<[^>]*>/g, '') + ''), 'âmbar fora de token no texto');
+  }
+});
+
+test('rotas antigas do protótipo (/equipe/painel, /time, /auditoria, /seguranca) não existem mais -> 404; admin só em /equipe/admin/*', async () => {
+  for (const antiga of ['/equipe/painel', '/equipe/time', '/equipe/auditoria', '/equipe/seguranca', '/equipe/admin', '/equipe/admin/time']) {
+    const r = await pegar(antiga);
+    await r.arrayBuffer();
+    assert.equal(r.status, 404, antiga);
+  }
+});
+
+test('modo maquete: o seletor "Ver como" é feito de links ?como= e mantém o valor atual marcado', async () => {
+  const h = await html('/equipe/chamados?como=financeiro');
+  assert.match(h, /href="\/equipe\/chamados\?como=suporte"/);
+  assert.match(h, /href="\/equipe\/chamados\?como=financeiro"[^>]*aria-current="true"/);
+  assert.match(h, /href="\/equipe\/chamados\?como=admin"/);
+  assert.ok(!/<select[^>]*data-papel-sel/.test(h));
+});

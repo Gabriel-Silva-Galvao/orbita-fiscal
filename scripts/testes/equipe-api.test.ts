@@ -156,16 +156,29 @@ test('docs/design-equipe.md: sem "chave física obrigatória"', () => {
   assert.doesNotMatch(ler('docs/design-equipe.md'), /chave f[ií]sica obrigat/i);
 });
 
-test('maquete intacta sem a URL: "Ver como" e localStorage seguem, atrás de modoReal', () => {
+// Alterado por decisão do dono em 04/12/2026 (Q-P3 vale mais que §9 e §11.3 do PLAN-011): "Ver como" deixou de ser um
+// <select> com localStorage e virou `?como=` validado no servidor de dev. Este teste agora guarda o que continua valendo
+// (formulários de demonstração, modo real) e proíbe o papel guardado no navegador. Os outros testes deste arquivo não mudaram.
+test('maquete sem a URL: "Ver como" por ?como= (sem papel no navegador); modo real segue e esconde "Ver como"', async () => {
+  const { listar } = await import('./equipe-util.ts');
   const l = ler('src/layouts/Equipe.astro');
-  assert.match(l, /data-papel-sel/);
-  assert.match(l, /equipe-papel/);
   assert.match(l, /form\[data-demo\]/);
-  const e = ler('src/equipe/paginas/entrar.astro');
-  assert.match(e, /data-demo/);
-  // Com sessão real o papel nunca vai para o localStorage: o único setItem fica no ramo da maquete.
-  assert.equal((l.match(/setItem\('equipe-papel'/g) ?? []).length, 1);
+  assert.match(ler('src/equipe/paginas/entrar.astro'), /data-demo/);
   assert.match(l, /modoReal\(/);
+  // Nenhum papel no navegador: a chave antiga não existe e a moldura e os scripts da equipe não escrevem papel em storage.
+  assert.doesNotMatch(l, /equipe-papel|data-papel-sel/);
+  assert.doesNotMatch(l, /localStorage|sessionStorage/);
+  for (const f of listar('src/scripts/equipe', /\.ts$/)) {
+    const s = ler(f);
+    assert.doesNotMatch(s, /equipe-papel/, `${f}: chave antiga`);
+    // O único armazenamento é o tema (`of-theme`), em tema.ts.
+    if (/localStorage|sessionStorage/.test(s)) assert.equal(f, 'src/scripts/equipe/tema.ts', `${f}: armazenamento fora do tema`);
+  }
+  assert.doesNotMatch(ler('src/scripts/equipe/tema.ts'), /setItem\([^)]*(papel|como|visao)/);
+  // O componente "Ver como" é usado, e só no ramo da maquete: com sessão real ele não é renderizado.
+  assert.match(l, /import VerComo from/);
+  assert.match(l, /\{!real && \(\s*<div class="eq-faixa-acoes">\s*<VerComo /);
+  assert.equal((l.match(/<VerComo\b/g) ?? []).length, 1);
 });
 
 test('equipe-api.ts não toca em cookie nem em storage e não guarda segredo', () => {

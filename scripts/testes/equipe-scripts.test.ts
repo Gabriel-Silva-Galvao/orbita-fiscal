@@ -193,3 +193,96 @@ test('proximaDirecao: sem ordem ou outra direção -> crescente; crescente -> de
   assert.equal(proximaDirecao('descending'), 'ascending');
   assert.equal(proximaDirecao('ascending'), 'descending');
 });
+
+// ---- Tela 2: menu por visão, atalhos e aviso de sessão ---------------------------------------------------------------
+
+import { itensDoMenu, podeAbrir, comVisao } from '../../src/scripts/equipe/visao.ts';
+import { interpretarTecla, digitando, ESTADO_INICIAL, LISTA_DE_ATALHOS } from '../../src/scripts/equipe/atalhos.ts';
+import { textoSessao, textoAviso, SESSAO_INICIAL_MIN, AVISO_AOS_MIN, SESSAO_MIN, RESTANTE_NO_AVISO } from '../../src/scripts/equipe/aviso-sessao.ts';
+import { ROTAS_EQUIPE, rotaDe } from '../../src/equipe/rotas.mjs';
+
+const ids = (area: 'suporte' | 'admin', v: 'suporte' | 'financeiro' | 'admin') => itensDoMenu(ROTAS_EQUIPE, area, v).map((i) => i.id);
+
+test('menu da área Suporte por visão: o que a visão não abre nem entra na lista', () => {
+  assert.deepEqual(ids('suporte', 'suporte'), ['inicio', 'chamados', 'clientes']);
+  assert.deepEqual(ids('suporte', 'financeiro'), ['inicio', 'chamados', 'clientes', 'reembolsos']);
+  assert.deepEqual(ids('suporte', 'admin'), ['inicio', 'chamados', 'clientes', 'reembolsos']);
+});
+
+test('menu da área Admin: só a visão admin tem itens (Q-P2)', () => {
+  assert.deepEqual(ids('admin', 'suporte'), []);
+  assert.deepEqual(ids('admin', 'financeiro'), []);
+  assert.deepEqual(ids('admin', 'admin'), ['painel', 'admin-clientes', 'equipe', 'auditoria', 'seguranca']);
+});
+
+test('todo link do menu leva ?como= da visão', () => {
+  for (const v of ['suporte', 'financeiro', 'admin'] as const) {
+    for (const a of ['suporte', 'admin'] as const) {
+      for (const i of itensDoMenu(ROTAS_EQUIPE, a, v)) assert.equal(i.href, `${i.padrao}?como=${v}`);
+    }
+  }
+  assert.equal(comVisao('/equipe', 'financeiro'), '/equipe?como=financeiro');
+});
+
+test('rotas admin ficam só em /equipe/admin/*, com papel admin; o resto da área admin não existe fora dele', () => {
+  for (const r of ROTAS_EQUIPE) {
+    if (r.area === 'admin') {
+      assert.match(r.padrao, /^[/]equipe[/]admin[/][a-z-]+$/);
+      assert.deepEqual([...r.papeis], ['admin']);
+    } else {
+      assert.ok(!r.padrao.startsWith('/equipe/admin'), r.padrao);
+    }
+  }
+  for (const antiga of ['/equipe/painel', '/equipe/time', '/equipe/auditoria', '/equipe/seguranca']) assert.equal(rotaDe(antiga), undefined, antiga);
+});
+
+test('podeAbrir nega por padrão (sem lista de papéis ou visão fora dela)', () => {
+  assert.equal(podeAbrir(undefined, 'admin'), false);
+  assert.equal(podeAbrir([], 'admin'), false);
+  assert.equal(podeAbrir(['admin'], 'suporte'), false);
+  assert.equal(podeAbrir(['admin'], 'admin'), true);
+});
+
+const tecla = (key: string, extra: Record<string, unknown> = {}) => ({ key, ...extra });
+
+test('atalhos: / g c, g l e ? disparam fora de campos', () => {
+  assert.equal(interpretarTecla(tecla('/')).acao, 'buscar');
+  assert.equal(interpretarTecla(tecla('?')).acao, 'ajuda');
+  const g = interpretarTecla(tecla('g'));
+  assert.equal(g.acao, null);
+  assert.equal(g.estado.aguardaG, true);
+  assert.equal(interpretarTecla(tecla('c'), g.estado).acao, 'chamados');
+  assert.equal(interpretarTecla(tecla('l'), g.estado).acao, 'clientes');
+});
+
+test('atalhos: nunca disparam dentro de campos de texto, seleção, área de texto ou editável', () => {
+  const alvos = [{ tag: 'INPUT', tipo: 'text' }, { tag: 'INPUT', tipo: 'search' }, { tag: 'INPUT' }, { tag: 'TEXTAREA' }, { tag: 'SELECT' }, { tag: 'DIV', editavel: true }];
+  for (const alvo of alvos) {
+    for (const k of ['/', '?', 'g', 'c', 'l']) assert.equal(interpretarTecla(tecla(k, { alvo })).acao, null, `${JSON.stringify(alvo)} ${k}`);
+    // "g" digitado num campo não arma o atalho.
+    assert.equal(interpretarTecla(tecla('g', { alvo })).estado.aguardaG, false);
+    // Com o "g" armado e o foco indo para um campo, "c" também não vale.
+    assert.equal(interpretarTecla(tecla('c', { alvo }), { aguardaG: true }).acao, null);
+  }
+  assert.equal(digitando({ tag: 'INPUT', tipo: 'checkbox' }), false);
+  assert.equal(digitando(null), false);
+});
+
+test('atalhos: com Ctrl, Alt ou Meta não disparam; outra tecla depois do g cancela; lista só navega', () => {
+  for (const m of ['ctrlKey', 'altKey', 'metaKey']) assert.equal(interpretarTecla(tecla('/', { [m]: true })).acao, null);
+  assert.equal(interpretarTecla(tecla('x'), { aguardaG: true }).estado.aguardaG, false);
+  assert.equal(interpretarTecla(tecla('c')).acao, null, 'c sozinho não faz nada');
+  assert.deepEqual(LISTA_DE_ATALHOS.map((a) => a.acao).sort(), ['ajuda', 'buscar', 'chamados', 'clientes']);
+  assert.equal(ESTADO_INICIAL.aguardaG, false);
+});
+
+test('aviso de sessão: textos, 28 min e restante; valores fora do intervalo caem em 0', () => {
+  assert.equal(textoSessao(SESSAO_INICIAL_MIN), 'Sessão 27 min');
+  assert.equal(AVISO_AOS_MIN, 28);
+  assert.equal(RESTANTE_NO_AVISO, SESSAO_MIN - AVISO_AOS_MIN);
+  assert.equal(textoSessao(-1), 'Sessão 0 min');
+  assert.equal(textoSessao(31), 'Sessão 0 min');
+  assert.equal(textoSessao(1.5), 'Sessão 0 min');
+  assert.match(textoAviso(2), /2 minutos/);
+  assert.match(textoAviso(1), /1 minuto[.]|1 minuto /);
+});

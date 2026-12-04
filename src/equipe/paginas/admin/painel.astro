@@ -1,7 +1,7 @@
 ---
 /** Painel da administração (item 52 e seção 9 de suporte-e-admin.md): números sem dado pessoal. Dados de exemplo. */
-import Equipe from '../../layouts/Equipe.astro';
-import { numeros as n, onlineHoras } from '../../data/equipe-exemplo';
+import Equipe from '../../../layouts/Equipe.astro';
+import { numeros as n, onlineHoras } from '../../../data/equipe-exemplo';
 export const prerender = false;
 const total = n.assinantes.bronze + n.assinantes.prata + n.assinantes.ouro;
 const max = Math.max(...onlineHoras);
@@ -9,8 +9,6 @@ const max = Math.max(...onlineHoras);
 
 <Equipe
   titulo="Painel"
-  pagina="painel"
-  papeis={['admin']}
   decidir={[
     'Quais números entram no painel e quais ficam para relatórios?',
     'Online = atividade nos últimos 5 minutos no site ou no plugin. Esse critério serve?',

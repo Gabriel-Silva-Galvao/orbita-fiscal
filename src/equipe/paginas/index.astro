@@ -1,6 +1,7 @@
 ---
 /** Início do suporte (item 51): o que pede atenção agora. Estrutura para discussão, dados de exemplo. */
 import Equipe from '../../layouts/Equipe.astro';
+import SoPara from '../../components/equipe/SoPara.astro';
 import { chamados, reembolsos, numeros } from '../../data/equipe-exemplo';
 export const prerender = false;
 const abertos = chamados.filter((c) => c.situacao !== 'Resolvido');
@@ -8,7 +9,6 @@ const abertos = chamados.filter((c) => c.situacao !== 'Resolvido');
 
 <Equipe
   titulo="Início"
-  pagina="inicio"
   decidir={[
     'Quais números o suporte precisa ver ao abrir (fila, tempo de espera, plugins com erro)?',
     'Haverá meta de tempo de resposta? (o Portal deixou de prometer prazo no item 45)',
@@ -18,7 +18,7 @@ const abertos = chamados.filter((c) => c.situacao !== 'Resolvido');
   <div class="numeros">
     <div class="num"><b>{abertos.length}</b><span>chamados abertos</span></div>
     <div class="num"><b>5 h</b><span>maior espera</span></div>
-    <div class="num" data-so="financeiro admin"><b>{reembolsos.length}</b><span>reembolsos em análise</span></div>
+    <SoPara para="financeiro admin"><div class="num"><b>{reembolsos.length}</b><span>reembolsos em análise</span></div></SoPara>
     <div class="num"><b>{numeros.online.agora}</b><span>clientes online agora</span></div>
   </div>
   <section class="cx" aria-labelledby="fila-t">

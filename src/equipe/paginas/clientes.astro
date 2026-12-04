@@ -1,13 +1,13 @@
 ---
 /** Clientes (itens 51 e 52): busca e ficha. O Suporte vê a ficha resumida; Financeiro e Admin veem mais. Dados de exemplo. */
 import Equipe from '../../layouts/Equipe.astro';
+import SoPara from '../../components/equipe/SoPara.astro';
 import { cliente as c } from '../../data/equipe-exemplo';
 export const prerender = false;
 ---
 
 <Equipe
   titulo="Clientes"
-  pagina="clientes"
   decidir={[
     'O Suporte precisa ver as datas do plugin e as perguntas por IA, ou só ativo e inativo?',
     'Haverá "entrar como o cliente"? Se sim: só Admin, com aviso ao cliente (risco F-11).',
@@ -30,7 +30,7 @@ export const prerender = false;
         <dt>CPF/CNPJ</dt>
         <dd>
           {c.docMascarado}
-          <span data-so="admin"> · <button class="bt" type="button" disabled>Mostrar inteiro (pede motivo)</button></span>
+          <SoPara para="admin"><span> · <button class="bt" type="button" disabled>Mostrar inteiro (pede motivo)</button></span></SoPara>
         </dd>
       </dl>
     </section>
@@ -40,7 +40,7 @@ export const prerender = false;
         <dt>Status</dt><dd><span class="pilula neutra">{c.plugin.status}</span></dd>
         <dt>Baixou</dt><dd>{c.plugin.baixou}</dd>
         <dt>Última conexão</dt><dd>{c.plugin.ultima}</dd>
-        <dt>Perguntas</dt><dd>{c.plugin.perguntas}</dd>
+        {/* PLAN-011 §7: "perguntas" do plugin fica fora da área Suporte em todas as visões (só em Reembolsos e na área Admin). */}
       </dl>
     </section>
     <section class="cx" aria-labelledby="ap-t">
@@ -50,7 +50,8 @@ export const prerender = false;
       </ul>
       <div class="acoes"><button class="bt" type="button" disabled>Encerrar sessões (a pedido do cliente)</button></div>
     </section>
-    <section class="cx" aria-labelledby="fat-t" data-so="financeiro admin">
+    <SoPara para="financeiro admin">
+    <section class="cx" aria-labelledby="fat-t">
       <h2 id="fat-t">Assinatura e faturas</h2>
       <p>Forma de pagamento: {c.forma}</p>
       <div class="tabela">
@@ -61,9 +62,10 @@ export const prerender = false;
       </div>
       <div class="acoes">
         <button class="bt" type="button" disabled>Trocar forma a pedido</button>
-        <button class="bt" type="button" data-so="admin" disabled>Suspender conta</button>
+        <SoPara para="admin"><button class="bt" type="button" disabled>Suspender conta</button></SoPara>
       </div>
     </section>
+    </SoPara>
   </div>
   <p class="nota">Não aparece para ninguém: senha, códigos, temas de alerta e o texto das perguntas feitas ao plugin. Abrir esta ficha gera a linha "ver_ficha" na auditoria.</p>
 </Equipe>

@@ -1,0 +1,22 @@
+---
+/**
+ * Aviso de expiração da sessão aos 28 min (PLAN-011, tela 2, P9). Diálogo modal com `aria-labelledby`. Abre pelo botão
+ * "Simular aviso" da faixa de exemplo (`data-eq-aviso-abrir`, que fica na moldura). "Continuar sessão" só por clique;
+ * Esc e "Fechar" dispensam sem renovar. O foco volta ao botão que abriu (`scripts/equipe/aviso-sessao.ts`).
+ */
+---
+
+<dialog id="eq-aviso-sessao" class="eq-dlg" aria-labelledby="eq-aviso-sessao-t" aria-describedby="eq-aviso-sessao-d" data-eq-aviso data-lenis-prevent>
+  <div class="eq-dlg-corpo">
+    <div class="eq-dlg-topo">
+      <h2 id="eq-aviso-sessao-t">Sua sessão vai acabar</h2>
+      <button type="button" class="eq-dlg-x" data-eq-aviso-fechar aria-label="Fechar">×</button>
+    </div>
+    <p id="eq-aviso-sessao-d" data-eq-aviso-texto>Sua sessão acaba em 2 minutos. Continue para não perder o que está fazendo.</p>
+    <p class="eq-nota">Exemplo: a sessão só continua se você clicar em "Continuar sessão".</p>
+    <div class="eq-acoes fim">
+      <button type="button" class="eq-bt" data-eq-aviso-fechar>Agora não</button>
+      <button type="button" class="eq-bt principal" data-eq-aviso-continuar>Continuar sessão</button>
+    </div>
+  </div>
+</dialog>

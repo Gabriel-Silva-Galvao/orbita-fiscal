@@ -12,7 +12,9 @@ ainda não existe no código.
 dados de exemplo em `src/data/equipe-exemplo.ts`), só no `astro dev` (404 em produção, ficha F-12). Sem login e sem
 API: os botões estão desligados e o seletor "Ver como" mostra o que Suporte, Financeiro e Admin veriam. Cada tela
 termina com as perguntas "Para decidir". Telas: `/equipe/entrar`, `/equipe` (início), `/equipe/chamados`,
-`/equipe/clientes`, `/equipe/reembolsos`, `/equipe/painel`, `/equipe/time`, `/equipe/auditoria`, `/equipe/seguranca`. Fica por
+`/equipe/clientes`, `/equipe/reembolsos` e, na área Admin (desde a tela 2 do PLAN-011, 04/12/2026), `/equipe/admin/painel`,
+`/equipe/admin/clientes`, `/equipe/admin/equipe`, `/equipe/admin/auditoria`, `/equipe/admin/seguranca`; o "Ver como" agora é
+`?como=` no endereço, conferido no servidor de desenvolvimento. Fica por
 último no projeto, junto com a fase de segurança (ver [ciberseguranca.md](ciberseguranca.md)), porque estas são as telas que
 mais expõem dados de clientes. A regra geral: **cada pessoa da equipe vê só o necessário para a tarefa, e tudo o que ela vê
 ou faz fica registrado.**

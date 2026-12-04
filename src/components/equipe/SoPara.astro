@@ -1,0 +1,17 @@
+---
+/**
+ * Trecho que só algumas visões veem (PLAN-011, tela 2). O recorte é feito NO SERVIDOR: para a visão que não vê, o trecho
+ * nem entra no HTML (antes ele ia escondido por JavaScript e continuava na página).
+ * A visão vem da moldura (`Astro.locals.visaoEquipe`, gravada por `layouts/Equipe.astro` antes de renderizar o conteúdo).
+ * Sem a moldura, vale a menor visão (suporte).
+ */
+interface Props {
+  /** Visões que veem o trecho, separadas por espaço: "financeiro admin". */
+  para: string;
+}
+const { para } = Astro.props;
+const visao = String((Astro.locals as Record<string, unknown>).visaoEquipe ?? 'suporte');
+const pode = para.split(' ').includes(visao);
+---
+
+{pode && <slot />}

@@ -1,0 +1,13 @@
+---
+/**
+ * Tema Sistema, Claro ou Escuro (PLAN-011, Q-P6). Reaproveita a chave `of-theme` e o script de tema do `Base.astro`
+ * (sem script inline novo). O estado marcado é ajustado por `scripts/equipe/tema.ts` ao abrir a página.
+ */
+---
+
+<fieldset class="eq-tema" data-eq-tema-grupo>
+  <legend>Tema</legend>
+  <label><input type="radio" name="eq-tema" value="auto" data-eq-tema checked /><span>Sistema</span></label>
+  <label><input type="radio" name="eq-tema" value="light" data-eq-tema /><span>Claro</span></label>
+  <label><input type="radio" name="eq-tema" value="dark" data-eq-tema /><span>Escuro</span></label>
+</fieldset>

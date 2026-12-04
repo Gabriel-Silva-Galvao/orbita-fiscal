@@ -9,19 +9,36 @@
  * pela Nossa história. Os padrões abaixo são caminhos exatos, sem parâmetro e sem curinga.
  */
 
-/** @type {ReadonlyArray<{ padrao: string, arquivo: string }>} */
+/**
+ * Cada rota: `area` (suporte ou admin; `null` = fora da moldura, tela própria), `papeis` (quem abre; fonte única para o
+ * menu e para a moldura) e, quando entra no menu lateral, `menu` (id, rótulo, ícone). A área Admin fica em `/equipe/admin/*`
+ * (Q-P2): espelha os futuros `suporte.` e `admin.`. Nada aqui é controle de acesso real: "Ver como" é ferramenta de revisão.
+ *
+ * @typedef {'suporte' | 'financeiro' | 'admin'} Papel
+ * @typedef {{ id: string, rotulo: string, icone: string }} ItemMenu
+ */
+const TODOS = Object.freeze(['suporte', 'financeiro', 'admin']);
+const SO_ADMIN = Object.freeze(['admin']);
+
+/** @type {ReadonlyArray<{ padrao: string, arquivo: string, area: 'suporte' | 'admin' | null, papeis: ReadonlyArray<Papel>, menu?: ItemMenu }>} */
 export const ROTAS_EQUIPE = Object.freeze([
-  { padrao: '/equipe', arquivo: './src/equipe/paginas/index.astro' },
-  { padrao: '/equipe/entrar', arquivo: './src/equipe/paginas/entrar.astro' },
-  { padrao: '/equipe/componentes', arquivo: './src/equipe/paginas/componentes.astro' },
-  { padrao: '/equipe/chamados', arquivo: './src/equipe/paginas/chamados.astro' },
-  { padrao: '/equipe/clientes', arquivo: './src/equipe/paginas/clientes.astro' },
-  { padrao: '/equipe/reembolsos', arquivo: './src/equipe/paginas/reembolsos.astro' },
-  { padrao: '/equipe/painel', arquivo: './src/equipe/paginas/painel.astro' },
-  { padrao: '/equipe/time', arquivo: './src/equipe/paginas/time.astro' },
-  { padrao: '/equipe/auditoria', arquivo: './src/equipe/paginas/auditoria.astro' },
-  { padrao: '/equipe/seguranca', arquivo: './src/equipe/paginas/seguranca.astro' },
+  { padrao: '/equipe', arquivo: './src/equipe/paginas/index.astro', area: 'suporte', papeis: TODOS, menu: { id: 'inicio', rotulo: 'Início', icone: 'solar:home-2-linear' } },
+  { padrao: '/equipe/entrar', arquivo: './src/equipe/paginas/entrar.astro', area: null, papeis: TODOS },
+  { padrao: '/equipe/componentes', arquivo: './src/equipe/paginas/componentes.astro', area: null, papeis: TODOS },
+  { padrao: '/equipe/chamados', arquivo: './src/equipe/paginas/chamados.astro', area: 'suporte', papeis: TODOS, menu: { id: 'chamados', rotulo: 'Chamados', icone: 'solar:chat-round-dots-linear' } },
+  { padrao: '/equipe/clientes', arquivo: './src/equipe/paginas/clientes.astro', area: 'suporte', papeis: TODOS, menu: { id: 'clientes', rotulo: 'Clientes', icone: 'solar:user-id-linear' } },
+  { padrao: '/equipe/reembolsos', arquivo: './src/equipe/paginas/reembolsos.astro', area: 'suporte', papeis: Object.freeze(['financeiro', 'admin']), menu: { id: 'reembolsos', rotulo: 'Reembolsos', icone: 'solar:card-recive-linear' } },
+  { padrao: '/equipe/admin/painel', arquivo: './src/equipe/paginas/admin/painel.astro', area: 'admin', papeis: SO_ADMIN, menu: { id: 'painel', rotulo: 'Painel', icone: 'solar:chart-2-linear' } },
+  { padrao: '/equipe/admin/clientes', arquivo: './src/equipe/paginas/admin/clientes.astro', area: 'admin', papeis: SO_ADMIN, menu: { id: 'admin-clientes', rotulo: 'Clientes', icone: 'solar:user-id-linear' } },
+  { padrao: '/equipe/admin/equipe', arquivo: './src/equipe/paginas/admin/equipe.astro', area: 'admin', papeis: SO_ADMIN, menu: { id: 'equipe', rotulo: 'Equipe e papéis', icone: 'solar:users-group-rounded-linear' } },
+  { padrao: '/equipe/admin/auditoria', arquivo: './src/equipe/paginas/admin/auditoria.astro', area: 'admin', papeis: SO_ADMIN, menu: { id: 'auditoria', rotulo: 'Auditoria', icone: 'solar:document-text-linear' } },
+  { padrao: '/equipe/admin/seguranca', arquivo: './src/equipe/paginas/admin/seguranca.astro', area: 'admin', papeis: SO_ADMIN, menu: { id: 'seguranca', rotulo: 'Segurança', icone: 'solar:shield-check-linear' } },
 ]);
+
+/** Rota da moldura pelo caminho exato (sem barra final). `undefined` = caminho fora da lista (a moldura nega por padrão). */
+export function rotaDe(caminho) {
+  return ROTAS_EQUIPE.find((r) => r.padrao === caminho);
+}
 
 /**
  * Integração do Astro que registra as rotas da equipe só no `astro dev`.

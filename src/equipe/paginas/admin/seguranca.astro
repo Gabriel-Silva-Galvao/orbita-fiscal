@@ -1,14 +1,12 @@
 ---
 /** Segurança da área da equipe (docs/suporte-e-admin.md, seções 5 e 6). Dados de exemplo. */
-import Equipe from '../../layouts/Equipe.astro';
-import { eventosSeguranca } from '../../data/equipe-exemplo';
+import Equipe from '../../../layouts/Equipe.astro';
+import { eventosSeguranca } from '../../../data/equipe-exemplo';
 export const prerender = false;
 ---
 
 <Equipe
   titulo="Segurança"
-  pagina="seguranca"
-  papeis={['admin']}
   decidir={[
     'Quais alertas vão por e-mail ao Admin na hora (login de IP novo, muitas buscas, ação fora do horário)?',
     'Mostrar aqui também os avisos de configuração da API e as versões das dependências?',

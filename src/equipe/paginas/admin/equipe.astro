@@ -1,14 +1,12 @@
 ---
 /** Equipe e papéis (item 52). Dados de exemplo. */
-import Equipe from '../../layouts/Equipe.astro';
-import { time } from '../../data/equipe-exemplo';
+import Equipe from '../../../layouts/Equipe.astro';
+import { time } from '../../../data/equipe-exemplo';
 export const prerender = false;
 ---
 
 <Equipe
   titulo="Equipe e papéis"
-  pagina="time"
-  papeis={['admin']}
   decidir={[
     'Domínio definitivo: os endereços suporte. e admin. (decididos) dependem dele.',
     'Chave física para o Admin: fora da v1 (decidido em 03/12/2026); reavaliar quando houver mais de uma pessoa na equipe.',

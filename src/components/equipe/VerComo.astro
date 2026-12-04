@@ -1,0 +1,27 @@
+---
+/**
+ * "Ver como" (PLAN-011, Q-P3): escolhe a visão de exemplo por link comum `?como=`. Sem JavaScript e sem armazenamento:
+ * o servidor de dev valida o valor (lista fechada) e desenha a visão. É ferramenta de revisão, não controle de acesso.
+ * Não aparece com sessão real (a moldura não renderiza este componente).
+ */
+import { VISOES, type Visao } from '../../scripts/equipe/visao';
+interface Props {
+  visao: Visao;
+  /** Caminho da página atual, sem query. */
+  caminho: string;
+  /** Outros parâmetros que não devem se perder (ex.: `estado`). */
+  manter?: Record<string, string>;
+}
+const { visao, caminho, manter = {} } = Astro.props;
+const ROTULO: Record<Visao, string> = { suporte: 'Suporte', financeiro: 'Financeiro', admin: 'Admin' };
+const href = (v: Visao) => `${caminho}?${new URLSearchParams({ ...manter, como: v }).toString()}`;
+---
+
+<nav class="eq-comoseletor" aria-label="Ver como (exemplo)">
+  <span class="eq-como-t" id="eq-como-t">Ver como</span>
+  <ul aria-labelledby="eq-como-t">
+    {VISOES.map((v) => (
+      <li><a href={href(v)} aria-current={v === visao ? 'true' : undefined}>{ROTULO[v]}</a></li>
+    ))}
+  </ul>
+</nav>

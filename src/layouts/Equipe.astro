@@ -1,62 +1,78 @@
 ---
 /**
- * Telas da equipe (suporte e administração, itens 51 e 52). ESTRUTURA PARA DISCUSSÃO, 27/11/2026.
+ * Moldura das telas da equipe (suporte e admin, itens 51 e 52). Dados de exemplo; só existe no `astro dev` (PLAN-011).
  *
- * - Sem `PUBLIC_EQUIPE_API_URL` (maquete): tudo abaixo vale como descrito. Com ela (PLAN-010 F1-T9, RF-20): a moldura chama
- *   GET /equipe/v1/eu (401 leva a /equipe/entrar), mostra o nome e o papel REAIS, esconde "Ver como", não guarda o papel no
- *   navegador e o "Sair" chama DELETE /equipe/v1/sessao. O conteúdo das telas continua de exemplo até as fases seguintes.
+ * - Sem `PUBLIC_EQUIPE_API_URL` (maquete): "Ver como" é `?como=suporte|financeiro|admin`, validado AQUI, no servidor de dev,
+ *   por lista fechada (outro valor = suporte, o menor privilégio). Menu, conteúdo e recortes (`SoPara`) saem já recortados:
+ *   o que a visão não abre não vai para o HTML. Nenhum papel é guardado no navegador.
+ * - Com ela (PLAN-010 F1-T9, RF-20, mantido sem mudança de comportamento; Q-P5): a moldura chama GET /equipe/v1/eu (401 leva
+ *   a /equipe/entrar), mostra o nome e o papel REAIS, não mostra "Ver como" e o "Sair" chama DELETE /equipe/v1/sessao. O
+ *   conteúdo é a visão de exemplo "suporte" (a menor), sempre.
  * - Só existem no desenvolvimento: o middleware responde 404 em /equipe fora do `astro dev` (F-12 no registro de segurança).
- * - Nenhuma chamada à API e nenhum dado real: tudo vem de src/data/equipe-exemplo.ts.
- * - O seletor de papel no topo é só para a discussão (mostra o que Suporte, Financeiro e Admin veriam). No sistema real o
- *   papel vem da sessão da equipe e é conferido na API em cada rota (docs/suporte-e-admin.md, seções 1 e 2).
+ * - Nenhuma chamada à API além da acima e nenhum dado real. Tema: chave `of-theme` e script do `Base.astro` (sem script novo).
+ * - Quem abre cada tela vem de `src/equipe/rotas.mjs` (fonte única); caminho fora da lista = ninguém abre.
+ * - No sistema real o papel vem da sessão da equipe e é conferido na API em cada rota (docs/suporte-e-admin.md, seções 1 e 2).
  */
 import Base from './Base.astro';
+import '../styles/equipe.css';
 import Logo from '../components/Logo.astro';
 import Icon from '../components/Icon.astro';
+import MenuLateral from '../components/equipe/MenuLateral.astro';
+import BarraTopo from '../components/equipe/BarraTopo.astro';
+import VerComo from '../components/equipe/VerComo.astro';
+import AvisoSessao from '../components/equipe/AvisoSessao.astro';
 import { modoReal } from '../scripts/equipe-api';
+import { ROTAS_EQUIPE, rotaDe } from '../equipe/rotas.mjs';
+import { visaoDe, itensDoMenu, podeAbrir, comVisao, type Area } from '../scripts/equipe/visao';
 
-type Papel = 'suporte' | 'financeiro' | 'admin';
 interface Props {
   titulo: string;
-  pagina: string;
-  /** Papéis que abrem esta tela. */
-  papeis?: Papel[];
   /** Perguntas em aberto sobre esta tela, mostradas no fim para a discussão. */
   decidir?: string[];
 }
-const { titulo, pagina, papeis = ['suporte', 'financeiro', 'admin'], decidir = [] } = Astro.props;
+const { titulo, decidir = [] } = Astro.props;
 
-const menu: { id: string; href: string; label: string; icon: string; papeis: Papel[]; grupo: string }[] = [
-  { id: 'inicio', href: '/equipe', label: 'Início', icon: 'solar:home-2-linear', papeis: ['suporte', 'financeiro', 'admin'], grupo: 'Suporte' },
-  { id: 'chamados', href: '/equipe/chamados', label: 'Chamados', icon: 'solar:chat-round-dots-linear', papeis: ['suporte', 'financeiro', 'admin'], grupo: 'Suporte' },
-  { id: 'clientes', href: '/equipe/clientes', label: 'Clientes', icon: 'solar:user-id-linear', papeis: ['suporte', 'financeiro', 'admin'], grupo: 'Suporte' },
-  { id: 'reembolsos', href: '/equipe/reembolsos', label: 'Reembolsos', icon: 'solar:card-recive-linear', papeis: ['financeiro', 'admin'], grupo: 'Financeiro' },
-  { id: 'painel', href: '/equipe/painel', label: 'Painel', icon: 'solar:chart-2-linear', papeis: ['admin'], grupo: 'Administração' },
-  { id: 'time', href: '/equipe/time', label: 'Equipe e papéis', icon: 'solar:users-group-rounded-linear', papeis: ['admin'], grupo: 'Administração' },
-  { id: 'auditoria', href: '/equipe/auditoria', label: 'Auditoria', icon: 'solar:document-text-linear', papeis: ['admin'], grupo: 'Administração' },
-  { id: 'seguranca', href: '/equipe/seguranca', label: 'Segurança', icon: 'solar:shield-check-linear', papeis: ['admin'], grupo: 'Administração' },
-];
 const real = modoReal();
-const grupos = [...new Set(menu.map((m) => m.grupo))];
+// Q-P3: a visão vem da URL, por lista fechada; com sessão real, sempre "suporte" (Q-P5).
+const visao = real ? 'suporte' : visaoDe(Astro.url.searchParams.get('como'));
+// Os trechos `SoPara` das páginas leem a visão daqui (a moldura renderiza antes do conteúdo).
+(Astro.locals as Record<string, unknown>).visaoEquipe = visao;
+
+const caminho = Astro.url.pathname;
+const rota = rotaDe(caminho);
+const area: Area = rota?.area ?? 'suporte';
+const pode = podeAbrir(rota?.papeis, visao);
+
+// Dados de exemplo da visão: só o JSON da visão pedida é carregado.
+const arquivosVisao = import.meta.glob('../equipe/dados/visoes/*.json', { import: 'default' });
+const carregarVisao = arquivosVisao[`../equipe/dados/visoes/${visao}.json`] as () => Promise<{ papel: string; pessoa: string }>;
+const dadosVisao = await carregarVisao();
+
+let itens = itensDoMenu(ROTAS_EQUIPE, area, visao);
+let areaDoMenu: Area = area;
+if (itens.length === 0) {
+  // Visão sem nenhuma tela nesta área (ex.: suporte numa página de admin): mostra o menu do suporte.
+  itens = itensDoMenu(ROTAS_EQUIPE, 'suporte', visao);
+  areaDoMenu = 'suporte';
+}
+const ROTULO_AREA: Record<Area, string> = { suporte: 'Suporte', admin: 'Admin' };
+const areaRotulo = ROTULO_AREA[area];
+const inicioHref = comVisao('/equipe', visao);
+const destinoBusca = area === 'admin' ? '/equipe/admin/clientes' : '/equipe/clientes';
+const outraArea =
+  visao === 'admin'
+    ? area === 'admin'
+      ? { rotulo: 'Ir para a área Suporte', href: inicioHref }
+      : { rotulo: 'Ir para a área Admin', href: comVisao('/equipe/admin/painel', visao) }
+    : undefined;
+const avisoAdminNoSuporte = visao === 'admin' && area === 'suporte' && !!rota;
 ---
 
 <Base title={`${titulo} · Equipe Órbita`} description="Área da equipe (estrutura para discussão)." noindex>
-  <div class="eq" data-equipe data-papeis={papeis.join(' ')} data-real={real ? '' : undefined}>
+  <div class="eq eq-moldura" data-equipe data-visao={visao} data-area={area} data-real={real ? '' : undefined}>
     <aside class="eq-lado" aria-label="Área da equipe">
       <div class="eq-logo"><Logo /><span class="eq-tag">Equipe</span></div>
-      <nav class="eq-menu" aria-label="Telas da equipe">
-        {grupos.map((g) => (
-          <div class="eq-grupo">
-            <p class="eq-grupo-t">{g}</p>
-            {menu.filter((m) => m.grupo === g).map((m) => (
-              <a href={m.href} data-papeis={m.papeis.join(' ')} aria-current={m.id === pagina ? 'page' : undefined}>
-                <Icon name={m.icon} size={19} />
-                <span>{m.label}</span>
-              </a>
-            ))}
-          </div>
-        ))}
-      </nav>
+      <MenuLateral itens={itens} atual={rota?.menu?.id ?? ''} grupo={ROTULO_AREA[areaDoMenu]} />
       {real ? (
         <button type="button" class="eq-sair" data-sair><Icon name="solar:logout-2-linear" size={18} /> <span>Sair</span></button>
       ) : (
@@ -65,67 +81,80 @@ const grupos = [...new Set(menu.map((m) => m.grupo))];
     </aside>
 
     <div class="eq-corpo">
-      {real ? (
-        <div class="eq-aviso" role="note">
-          <strong>Sessão real.</strong> O nome e o papel vêm da API. O conteúdo das telas ainda é de exemplo e nada é salvo.
-        </div>
-      ) : (
-        <div class="eq-aviso" role="note">
-          <strong>Estrutura para discussão.</strong> Dados de exemplo, nada é real e nada é salvo. Esta área só abre no ambiente de desenvolvimento.
-          <label class="eq-papel">
-            Ver como
-            <select data-papel-sel>
-              <option value="suporte">Suporte</option>
-              <option value="financeiro">Financeiro</option>
-              <option value="admin">Admin</option>
-            </select>
-          </label>
-        </div>
-      )}
-      {real && <p class="eq-erro" role="alert" data-erro-sessao hidden></p>}
-      <header class="eq-topo">
-        <h1>{titulo}</h1>
+      <BarraTopo
+        areaRotulo={areaRotulo}
+        destinoBusca={destinoBusca}
+        visao={visao}
+        pessoa={dadosVisao.pessoa}
+        papel={dadosVisao.papel}
+        real={real}
+        outraArea={outraArea}
+      />
+      <div class="eq-faixa" role="note">
         {real ? (
-          <span class="eq-quem"><span data-nome>Confirmando a sessão…</span> · <span data-papel-nome></span> · <span data-expira></span></span>
+          <p><strong>Sessão real.</strong> O nome e o papel vêm da API. O conteúdo das telas ainda é de exemplo (visão Suporte) e nada é salvo.</p>
         ) : (
-          <span class="eq-quem">Ana Souza · <span data-papel-nome>Suporte</span> · sessão expira em 30 min</span>
+          <p><strong>Dados de exemplo.</strong> Nada é real e nada é salvo. Esta área só abre no ambiente de desenvolvimento.</p>
         )}
-      </header>
-      <main class="eq-main" data-conteudo hidden={real}>
-        <slot />
-      </main>
-      <div class="eq-bloqueado" data-bloqueado hidden>
-        <h2>Seu papel não abre esta tela</h2>
-        <p>No sistema real a API responde 403 e a tentativa fica no registro de auditoria.</p>
+        {!real && (
+          <div class="eq-faixa-acoes">
+            <VerComo visao={visao} caminho={caminho} />
+            <button type="button" class="eq-bt" data-eq-aviso-abrir>Simular aviso</button>
+          </div>
+        )}
       </div>
-      {decidir.length > 0 && (
+      {real && <p class="eq-erro" role="alert" data-erro-sessao hidden></p>}
+      {avisoAdminNoSuporte && (
+        <p class="eq-aviso-adm" role="note">
+          Você está na área Suporte como Admin: ações de admin ficam em admin.{' '}
+          <a href={comVisao('/equipe/admin/painel', visao)}>Ir para a área Admin</a>
+        </p>
+      )}
+      <nav class="eq-caminho" aria-label="Caminho">
+        <ol>
+          <li><a href={inicioHref}>Órbita</a></li>
+          <li>{areaRotulo}</li>
+          <li aria-current="page">{pode ? titulo : 'Sem acesso'}</li>
+        </ol>
+      </nav>
+      <header class="eq-topo">
+        <h1>{pode ? titulo : 'Seu papel não abre esta tela'}</h1>
+      </header>
+      <main id="conteudo" class="eq-main" tabindex="-1" data-conteudo hidden={real}>
+        {pode ? (
+          <slot />
+        ) : (
+          <div class="eq-bloqueado" data-bloqueado>
+            <h2>Seu papel não abre esta tela</h2>
+            <p>No sistema real a API responde 403 e a tentativa fica no registro de auditoria.</p>
+            <p><a href={inicioHref}>Voltar ao Início</a></p>
+          </div>
+        )}
+      </main>
+      {pode && decidir.length > 0 && (
         <section class="eq-decidir" aria-labelledby="decidir-t">
           <h2 id="decidir-t">Para decidir nesta tela</h2>
           <ul>{decidir.map((d) => <li>{d}</li>)}</ul>
         </section>
       )}
     </div>
+    <AvisoSessao />
   </div>
 </Base>
 
 <script>
   import { baseDoAmbiente, eu, sair } from '../scripts/equipe-api';
+  import { iniciarTema } from '../scripts/equipe/tema';
+  import { iniciarAvisoSessao } from '../scripts/equipe/aviso-sessao';
+  import { iniciarAtalhos } from '../scripts/equipe/atalhos';
 
   const NOMES: Record<string, string> = { suporte: 'Suporte', financeiro: 'Financeiro', admin: 'Admin' };
   const root = document.querySelector<HTMLElement>('[data-equipe]')!;
   const base = baseDoAmbiente();
-  function aplicar(papel: string) {
-    document.querySelector('[data-papel-nome]')!.textContent = NOMES[papel] ?? '';
-    document.querySelectorAll<HTMLElement>('.eq-menu a').forEach((a) => (a.hidden = !a.dataset.papeis!.split(' ').includes(papel)));
-    // Partes de uma tela que só alguns papéis veem (ex.: CPF inteiro, ações de reembolso).
-    document.querySelectorAll<HTMLElement>('[data-so]').forEach((el) => (el.hidden = !el.dataset.so!.split(' ').includes(papel)));
-    const pode = root.dataset.papeis!.split(' ').includes(papel);
-    document.querySelector<HTMLElement>('[data-conteudo]')!.hidden = !pode;
-    document.querySelector<HTMLElement>('[data-bloqueado]')!.hidden = pode;
-  }
 
   if (base && root.hasAttribute('data-real')) {
     // Sessão real: papel e nome vêm da API (valor externo só por textContent); nada vai para o navegador.
+    // O conteúdo é sempre a visão de exemplo "suporte" (Q-P5): só mostramos depois da sessão confirmada.
     const erro = document.querySelector<HTMLElement>('[data-erro-sessao]')!;
     const mostrar = (m: string) => {
       erro.textContent = m;
@@ -142,7 +171,8 @@ const grupos = [...new Set(menu.map((m) => m.grupo))];
       document.querySelector('[data-nome]')!.textContent = d.nome;
       const falta = Math.max(0, Math.round((Math.min(d.expira_em, d.ociosa_ate) - Date.now() / 1000) / 60));
       document.querySelector('[data-expira]')!.textContent = `sessão expira em ${falta} min`;
-      aplicar(d.papel);
+      document.querySelector('[data-papel-nome]')!.textContent = NOMES[d.papel] ?? '';
+      document.querySelector<HTMLElement>('[data-conteudo]')!.hidden = false;
     });
     const bt = document.querySelector<HTMLButtonElement>('[data-sair]')!;
     bt.addEventListener('click', async () => {
@@ -152,235 +182,26 @@ const grupos = [...new Set(menu.map((m) => m.grupo))];
       bt.disabled = false;
       mostrar(r.erro.mensagem);
     });
-  } else {
-    // Maquete: o papel fica no navegador só para a discussão.
-    const sel = document.querySelector<HTMLSelectElement>('[data-papel-sel]')!;
-    const ler = () => {
-      try {
-        return localStorage.getItem('equipe-papel') ?? 'admin';
-      } catch {
-        return 'admin';
-      }
-    };
-    sel.addEventListener('change', () => {
-      try {
-        localStorage.setItem('equipe-papel', sel.value);
-      } catch {
-        /* só a demonstração */
-      }
-      aplicar(sel.value);
-    });
-    const inicial = ler();
-    sel.value = inicial;
-    aplicar(inicial);
   }
+  iniciarTema();
+  iniciarAvisoSessao();
+  iniciarAtalhos();
   // Formulários de demonstração: nunca enviam.
   document.querySelectorAll('form[data-demo]').forEach((f) => f.addEventListener('submit', (e) => e.preventDefault()));
 </script>
 
 <style>
-  .eq {
-    display: grid;
-    grid-template-columns: 248px minmax(0, 1fr);
-    min-height: 100vh;
-    background: var(--bg);
-  }
-  .eq-lado {
-    position: sticky;
-    top: 0;
-    height: 100vh;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4, 16px);
-    padding: 20px 14px;
-    border-right: 1px solid var(--line);
-    overflow-y: auto;
-    overflow-x: hidden;
-  }
-  .eq-logo {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-    padding-inline: 8px;
-  }
-  .eq-tag {
-    font: 700 0.6875rem/1 var(--font-body, inherit);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    padding: 4px 7px;
-    border-radius: 6px;
-    background: color-mix(in srgb, var(--brand) 20%, transparent);
-    color: var(--brand);
-  }
-  .eq-menu {
-    display: grid;
-    gap: 14px;
-  }
-  .eq-grupo {
-    display: grid;
-    gap: 2px;
-  }
-  .eq-grupo:not(:has(a:not([hidden]))) {
-    display: none;
-  }
-  .eq-grupo-t {
-    margin: 0 0 4px;
-    padding-inline: 10px;
-    font-size: 0.6875rem;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--mute);
-  }
-  .eq-menu a,
-  .eq-sair {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 40px;
-    padding: 0 10px;
-    border-radius: 10px;
-    color: var(--mute);
-    text-decoration: none;
-    font-size: 0.9375rem;
-  }
-  button.eq-sair {
-    width: 100%;
-    border: 0;
-    background: transparent;
-    font: inherit;
-    font-size: 0.9375rem;
-    cursor: pointer;
-    text-align: left;
-  }
-  button.eq-sair:disabled {
-    opacity: 0.7;
-    cursor: progress;
-  }
-  .eq-erro {
-    margin: 0;
-    padding: 10px 14px;
-    border: 2px solid var(--ink);
-    border-radius: var(--radius-md);
-    font-size: 0.875rem;
-  }
-  .eq-menu a:hover,
-  .eq-sair:hover {
-    color: var(--ink);
-    background: color-mix(in srgb, var(--brand) 8%, transparent);
-  }
-  .eq-menu a[aria-current='page'] {
-    color: var(--ink);
-    background: color-mix(in srgb, var(--brand) 16%, transparent);
-    font-weight: 600;
-  }
-  .eq-menu a[hidden] {
-    display: none;
-  }
-  .eq-sair {
-    margin-top: auto;
-  }
-  .eq-corpo {
-    display: grid;
-    align-content: start;
-    gap: 20px;
-    padding: 20px clamp(16px, 3vw, 36px) 48px;
-    min-width: 0;
-  }
-  .eq-aviso {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 14px;
-    padding: 10px 14px;
-    border: 1px dashed color-mix(in srgb, var(--brand) 60%, transparent);
-    border-radius: 12px;
-    font-size: 0.875rem;
-    color: var(--mute);
-  }
-  .eq-aviso strong {
-    color: var(--ink);
-  }
-  .eq-papel {
-    margin-left: auto;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    font-weight: 600;
-    color: var(--ink);
-  }
-  .eq-papel select {
-    font: inherit;
-    color: var(--ink);
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 6px 8px;
-  }
-  .eq-topo {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 8px 16px;
-  }
-  .eq-topo h1 {
-    margin: 0;
-    font-family: var(--font-display, inherit);
-    font-weight: 400;
-    font-size: clamp(1.6rem, 3vw, 2.1rem);
-  }
-  .eq-quem {
-    font-size: 0.8125rem;
-    color: var(--mute);
-  }
   .eq-main {
     display: grid;
     gap: 20px;
+    min-width: 0;
   }
-  .eq-bloqueado,
-  .eq-decidir {
-    padding: 18px 20px;
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    background: var(--surface);
+  .eq-main[hidden] {
+    display: none;
   }
-  .eq-bloqueado h2,
-  .eq-decidir h2 {
-    margin: 0 0 8px;
-    font-size: 1.05rem;
+  .eq-main:focus {
+    outline: none;
   }
-  .eq-bloqueado p {
-    margin: 0;
-    color: var(--mute);
-  }
-  .eq-decidir {
-    border-style: dashed;
-    background: transparent;
-  }
-  .eq-decidir ul {
-    margin: 0;
-    padding-left: 1.2em;
-    display: grid;
-    gap: 6px;
-    color: var(--mute);
-  }
-  @media (max-width: 860px) {
-    .eq {
-      grid-template-columns: 1fr;
-    }
-    .eq-lado {
-      position: static;
-      height: auto;
-      border-right: 0;
-      border-bottom: 1px solid var(--line);
-    }
-    .eq-menu {
-      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-    }
-  }
-
   /* Peças comuns das telas da equipe. */
   .eq-main :global(.cx) {
     padding: 18px 20px;
@@ -460,7 +281,7 @@ const grupos = [...new Set(menu.map((m) => m.grupo))];
     color: var(--ink);
   }
   .eq-main :global(.pilula.alerta) {
-    background: color-mix(in srgb, #d98a00 22%, transparent);
+    background: color-mix(in srgb, var(--warn) 22%, transparent);
   }
   .eq-main :global(.pilula.neutra) {
     background: color-mix(in srgb, var(--mute) 18%, transparent);

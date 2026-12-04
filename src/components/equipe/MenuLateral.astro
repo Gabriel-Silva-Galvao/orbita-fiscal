@@ -1,0 +1,32 @@
+---
+/**
+ * Menu lateral da equipe (PLAN-011, tela 2). Recebe os itens JÁ filtrados pela visão: o que a visão não abre não existe
+ * no HTML (nenhum item escondido por atributo). Cada link leva `?como=`. Os itens Chamados e Clientes recebem `data-eq-atalho` para os
+ * atalhos `g c` e `g l`.
+ */
+import Icon from '../Icon.astro';
+import type { ItemDoMenu } from '../../scripts/equipe/visao';
+interface Props {
+  itens: ItemDoMenu[];
+  /** Id do item da página atual. */
+  atual: string;
+  /** Rótulo do grupo (a área). */
+  grupo: string;
+}
+const { itens, atual, grupo } = Astro.props;
+const ATALHO: Record<string, string> = { chamados: 'chamados', clientes: 'clientes' };
+---
+
+<nav class="eq-menu" aria-label={`Telas da área ${grupo}`}>
+  <p class="eq-grupo-t" aria-hidden="true">{grupo}</p>
+  <ul>
+    {itens.map((m) => (
+      <li>
+        <a href={m.href} aria-current={m.id === atual ? 'page' : undefined} data-eq-atalho={ATALHO[m.id]}>
+          <Icon name={m.icone} size={19} />
+          <span>{m.rotulo}</span>
+        </a>
+      </li>
+    ))}
+  </ul>
+</nav>

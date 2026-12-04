@@ -14,16 +14,15 @@ const ARQUIVOS = [
 // Telas do protótipo anterior, só MOVIDAS para src/equipe/paginas na tela 1 (T1a). Elas são refeitas nas telas seguintes
 // do PLAN-011 e então saem desta lista. Cada exceção abaixo vale só para estes arquivos.
 const LEGADO = new Set([
-  'src/equipe/paginas/auditoria.astro',
+  'src/equipe/paginas/admin/auditoria.astro',
   'src/equipe/paginas/chamados.astro',
   'src/equipe/paginas/clientes.astro',
   'src/equipe/paginas/entrar.astro',
   'src/equipe/paginas/index.astro',
-  'src/equipe/paginas/painel.astro',
+  'src/equipe/paginas/admin/painel.astro',
   'src/equipe/paginas/reembolsos.astro',
-  'src/equipe/paginas/seguranca.astro',
-  'src/equipe/paginas/time.astro',
-  'src/layouts/Equipe.astro',
+  'src/equipe/paginas/admin/seguranca.astro',
+  'src/equipe/paginas/admin/equipe.astro',
 ]);
 const NOVOS = ARQUIVOS.filter((f) => !LEGADO.has(f));
 
@@ -74,23 +73,28 @@ test('arquivos novos não têm URL externa https?://', () => {
 // EXCEÇÃO (legado): seguranca.astro tem um link para claude.ai (artefato do painel). Sai quando a tela 10 refizer a página.
 test('arquivos legado: a única URL externa é o link de seguranca.astro para claude.ai', () => {
   const achadas = [...LEGADO].flatMap((f) => (ler(f).match(/https?:\/\/[^\s"'<>)]+/g) ?? []).map((u) => `${f} ${u}`));
-  assert.deepEqual(achadas, ['src/equipe/paginas/seguranca.astro https://claude.ai/artifact/HPpHTMdkdzKGD2T5Xr41d6']);
+  assert.deepEqual(achadas, ['src/equipe/paginas/admin/seguranca.astro https://claude.ai/artifact/HPpHTMdkdzKGD2T5Xr41d6']);
 });
 
-const RE_HEX = /(?<![\w&])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3})/g;
+const RE_HEX = /(?<![\w&])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b/g;
 
 test('arquivos novos não têm cor hexadecimal (cores vêm de var(--...); hex só em equipe.css)', () => {
   for (const f of NOVOS) assert.deepEqual(ler(f).match(RE_HEX) ?? [], [], `${f}: hex de cor`);
 });
 
-// EXCEÇÃO (legado): #d98a00 (âmbar do protótipo) em chamados.astro e Equipe.astro, trocado por token na tela 4/12.
+// EXCEÇÃO (legado): #d98a00 (âmbar do protótipo) só em chamados.astro (a moldura já usa --warn), trocado por token na tela 5.
 test('arquivos legado: único hex é o âmbar #d98a00 do protótipo', () => {
   const hex = [...LEGADO].flatMap((f) => (ler(f).match(/#[0-9a-fA-F]{6}\b/g) ?? []).map((h) => `${f} ${h.toLowerCase()}`));
-  assert.deepEqual(hex.sort(), ['src/equipe/paginas/chamados.astro #d98a00', 'src/layouts/Equipe.astro #d98a00']);
+  assert.deepEqual(hex.sort(), ['src/equipe/paginas/chamados.astro #d98a00']);
 });
 
 test('cada página nova tem exatamente um <h1', () => {
-  for (const f of PAGINAS.filter((p) => !LEGADO.has(p))) assert.equal(conta(ler(f), /<h1[\s>]/g), 1, `${f}: precisa de um <h1`);
+  // Página nova que usa a moldura recebe o <h1> do layout (um só); as demais desenham o próprio.
+  for (const f of PAGINAS.filter((p) => !LEGADO.has(p))) {
+    const t = ler(f);
+    const doLayout = /layouts\/Equipe\.astro/.test(t) ? 1 : 0;
+    assert.equal(conta(t, /<h1[\s>]/g) + doLayout, 1, `${f}: precisa de um <h1`);
+  }
 });
 
 // EXCEÇÃO (legado): as páginas movidas desenham o <h1> pelo layout Equipe.astro, não no arquivo da página.
@@ -125,8 +129,8 @@ function tags(t: string, nome: string): string[] {
   return out;
 }
 
-const FONTES_HTML = [...PAGINAS, ...listar('src/components/equipe', /\.astro$/)].filter((f) => !LEGADO.has(f));
-const FONTES_LEGADO = [...PAGINAS.filter((f) => LEGADO.has(f)), 'src/layouts/Equipe.astro'];
+const FONTES_HTML = [...PAGINAS, ...listar('src/components/equipe', /\.astro$/), 'src/layouts/Equipe.astro'].filter((f) => !LEGADO.has(f));
+const FONTES_LEGADO = PAGINAS.filter((f) => LEGADO.has(f));
 
 test('toda <table> tem <caption> ou aria-label', () => {
   for (const f of FONTES_HTML) {
@@ -172,11 +176,11 @@ test('todo input/select/textarea (exceto hidden) tem rótulo: for+id, aria-label
 });
 
 // EXCEÇÃO (legado): time.astro cita "Chave física para o Admin: fora da v1" como DECISÃO (D-07), não como exigência.
-test('"chave física" não aparece como exigência (D-07): só a frase de decisão "fora da v1" em time.astro (legado)', () => {
+test('"chave física" não aparece como exigência (D-07): só a frase de decisão "fora da v1" em admin/equipe.astro (legado)', () => {
   for (const f of ARQUIVOS) {
     const t = ler(f);
     for (const m of t.matchAll(/chave f[ií]sica[^\n]*/gi)) {
-      assert.equal(f, 'src/equipe/paginas/time.astro', `${f}: "chave física" fora da exceção`);
+      assert.equal(f, 'src/equipe/paginas/admin/equipe.astro', `${f}: "chave física" fora da exceção`);
       assert.match(m[0], /fora da v1/, `${f}: "chave física" sem a ressalva "fora da v1"`);
     }
   }
@@ -199,22 +203,107 @@ function violacoesLegado(): string[] {
   return v.sort();
 }
 const LEGADO_CONHECIDO: Record<string, number> = {
-  'src/equipe/paginas/auditoria.astro: table sem caption/aria-label': 1,
-  'src/equipe/paginas/auditoria.astro: th sem scope': 5,
+  'src/equipe/paginas/admin/auditoria.astro: table sem caption/aria-label': 1,
+  'src/equipe/paginas/admin/auditoria.astro: th sem scope': 5,
   'src/equipe/paginas/chamados.astro: table sem caption/aria-label': 1,
   'src/equipe/paginas/chamados.astro: th sem scope': 3,
   'src/equipe/paginas/clientes.astro: table sem caption/aria-label': 1,
   'src/equipe/paginas/clientes.astro: th sem scope': 3,
   'src/equipe/paginas/index.astro: table sem caption/aria-label': 1,
   'src/equipe/paginas/index.astro: th sem scope': 6,
-  'src/equipe/paginas/seguranca.astro: table sem caption/aria-label': 1,
-  'src/equipe/paginas/seguranca.astro: th sem scope': 4,
-  'src/equipe/paginas/time.astro: table sem caption/aria-label': 2,
-  'src/equipe/paginas/time.astro: th sem scope': 9,
+  'src/equipe/paginas/admin/seguranca.astro: table sem caption/aria-label': 1,
+  'src/equipe/paginas/admin/seguranca.astro: th sem scope': 4,
+  'src/equipe/paginas/admin/equipe.astro: table sem caption/aria-label': 2,
+  'src/equipe/paginas/admin/equipe.astro: th sem scope': 9,
 };
 
 test('legado: violações de tabela/th/dialog não passam do que já existia (lista só encolhe)', () => {
   const atuais = violacoesLegado();
   const contagem = (l: string[]) => l.reduce<Record<string, number>>((m, x) => ((m[x] = (m[x] ?? 0) + 1), m), {});
   for (const [k, n] of Object.entries(contagem(atuais))) assert.ok((LEGADO_CONHECIDO[k] ?? 0) >= n, `violação nova no legado: ${k} (x${n}, conhecido x${LEGADO_CONHECIDO[k] ?? 0})`);
+});
+
+
+// ---- Tela 2: moldura -------------------------------------------------------------------------------------------------
+
+const MOLDURA = [
+  'src/layouts/Equipe.astro',
+  ...['MenuLateral', 'BarraTopo', 'VerComo', 'SeletorTema', 'AvisoSessao', 'SoPara'].map((n) => `src/components/equipe/${n}.astro`),
+  ...['tema', 'aviso-sessao', 'atalhos', 'visao'].map((n) => `src/scripts/equipe/${n}.ts`),
+];
+
+test('tela 2: a moldura tem todos os arquivos esperados e eles são varridos', () => {
+  for (const f of MOLDURA) assert.ok(ARQUIVOS.includes(f) || listar(f).length === 1, `${f} não encontrado`);
+});
+
+test('tela 2: a chave antiga equipe-papel não existe em lugar nenhum de src/ da equipe (nem data-papel-sel)', () => {
+  for (const f of [...ARQUIVOS, ...MOLDURA]) assert.doesNotMatch(ler(f), /equipe-papel|data-papel-sel/, `${f}: restou o papel no navegador`);
+});
+
+test('tela 2: nenhum arquivo da equipe tem #d98a00, exceto chamados.astro (legado, tela 5)', () => {
+  for (const f of ARQUIVOS) {
+    if (f === 'src/equipe/paginas/chamados.astro') continue;
+    assert.doesNotMatch(ler(f), /#d98a00/i, `${f}: âmbar fora de token`);
+  }
+  assert.doesNotMatch(ler('src/styles/equipe.css').replace(/--warn:[^;]*;/g, ''), /#d98a00/i);
+});
+
+test('tela 2: nenhum script inline novo na moldura (a CSP planejada não aceita) e nenhum <script> escrito à mão fora do bundle do Astro', () => {
+  for (const f of MOLDURA) {
+    const t = ler(f);
+    assert.doesNotMatch(t, /is:inline/, `${f}: is:inline`);
+    // O único <script> permitido é o bundle `<script>` sem atributos (o Astro empacota) e só no layout.
+    const scripts = t.match(/<script\b[^>]*>/g) ?? [];
+    for (const s of scripts) assert.equal(s, '<script>', `${f}: ${s}`);
+    if (f !== 'src/layouts/Equipe.astro') assert.equal(scripts.length, 0, `${f}: script em componente`);
+  }
+});
+
+test('tela 2: o tema usa a chave of-theme e o seletor Sistema/Claro/Escuro (sem script inline novo)', () => {
+  assert.match(ler('src/scripts/equipe/tema.ts'), /const CHAVE = 'of-theme'/);
+  const s = ler('src/components/equipe/SeletorTema.astro');
+  for (const v of ['auto', 'light', 'dark']) assert.match(s, new RegExp(`value="${v}"`));
+  for (const rot of ['Sistema', 'Claro', 'Escuro']) assert.match(s, new RegExp(`<span>${rot}</span>`));
+  assert.match(ler('src/components/equipe/BarraTopo.astro'), /<SeletorTema/);
+});
+
+test('tela 2: diálogo do aviso de sessão tem aria-labelledby, "Continuar sessão" é botão e não há timer que renove', () => {
+  const a = ler('src/components/equipe/AvisoSessao.astro');
+  assert.match(a, /<dialog[^>]*aria-labelledby="eq-aviso-sessao-t"/);
+  assert.match(a, /<h2 id="eq-aviso-sessao-t"/);
+  assert.match(a, /<button[^>]*data-eq-aviso-continuar[^>]*>Continuar sessão<\/button>/);
+  const js = semComentarios(ler('src/scripts/equipe/aviso-sessao.ts'));
+  assert.doesNotMatch(js, /setTimeout|setInterval|requestAnimationFrame/, 'relógio no aviso: a sessão não pode renovar sozinha');
+  assert.doesNotMatch(js, /keydown|mousemove|focusin/, 'a sessão só continua por clique');
+  // O foco volta a quem abriu: o evento close devolve o foco.
+  assert.match(js, /addEventListener\('close'/);
+  assert.match(js, /origem\.focus\(\)/);
+});
+
+test('tela 2: o botão "Simular aviso" fica na faixa de exemplo, só na maquete', () => {
+  const l = ler('src/layouts/Equipe.astro');
+  assert.match(l, /\{!real && \(\s*<div class="eq-faixa-acoes">[\s\S]*?data-eq-aviso-abrir[^>]*>Simular aviso<\/button>/);
+});
+
+test('tela 2: o menu é filtrado no servidor (sem hidden) e os links levam ?como=', () => {
+  const m = ler('src/components/equipe/MenuLateral.astro');
+  assert.doesNotMatch(m, /(?<!aria-)\bhidden(?![-\w])/);
+  const v = ler('src/scripts/equipe/visao.ts');
+  assert.match(v, /\?como=\$\{visao\}/);
+  assert.doesNotMatch(ler('src/layouts/Equipe.astro'), /data-papeis|\[data-so\]/, 'recorte por papel no navegador');
+});
+
+test('tela 2: a moldura não chama a API além de equipe-api (mesmos importadores) e a busca é um formulário GET para Clientes', () => {
+  const b = ler('src/components/equipe/BarraTopo.astro');
+  assert.match(b, /<form[^>]*role="search"[^>]*method="get"/);
+  assert.match(b, /<label[^>]*for="eq-busca-campo"/);
+  assert.doesNotMatch(b, /equipe-api/);
+});
+
+test('tela 2: nenhuma página usa a moldura com papéis ou "pagina" na mão (a fonte é rotas.mjs)', () => {
+  for (const f of PAGINAS) {
+    const t = ler(f);
+    if (!/layouts\/Equipe\.astro/.test(t)) continue;
+    assert.doesNotMatch(t, /\bpapeis=|\bpagina=/, `${f}: papéis fora de rotas.mjs`);
+  }
 });

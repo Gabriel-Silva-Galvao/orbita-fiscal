@@ -1,14 +1,12 @@
 ---
 /** Registro de auditoria (docs/suporte-e-admin.md, seção 3). Dados de exemplo. */
-import Equipe from '../../layouts/Equipe.astro';
-import { auditoria } from '../../data/equipe-exemplo';
+import Equipe from '../../../layouts/Equipe.astro';
+import { auditoria } from '../../../data/equipe-exemplo';
 export const prerender = false;
 ---
 
 <Equipe
   titulo="Auditoria"
-  pagina="auditoria"
-  papeis={['admin']}
   decidir={[
     'Por quanto tempo guardar o registro de auditoria?',
     'Exportação: CSV só para o Admin, com linha na própria auditoria?',

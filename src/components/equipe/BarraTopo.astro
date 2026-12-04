@@ -1,0 +1,72 @@
+---
+/**
+ * Barra de cima da equipe (PLAN-011, tela 2): área, pessoa, papel, busca de cliente (só e-mail completo ou id), tema,
+ * "Sessão 27 min", chip "Reautenticado 4:32" (simulado) e a lista de atalhos. Em modo exemplo a busca vai para a tela de
+ * Clientes (tela 6); a busca real chega no PLAN-012. Nada é enviado a nenhuma API.
+ */
+import Icon from '../Icon.astro';
+import SeletorTema from './SeletorTema.astro';
+import { LISTA_DE_ATALHOS } from '../../scripts/equipe/atalhos';
+import { SESSAO_INICIAL_MIN, textoSessao } from '../../scripts/equipe/aviso-sessao';
+import type { Visao } from '../../scripts/equipe/visao';
+interface Props {
+  areaRotulo: string;
+  /** Destino da busca (rota da tela de Clientes da área). */
+  destinoBusca: string;
+  visao: Visao;
+  pessoa: string;
+  papel: string;
+  real: boolean;
+  /** Link para a outra área, só quando a visão pode abri-la. */
+  outraArea?: { rotulo: string; href: string };
+}
+const { areaRotulo, destinoBusca, visao, pessoa, papel, real, outraArea } = Astro.props;
+---
+
+<div class="eq-barra">
+  <p class="eq-barra-area">Área <strong>{areaRotulo}</strong></p>
+  {outraArea && <a class="eq-barra-troca" href={outraArea.href}>{outraArea.rotulo}</a>}
+  <form class="eq-busca" role="search" method="get" action={destinoBusca}>
+    <label class="sr-only" for="eq-busca-campo">Buscar cliente por e-mail completo ou id</label>
+    <Icon name="solar:magnifer-linear" size={18} />
+    <input id="eq-busca-campo" name="q" type="search" placeholder="E-mail completo ou id do cliente" autocomplete="off" maxlength="254" data-eq-busca-campo aria-keyshortcuts="/" />
+    {!real && <input type="hidden" name="como" value={visao} />}
+    <button type="submit" class="eq-bt">Buscar</button>
+  </form>
+  <SeletorTema />
+  <p class="eq-barra-quem">
+    {real ? (
+      <span><span data-nome>Confirmando a sessão…</span> · <span data-papel-nome></span> · <span data-expira></span></span>
+    ) : (
+      <span>{pessoa} · <span data-papel-nome>{papel}</span></span>
+    )}
+  </p>
+  {!real && (
+    <p class="eq-barra-sessao">
+      <span class="eq-chip-sessao" data-eq-sessao>{textoSessao(SESSAO_INICIAL_MIN)}</span>
+      <span class="eq-chip-reauth" title="Simulado: a reautenticação real vale 5 minutos">Reautenticado 4:32</span>
+    </p>
+  )}
+  <button type="button" class="eq-bt" data-eq-atalhos-abrir aria-keyshortcuts="?">Atalhos</button>
+</div>
+
+<dialog id="eq-atalhos" class="eq-dlg" aria-labelledby="eq-atalhos-t" data-eq-atalhos data-lenis-prevent>
+  <div class="eq-dlg-corpo">
+    <div class="eq-dlg-topo">
+      <h2 id="eq-atalhos-t">Atalhos de teclado</h2>
+      <button type="button" class="eq-dlg-x" data-eq-atalhos-fechar aria-label="Fechar">×</button>
+    </div>
+    <p class="eq-nota">Os atalhos só levam a outra tela ou abrem esta lista. Não valem enquanto você digita.</p>
+    <dl class="eq-atalhos-lista">
+      {LISTA_DE_ATALHOS.map((a) => (
+        <>
+          <dt><kbd>{a.teclas}</kbd></dt>
+          <dd>{a.faz}</dd>
+        </>
+      ))}
+    </dl>
+    <div class="eq-acoes fim">
+      <button type="button" class="eq-bt principal" data-eq-atalhos-fechar>Fechar</button>
+    </div>
+  </div>
+</dialog>

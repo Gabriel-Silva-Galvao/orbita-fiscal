@@ -32,9 +32,9 @@ test('nenhum padrão pode casar /equipe/ana.svg, /equipe/joao.svg nem /equipe/ma
   }
 });
 
-test('o arquivo de cada rota existe e fica em src/equipe/paginas/', () => {
+test('o arquivo de cada rota existe e fica em src/equipe/paginas/ (ou paginas/admin/)', () => {
   for (const { arquivo } of ROTAS_EQUIPE) {
-    assert.match(arquivo, /^\.\/src\/equipe\/paginas\/[a-z0-9-]+\.astro$/, arquivo);
+    assert.match(arquivo, /^\.\/src\/equipe\/paginas\/(admin\/)?[a-z0-9-]+\.astro$/, arquivo);
     assert.ok(existsSync(path.resolve(RAIZ, arquivo)), `não existe: ${arquivo}`);
   }
 });

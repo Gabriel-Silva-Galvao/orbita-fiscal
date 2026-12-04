@@ -25,3 +25,41 @@ export function visaoDe(bruto: unknown): Visao {
 export function estadoDe(bruto: unknown): Estado {
   return daLista(bruto, ESTADOS, 'normal');
 }
+
+// ---- Menu e acesso por visão (PLAN-011, tela 2) -----------------------------------------------------------------------
+// "Ver como" é ferramenta de revisão, não controle de acesso: o servidor de dev escolhe o que desenhar com estas funções.
+
+export type Area = 'suporte' | 'admin';
+
+/** Forma mínima de uma rota de `src/equipe/rotas.mjs` para o menu. */
+export interface RotaDoMenu {
+  padrao: string;
+  area: Area | null;
+  papeis: readonly string[];
+  menu?: { id: string; rotulo: string; icone: string };
+}
+
+export interface ItemDoMenu {
+  id: string;
+  rotulo: string;
+  icone: string;
+  padrao: string;
+  href: string;
+}
+
+/** `caminho?como=<visão>`: o parâmetro vai em todo link da moldura, para a visão não se perder ao navegar. */
+export function comVisao(caminho: string, visao: Visao): string {
+  return `${caminho}?como=${visao}`;
+}
+
+/** A visão abre a rota? Rota sem lista de papéis não abre para ninguém (nega por padrão). */
+export function podeAbrir(papeis: readonly string[] | undefined, visao: Visao): boolean {
+  return Array.isArray(papeis) && papeis.includes(visao);
+}
+
+/** Itens do menu da área, só os que a visão abre (o que ela não abre nem entra na lista). */
+export function itensDoMenu(rotas: readonly RotaDoMenu[], area: Area, visao: Visao): ItemDoMenu[] {
+  return rotas
+    .filter((r) => r.area === area && r.menu && podeAbrir(r.papeis, visao))
+    .map((r) => ({ ...r.menu!, padrao: r.padrao, href: comVisao(r.padrao, visao) }));
+}

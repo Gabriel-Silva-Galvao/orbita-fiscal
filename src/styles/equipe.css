@@ -773,3 +773,279 @@
     border-color: CanvasText;
   }
 }
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * 11. Moldura das telas (PLAN-011, tela 2): menu lateral, barra de cima, caminho, avisos e atalhos.
+ *     Vale só com `.eq.eq-moldura` (a página de componentes e a de entrar não usam a moldura).
+ * ---------------------------------------------------------------------------------------------------------------- */
+.eq.eq-moldura {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+}
+.eq .eq-lado {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  height: 100vh;
+  padding: 20px 14px;
+  overflow: hidden auto;
+  border-right: 1px solid var(--line);
+}
+.eq .eq-logo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding-inline: 8px;
+}
+.eq .eq-tag {
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--brand) 20%, transparent);
+  color: var(--ink);
+  font: 700 0.6875rem/1 var(--font-body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.eq .eq-grupo-t {
+  padding-inline: 10px;
+  margin-bottom: 4px;
+  color: var(--mute);
+  font: 700 0.6875rem/1.3 var(--font-body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.eq .eq-menu ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.eq .eq-menu a,
+.eq .eq-sair {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  color: var(--mute);
+  font: 400 0.9375rem/1.3 var(--font-body);
+  text-decoration: none;
+}
+.eq .eq-menu a[aria-current='page'] {
+  background: color-mix(in srgb, var(--brand) 16%, transparent);
+  color: var(--ink);
+  font-weight: 600;
+}
+.eq button.eq-sair {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.eq .eq-sair {
+  margin-top: auto;
+}
+@media (hover: hover) and (pointer: fine) {
+  .eq .eq-menu a:hover,
+  .eq .eq-sair:hover {
+    background: color-mix(in srgb, var(--brand) 8%, transparent);
+    color: var(--ink);
+  }
+}
+.eq .eq-corpo {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+  padding: 16px clamp(16px, 3vw, 36px) 48px;
+}
+.eq .eq-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--mute);
+}
+.eq .eq-barra strong {
+  color: var(--ink);
+}
+.eq .eq-barra-troca {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--eq-alvo);
+}
+.eq .eq-busca {
+  display: flex;
+  flex: 1 1 280px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.eq .eq-busca input[type='search'] {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--eq-alvo);
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  font: 400 0.875rem/1.5 var(--font-body);
+}
+.eq .eq-busca input[type='search']:focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}
+.eq .eq-barra-quem,
+.eq .eq-barra-sessao {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8125rem;
+}
+.eq .eq-chip-sessao,
+.eq .eq-chip-reauth {
+  padding: 2px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.eq .eq-comoseletor {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-left: auto;
+}
+.eq .eq-comoseletor ul {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.eq .eq-comoseletor a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--eq-alvo);
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  text-decoration: none;
+}
+.eq .eq-comoseletor a[aria-current='true'] {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 16%, transparent);
+  font-weight: 600;
+}
+.eq .eq-como-t {
+  color: var(--ink);
+  font-weight: 600;
+}
+.eq .eq-faixa-acoes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-left: auto;
+}
+.eq .eq-aviso-adm {
+  padding: 8px 12px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  font-size: 0.875rem;
+}
+.eq .eq-caminho ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0;
+  padding: 0;
+  color: var(--mute);
+  font-size: 0.8125rem;
+  list-style: none;
+}
+.eq .eq-caminho li + li::before {
+  content: '\203A';
+  margin-right: 8px;
+}
+.eq .eq-caminho [aria-current='page'] {
+  color: var(--ink);
+}
+.eq .eq-erro {
+  padding: 10px 14px;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-md);
+  font-size: 0.875rem;
+}
+.eq .eq-bloqueado,
+.eq .eq-decidir {
+  display: grid;
+  gap: 8px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.eq .eq-decidir {
+  border-style: dashed;
+  background: transparent;
+}
+.eq .eq-decidir ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 1.2em;
+  color: var(--mute);
+}
+.eq .eq-atalhos-lista {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 16px;
+  margin: 0;
+  padding: 16px 20px;
+}
+.eq .eq-atalhos-lista dd {
+  margin: 0;
+}
+.eq kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--bg);
+  font: 600 0.78125rem/1.44 var(--eq-mono);
+}
+.eq .eq-dlg-corpo > p {
+  padding: 0 20px 8px;
+}
+.eq .eq-dlg-corpo > .eq-acoes {
+  padding: 8px 20px 20px;
+}
+@media (max-width: 860px) {
+  .eq.eq-moldura {
+    grid-template-columns: 1fr;
+  }
+  .eq .eq-lado {
+    position: static;
+    height: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .eq .eq-comoseletor,
+  .eq .eq-faixa-acoes {
+    margin-left: 0;
+  }
+}

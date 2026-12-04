@@ -245,6 +245,8 @@ Catálogo: `/equipe/componentes`.
 | `ResultadoAcao` | aviso na página (`aria-live="polite"`) que fica até ser dispensado; resultado novo vem de um `<template>` clonado. |
 | `BannerAmbiente` | faixa "Dados de exemplo" com o seletor "Estado" (`?estado=`, lista fechada). |
 
+**Moldura da equipe (PLAN-011, passo 2).** `layouts/Equipe.astro` com `MenuLateral` (itens já filtrados pela visão no servidor; links levam `?como=`), `BarraTopo` (área, pessoa, papel, busca por e-mail completo ou id, `SeletorTema`, "Sessão 27 min", "Reautenticado 4:32" simulado, lista de atalhos), `VerComo` (links `?como=suporte|financeiro|admin`, lista fechada, outro valor = suporte), `AvisoSessao` (`<dialog>` com `aria-labelledby`, "Continuar sessão" só por clique, foco volta) e `SoPara` (trecho que só algumas visões veem, recortado no servidor). Scripts `tema.ts`, `aviso-sessao.ts`, `atalhos.ts` (atalhos só navegam e nunca valem dentro de campos). Quem abre cada tela vem de `src/equipe/rotas.mjs`; a área Admin fica em `/equipe/admin/*`.
+
 Tokens `--warn`, `--danger` e `--info` existem só em `equipe.css` (bloco 1, Q-P7 aguardando o dono: opção A com vermelho ou
 opção B no padrão atual da marca); não estão em `tokens.json`. Tema: mesma chave `of-theme` do Portal e do `Base.astro`.
 

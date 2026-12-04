@@ -61,3 +61,24 @@ Componentes (`/equipe/componentes`), decididas pelo dono:
 3. **Acessibilidade (Q-P4):** sem ferramenta nova; testes estáticos, script de contraste e passada manual com teclado e
    NVDA na tela 12.
 4. **Nomes de exemplo:** mantidos.
+
+### Tela 2 (04/12/2026)
+
+Moldura (todas as telas), aprovada pelo dono com os padrões do plano:
+
+1. **Áreas por rota (Q-P2):** área Suporte em `/equipe/*`; área Admin em `/equipe/admin/*` (Painel, Clientes, Equipe e
+   papéis, Auditoria, Segurança). As rotas antigas `/equipe/painel`, `/time`, `/auditoria` e `/seguranca` saíram (só no dev).
+2. **"Ver como" (Q-P3):** `?como=suporte|financeiro|admin`, conferido no servidor de dev por lista fechada; sem parâmetro ou
+   inválido = suporte. O papel não fica guardado no navegador (`equipe-papel` saiu). O recorte é feito no servidor
+   (componente `SoPara`): o que a visão não vê não chega ao HTML.
+   **Desvio do plano, decidido pelo dono em 04/12/2026:** o PLAN-011 pedia ao mesmo tempo a Q-P3 e "nenhuma asserção muda em
+   `equipe-api.test.ts`", e um teste desse arquivo exigia o seletor e o `localStorage` antigos. O dono decidiu que a Q-P3 vale:
+   só o teste `maquete intacta` foi reescrito, agora exigindo que o papel nunca fique no navegador e que o "Ver como" não
+   apareça no modo real. Os outros 17 testes do arquivo não mudaram.
+3. **Modo real (Q-P5):** mantido. Com a API ligada, o conteúdo é a visão de exemplo suporte e o "Ver como" e o "Simular aviso"
+   somem; por isso um admin real vê só o menu do suporte até as telas serem ligadas à API.
+4. **Tema (Q-P6):** chave `of-theme` e o script do `Base.astro`, sem script inline novo.
+5. **Aviso ao Admin na área Suporte** ("ações de admin ficam em admin"): ligado.
+6. **Perguntas do plugin:** fora da área Suporte em todas as visões (matriz do PLAN-011 §7); ficam em Reembolsos e na área Admin.
+7. **Para o PLAN-012:** a busca leva o e-mail digitado no endereço (formulário GET). Sem dado real hoje; trocar antes de ligar
+   a busca à API.

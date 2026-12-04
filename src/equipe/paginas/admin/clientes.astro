@@ -1,0 +1,15 @@
+---
+/**
+ * Clientes na área Admin (Q-P2): destino da busca na área Admin. A ficha completa (documento inteiro com motivo e
+ * reautenticação) é desenhada na tela 6 do PLAN-011; aqui só existe a rota dentro da moldura, sem nenhum dado de cliente.
+ */
+import Equipe from '../../../layouts/Equipe.astro';
+export const prerender = false;
+---
+
+<Equipe titulo="Clientes (ficha completa)" decidir={['A ficha completa do cliente é desenhada na tela 6.']}>
+  <section class="cx" aria-labelledby="ac-t">
+    <h2 id="ac-t">Ficha completa</h2>
+    <p class="nota">Esta tela ainda não foi desenhada. Busque por e-mail completo ou id; o resultado entra aqui na tela 6.</p>
+  </section>
+</Equipe>
