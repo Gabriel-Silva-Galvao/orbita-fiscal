@@ -9,7 +9,7 @@ senha mais código do app autenticador (TOTP), sessão e cookie por área, tabel
 existem** as telas de trabalho (clientes, reembolsos, auditoria, equipe), o convite por link e a troca de senha: são as
 Fases 2 e 3. O que foi construído **não foi testado num navegador nem com a API ao vivo**, e a revisão de segurança do
 ciclo 1 da remediação (REVIEW-017) verificou as 6 correções, com 3 concordâncias cada; SEC-047, QA-080 e QA-082 foram
-corrigidas no ciclo 2 e a verificação do REVIEW-018 está pendente. As decisões de 03/12/2026 estão em [decisoes-admin-suporte.md](decisoes-admin-suporte.md).
+corrigidas no ciclo 2 e verificadas no REVIEW-018 (3 concordâncias cada); a SEC-048, achada nele, foi corrigida no ciclo 3 (`8eb6626`) e a verificação do REVIEW-019 está pendente. As decisões de 03/12/2026 estão em [decisoes-admin-suporte.md](decisoes-admin-suporte.md).
 
 ---
 

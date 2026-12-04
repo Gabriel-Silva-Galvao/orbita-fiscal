@@ -3,7 +3,7 @@
 Este arquivo é lido automaticamente no começo de toda conversa sobre o projeto. Ele diz o que é a Órbita, como
 trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seção "Manter este arquivo").
 
-Última atualização: 04/12/2026 (PLAN-010-REMEDIATION-2, ciclo 2: SEC-047, QA-080 e QA-082 corrigidas, commits `b1a7af5`..`1f3a176` + DOC).
+Última atualização: 04/12/2026 (PLAN-010-REMEDIATION-3, ciclo 3: SEC-048 corrigida em `8eb6626` + DOC; REVIEW-018 verificou SEC-047, QA-080 e QA-082).
 
 ---
 
@@ -36,19 +36,19 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
   `python -m app.equipe.comando primeiro-admin --email … --nome …` (ver `docs/admin.md`, seção 9).
 - **Conta de teste:** `fetch` em `/auth/cadastro` e `/auth/codigo` (o `codigo_dev` vem na resposta no
   desenvolvimento); `POST /billing/assinatura` com Pix e `POST /billing/assinatura/simular-pagamento`.
-- **Testes da API** (**1569** em 04/12/2026: 1568 passaram e 1 xfail esperado, o OpenAPI da equipe sem 401/403/413/429; evidência
-  `audit/evidence/pytest/20261204-023913-plan010-rem2-tv-suite`; corridas, 42 passando, em
-  `audit/evidence/pytest/20261204-024446-plan010-rem2-tv-corridas`): em `api/`,
+- **Testes da API** (**1601** em 04/12/2026: 1600 passaram e 1 xfail esperado (QA-061), o OpenAPI da equipe sem 401/403/413/429; evidência
+  `audit/evidence/pytest/20261204-132104-plan010-rem3-tv-suite`; corridas, 42 passando, em
+  `audit/evidence/pytest/20261204-132642-plan010-rem3-tv-corridas`): em `api/`,
   `.venv/Scripts/python -m pytest -q -p no:cacheprovider --basetemp="$TEMP/orbita-pt-$RANDOM$RANDOM" -W ignore`
   (sempre um `basetemp` novo; reaproveitar dá erro no Windows).
 - **Produção do site:** `npm start` (= `node servidor/iniciar.mjs`, com `HOST`/`PORT` pelo ambiente) depois de `npm run build`.
   **Nunca** iniciar por `node dist/server/entry.mjs` nem expor `npm run preview`: não passam pela guarda do servidor
   (ARES-SEC-035; ver `docs/ciberseguranca.md`, 5.1, sexta rodada). A pasta `servidor/` vai junto com o `dist/`.
 - **Testes do site:** `npm run test:site` (**128** passando em 04/12/2026; evidência
-  `audit/evidence/api-tests/plan010/20261204-024647-rem2-tv-test-site.txt`; build em
-  `audit/evidence/api-tests/plan010/20261204-024648-rem2-tv-build.txt`). **Testes do servidor:**
+  `audit/evidence/api-tests/plan010/20261204-132847-rem3-tv-test-site.txt`; build em
+  `audit/evidence/api-tests/plan010/20261204-132848-rem3-tv-build.txt`). **Testes do servidor:**
   `npm run test:servidor` (**31** passando contra `npm start` em 04/12/2026, evidência
-  `audit/evidence/api-tests/plan010/20261204-024657-rem2-tv-test-servidor.txt`; exige `npm run build`;
+  `audit/evidence/api-tests/plan010/20261204-132856-rem3-tv-test-servidor.txt`; exige `npm run build`;
   contra o comando antigo continuam vermelhos de propósito, 13 falhas).
 - Estilos com escopo do Astro não pegam em elementos criados por JS: use `:global()`.
 - Edições longas: script Python no scratchpad (heredoc com crase falha no bash).
@@ -92,7 +92,7 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
   equipe, a rotina aprova por prazo.
 - Plugin: download de demonstração, status ativo/inativo, contagem de perguntas por IA e downloads; cada reembolso
   grava a foto de uso do plugin.
-- Segurança: fase encerrada em 27/11/2026 (`docs/ciberseguranca.md`, seção 8). 163 fichas no registro (QA-044 a QA-049 do REVIEW-015; QA-050 a QA-056 da F1-T4 e QA-057 a QA-068 da F1-T10 do PLAN-010: R6, R13, banco compartilhado `futura`, topologia de cookies e resíduos; SEC-046 e QA-069 a QA-079 do REVIEW-016, mais a OBS-010, de processo; SEC-047 e QA-080 a QA-083 do REVIEW-017). Em 03/12/2026
+- Segurança: fase encerrada em 27/11/2026 (`docs/ciberseguranca.md`, seção 8). 167 fichas no registro (SEC-048 e QA-084 a QA-086 do REVIEW-018; QA-044 a QA-049 do REVIEW-015; QA-050 a QA-056 da F1-T4 e QA-057 a QA-068 da F1-T10 do PLAN-010: R6, R13, banco compartilhado `futura`, topologia de cookies e resíduos; SEC-046 e QA-069 a QA-079 do REVIEW-016, mais a OBS-010, de processo; SEC-047 e QA-080 a QA-083 do REVIEW-017). Em 03/12/2026
   (PLAN-009, bloco S) a SEC-035 (redirect do servidor estático) e a SEC-004 (`?next=`) foram corrigidas (commit `8355b5d`) e
   **verificadas no REVIEW-014** (3 concordâncias). A SEC-004 só chega ao site publicado depois de `npm run build`; a SEC-035
   só depois de a produção iniciar por `npm start`. Na remediação (ciclo 1) foram corrigidas a SEC-045 (ex-assinante
@@ -108,8 +108,13 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
   (`ADMIN_IPS` só com separadores é recusado em produção) e a QA-082 (preflight CORS da API do cliente com cabeçalhos de
   segurança). QA-072 a 075 e 078 são `futura`/`observacao`, a QA-079 precisa de validação, a QA-081 é observação e a QA-083
   é `futura`. **Resíduo Q1 da SEC-047:** quem tem a senha de um membro pode trancá-lo a cada janela, e `desbloquear` só libera
-  até a próxima; a equipe não tem troca de senha até a Fase 3 (QA-083). **Verificação do REVIEW-018 pendente.** Nenhum risco
-  foi aceito pelo dono nos ciclos 1 e 2 (nenhum `aceito risco` foi digitado).
+  até a próxima; a equipe não tem troca de senha até a Fase 3 (QA-083). **Verificada no REVIEW-018 (SEC-047, QA-080 e QA-082 corrigidas, 3 concordâncias cada).**
+  **Ciclo 3 (04/12/2026, PLAN-010-REMEDIATION-3, enxuto):** o REVIEW-018 achou a SEC-048 (baixa: o 401 de senha certa e código
+  errado demorava 1,6 a 2,0 ms a mais); foi corrigida em `8eb6626` (linha provisória na fase 1, fechada na fase 3 por um
+  comando em todo 401; resíduos por desenho: eventos de limite T-a, T-b e T-c, medida só em processo, fase 1 do e-mail
+  inexistente). **Verificação do REVIEW-019 pendente.** Resíduos abertos: QA-083 (troca de senha da equipe) e QA-084, QA-085 e
+  QA-086, **fora do ciclo 3 por decisão do dono em 04/12/2026, para depois das telas** (a QA-086 teve o item 5, docstrings,
+  resolvido em `8eb6626`). Nenhum risco foi aceito pelo dono nos ciclos 1, 2 e 3 (nenhum `aceito risco` foi digitado).
 - Rotinas: `python -m app.rotinas` (em `api/`) roda fila de e-mail, online, reembolsos vencidos e limpeza; em produção,
   agendar a cada minuto.
 - **Login da equipe (PLAN-010, Fase 0 e Fase 1, construído e testado só por testes automáticos):** API da equipe em
@@ -139,12 +144,12 @@ O plano Demo aparece ao lado de Bronze/Prata/Ouro só com `PUBLIC_DEMO_HABILITAD
 pública emite credencial (depende do OAuth). Para ligar o Demo: `DEMO_HABILITADO=true` e `ANTIABUSO_CHAVE` (≥ 32
 caracteres) no `api/.env`, feitos pelo dono. Falta: telas do Portal lendo a API (a revisão REVIEW-015 e a revisão final já fecharam o PLAN-009).
 
-**Próximo passo (04/12/2026):** (1) a **revisão de segurança (REVIEW-018) e a revisão final do ciclo 2 da remediação do
-PLAN-010** (verifica SEC-047, QA-080 e QA-082); (2) o **teste manual do dono**: criar `EQUIPE_CHAVE_TOTP` e `ADMIN_IPS` no
-`api/.env`, rodar `primeiro-admin` (QR no console, 10 códigos de recuperação), testar `desbloquear --email` e entrar pelas
-portas 4322 e 4323 (ficha ARES-QA-068); (3) republicar o guia (`docs/guia-de-uso.html`) e o painel
-(`docs/seguranca/painel.html` com o `registro.json`); (4) a **decisão do dono** sobre antecipar a troca de senha da equipe
-(Q1, ficha ARES-QA-083); (5) depois, a Fase 2 (telas de suporte e reembolso).
+**Próximo passo (04/12/2026):** (1) a **revisão de segurança (REVIEW-019) e a revisão final do ciclo 3 da remediação do
+PLAN-010** (verifica a SEC-048); (2) **planejar as telas de suporte e admin (Fases 2 e 3)**; (3) depois, o **teste manual do
+dono**: criar `EQUIPE_CHAVE_TOTP` e `ADMIN_IPS` no `api/.env`, rodar `primeiro-admin` (QR no console, 10 códigos de
+recuperação), testar `desbloquear --email` e entrar pelas portas 4322 e 4323 (ficha ARES-QA-068), republicar o guia
+(`docs/guia-de-uso.html`) e o painel (`docs/seguranca/painel.html` com o `registro.json`) no claude.ai e a **decisão do dono**
+sobre antecipar a troca de senha da equipe (Q1, ficha ARES-QA-083). QA-084 a QA-086 voltam depois das telas.
 Decisões abertas: D-06 (upgrade) e DN-14 (banco compartilhado, ARES-QA-059) antes da produção. A preparação do app atual
 (`docs/preparacao-suporte-admin.md`, seção 11) está concluída: migrações numeradas e WAL, cobrança e conta em
 `servicos/` com `Ator`, `servicos/registro.py` (histórico e auditoria com cadeia de hashes), fila de e-mail, reembolso como
