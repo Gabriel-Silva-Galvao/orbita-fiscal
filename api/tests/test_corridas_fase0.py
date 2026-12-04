@@ -238,9 +238,14 @@ def _itens(rs: list[dict]) -> list[tuple]:
 
 
 def _chave_conta(membro: str, area: str) -> str:
+    # ARES-SEC-046 (decisão do dono, 03/12/2026): o bloqueio vale por conta + área + REDE de origem. Chave =
+    # `sha(conta:<id>:<área>)/sha(rede:<rede>)`; todos os processos deste teste vêm do mesmo IP (IP_ID, rede /24 abaixo).
     import hashlib
 
-    return hashlib.sha256(f"conta:{membro}:{area}".encode()).hexdigest()
+    def sha(t: str) -> str:
+        return hashlib.sha256(t.encode()).hexdigest()
+
+    return sha(f"conta:{membro}:{area}") + "/" + sha("rede:v4:198.51.100.0/24")
 
 
 def _n(eq, sql: str, *args) -> int:

@@ -4,18 +4,28 @@ estas funções, que levantam `ErroDeNegocio`.
 
 Login em TRÊS fases (padrão ARES-SEC-022, RNF-01: nenhum scrypt dentro de `BEGIN IMMEDIATE`):
 
-1. Reserva curta (uma transação): confere o limite por IP e o bloqueio/limite da conta e GRAVA a tentativa. Gravar antes
-   de verificar faz o limite valer também entre processos e pedidos simultâneos (no máximo `equipe_limite_conta` tentativas
-   por conta e `equipe_limite_ip` por IP na janela, mesmo que todas estejam "em voo").
+1. Reserva curta (uma transação): confere o limite por IP e o bloqueio/limite da conta NA REDE DE ORIGEM e GRAVA a tentativa.
+   Gravar antes de verificar faz o limite valer também entre processos e pedidos simultâneos (no máximo `equipe_limite_conta`
+   tentativas por conta+área+rede e `equipe_limite_ip` por IP na janela, mesmo que todas estejam "em voo").
 2. Fora de qualquer transação: scrypt (contra o hash real ou contra `SENHA_FICTICIA`), TOTP e hash do código de
    recuperação, SEMPRE calculados (mesmo com senha errada ou e-mail inexistente), para o tempo ser parecido.
 3. Finalização curta (uma transação): sucesso = consome o passo TOTP ou o código (UPDATE atômico + rowcount), apaga as
    tentativas da conta, cria a sessão (token novo, ip, aparelho) e grava a auditoria na MESMA transação. Falha = se esta
-   foi a que chegou ao limite, bloqueia a conta, audita `bloqueou_conta` e enfileira o aviso aos Admins (DN-10).
+   foi a que chegou ao limite, bloqueia a conta NAQUELA REDE, audita `bloqueou_conta` e enfileira o aviso aos Admins (DN-10).
 
 Respostas: e-mail inexistente, senha errada, código errado, conta bloqueada pelo limite da conta e corrida perdida pelo
 passo/código dão TODOS o mesmo 401 `credenciais_invalidas` (nada revela se o e-mail existe nem se a conta está bloqueada).
 Só o limite por IP responde diferente (429 `muitas_tentativas`, sem dizer o tempo, DN-09).
+
+Bloqueio por conta + área + REDE de origem (ARES-SEC-046, decisão do dono de 03/12/2026): antes a chave só dependia da conta e
+da área, e qualquer anônimo que soubesse o e-mail de um membro o mantinha fora (5 erros a cada 15 min). Agora a chave é
+`sha(conta:<id>:<área>)/sha(rede:<rede>)`, com a rede de `rede.rede_de_origem` (/24 IPv4, /64 IPv6, IPv4 mapeado = IPv4). O
+prefixo de 64 hex é a conta+área (o `desbloquear` apaga por ele); nada em claro. Um TETO por conta+área somando as redes
+(`equipe_alerta_conta`, 20) só AVISA os Admins (um e-mail por janela) e NUNCA bloqueia (mesmo desenho da ARES-SEC-020 do
+cliente, `auth.py`). Cada bloqueio é auditado; o e-mail de bloqueio sai no máximo uma vez por conta+área por janela, para K
+redes trancadas não gerarem K e-mails. `ADMIN_IPS` não isenta ninguém do bloqueio. Sem migração: as linhas do teto usam
+`tipo='ip'` (a `CHECK` só aceita 'conta'/'ip') com a chave de 64 hex da conta+área, que não colide com `sha(ip:<ip>)`; o
+marcador do aviso do teto é uma linha de `equipe_bloqueios` com essa mesma chave de 64 hex (nenhuma busca de bloqueio a lê).
 
 Decisões registradas (ver relatório da F1-T4):
 - Na área `admin`, o IP fora de `ADMIN_IPS` (403 `ip_recusado`) e o papel diferente de Admin (403 `papel`) são conferidos
@@ -33,7 +43,6 @@ Logs: só nomes de evento; nunca e-mail, senha, código, token, segredo ou URI o
 from __future__ import annotations
 
 import hashlib
-import ipaddress
 import logging
 import re
 import secrets
@@ -47,7 +56,7 @@ from app.auth import SENHA_FICTICIA, confere_senha
 from app.config import get_settings
 from app.db import Banco, transacao
 from app.equipe.sessao import AREAS, MAXIMO_SEGUNDOS, OCIOSA_SEGUNDOS, REAUTH_SEGUNDOS, _sha as hash_token
-from app.servicos import registro, senhas_vazadas, totp
+from app.servicos import registro, rede, senhas_vazadas, totp
 from app.servicos.base import ErroDeNegocio
 
 log = logging.getLogger("orbita.equipe.identidade")
@@ -156,25 +165,10 @@ def _email_normalizado(email: object) -> str:
     return str(email if isinstance(email, str) else "").strip().lower()[:EMAIL_MAX]
 
 
-def _ip_permitido(ip: str | None, admin_ips: str) -> bool:
-    """Sem `ADMIN_IPS` (só em desenvolvimento) tudo passa. Com a lista, só o IP dentro de alguma faixa; IP ilegível não passa."""
-    faixas = [f.strip() for f in (admin_ips or "").split(",") if f.strip()]
-    if not faixas:
-        return True
-    try:
-        addr = ipaddress.ip_address((ip or "").strip())
-    except ValueError:
-        return False
-    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped:
-        addr = addr.ipv4_mapped
-    for f in faixas:
-        try:
-            rede = ipaddress.ip_network(f, strict=False)
-        except ValueError:
-            continue  # faixa inválida nunca libera ninguém (problemas_da_equipe recusa subir com ela)
-        if rede.version == addr.version and addr in rede:
-            return True
-    return False
+def _chave_da_rede(base: str, origem: str) -> str:
+    """ARES-SEC-046: chave do bloqueio = `sha(<base>)/sha(rede:<rede>)`. O prefixo de 64 hex é só a conta+área (ou o e-mail
+    inexistente+área); quem destrava apaga por ele sem saber as redes. Nada em claro."""
+    return f"{_sha(base)}/{_sha('rede:' + origem)}"
 
 
 @dataclass(frozen=True)
@@ -183,11 +177,12 @@ class _Limites:
     ip: int
     janela: int
     bloqueio: int
+    alerta: int  # teto por conta+área somando as redes: só avisa, nunca bloqueia (ARES-SEC-046)
 
 
 def _limites() -> _Limites:
     s = get_settings()
-    return _Limites(s.equipe_limite_conta, s.equipe_limite_ip, s.equipe_janela_s, s.equipe_bloqueio_s)
+    return _Limites(s.equipe_limite_conta, s.equipe_limite_ip, s.equipe_janela_s, s.equipe_bloqueio_s, s.equipe_alerta_conta)
 
 
 def _exigir_fora_de_transacao(banco: Banco) -> None:
@@ -211,15 +206,19 @@ def _bloqueada(con, chave: str, agora: float) -> bool:
 
 @dataclass
 class _Reserva:
-    chave_conta: str
+    chave_conta: str  # `sha(conta:<id>:<área>)/sha(rede:<rede>)` (ou `email:...` se o e-mail não existe): o bloqueio da rede
     chave_ip: str
-    conta_bloqueada: bool  # a conta (ou o e-mail inexistente) já está no limite: esta tentativa não pode dar certo
+    conta_bloqueada: bool  # a conta NESTA REDE (ou o e-mail inexistente) já está no limite: esta tentativa não pode dar certo
+    chave_teto: str | None = None  # `sha(conta:<id>:<área>)`, só para membro real: o teto que soma as redes (só avisa)
+    id_teto: int | None = None  # linha do teto gravada por esta tentativa (desfeita no acerto)
 
 
-def _reservar(banco: Banco, *, chave_conta: str, ip: str | None, agora: float, lim: _Limites) -> _Reserva:
+def _reservar(banco: Banco, *, chave_conta: str, ip: str | None, agora: float, lim: _Limites, chave_teto: str | None = None) -> _Reserva:
     """Fase 1. Levanta 429 se o IP estourou o limite (sem gravar nada). Senão grava a tentativa do IP e, se a conta ainda tem
-    folga, a da conta. Conta já bloqueada ou já no limite: não grava (não empurra o desbloqueio) e a tentativa vai falhar."""
+    folga NESTA REDE, a da conta+rede. Conta+rede já bloqueada ou já no limite: não grava (não empurra o desbloqueio) e a
+    tentativa vai falhar. Com `chave_teto` (membro real), grava também a linha do teto da conta+área, que NUNCA recusa."""
     chave_ip = _sha("ip:" + (_limpo(ip, 64) or "?"))
+    id_teto = None
     with transacao(banco) as con:
         if _bloqueada(con, chave_ip, agora) or _contar(con, chave_ip, "ip", agora, lim.janela) >= lim.ip:
             estourou_ip = True
@@ -230,12 +229,17 @@ def _reservar(banco: Banco, *, chave_conta: str, ip: str | None, agora: float, l
             con.execute("INSERT INTO equipe_tentativas (chave_hash, tipo, quando) VALUES (?, 'ip', ?)", (chave_ip, agora))
             if not conta_bloqueada:
                 con.execute("INSERT INTO equipe_tentativas (chave_hash, tipo, quando) VALUES (?, 'conta', ?)", (chave_conta, agora))
+            if chave_teto:
+                # `tipo='ip'` só porque a `CHECK` não aceita outro (sem migração); a chave de 64 hex não colide com a do IP.
+                id_teto = con.execute(
+                    "INSERT INTO equipe_tentativas (chave_hash, tipo, quando) VALUES (?, 'ip', ?)", (chave_teto, agora)
+                ).lastrowid
             # `conta_bloqueada` por limite (sem linha em equipe_bloqueios) é a corrida de tentativas em voo: quem fecha a
             # 5ª falha cria o bloqueio na fase 3.
     if estourou_ip:
         log.warning("login da equipe: limite por IP atingido")
         raise _muitas_tentativas()
-    return _Reserva(chave_conta, chave_ip, conta_bloqueada)
+    return _Reserva(chave_conta, chave_ip, conta_bloqueada, chave_teto, id_teto)
 
 
 def _enfileirar_email(con, destino: str, assunto: str, texto: str, tipo: str, agora: float) -> None:
@@ -263,29 +267,63 @@ def _auditar(con, membro: dict | None, acao: str, ip: str | None, aparelho: str 
 
 
 def _registrar_falha(con, reserva: _Reserva, membro: dict | None, ip, aparelho, agora: float, lim: _Limites, area: str) -> None:
-    """Fase 3, caminho de falha: se a conta chegou ao limite na janela, bloqueia (uma vez só), zera a contagem, e para conta
-    REAL audita `bloqueou_conta` e avisa os Admins."""
+    """Fase 3, caminho de falha. (1) Se a conta chegou ao limite NESTA REDE na janela, bloqueia a rede (uma vez só), zera a
+    contagem dela e, para conta REAL, audita `bloqueou_conta` (a cada bloqueio) e avisa os Admins (no máximo um e-mail de
+    bloqueio por conta+área por janela). (2) Se as falhas da conta+área somando as redes chegaram ao teto, avisa os Admins
+    (um e-mail por janela) e audita `alertou_tentativas`; NÃO bloqueia."""
     n = _contar(con, reserva.chave_conta, "conta", agora, lim.janela)
-    if n < lim.conta or _bloqueada(con, reserva.chave_conta, agora):
-        return
-    con.execute(
-        "INSERT OR REPLACE INTO equipe_bloqueios (chave_hash, ate, avisado_em) VALUES (?, ?, ?)",
-        (reserva.chave_conta, agora + lim.bloqueio, agora if membro else None),
-    )
-    con.execute("DELETE FROM equipe_tentativas WHERE chave_hash = ? AND tipo = 'conta'", (reserva.chave_conta,))
-    if membro:
-        _auditar(con, membro, "bloqueou_conta", ip, aparelho, area=area)
-        _avisar_admins(
-            con, "Conta da equipe bloqueada · Órbita",
-            f"A conta de {membro['nome']} ({membro['papel']}) foi bloqueada na área {area} por {lim.bloqueio // 60} minutos depois de "
-            f"{lim.conta} tentativas de entrada sem sucesso.\n\nSe não foi essa pessoa, avise-a e confira a auditoria.\n\nEquipe Órbita\n",
-            "equipe_bloqueio", agora,
+    if n >= lim.conta and not _bloqueada(con, reserva.chave_conta, agora):
+        avisado_em = None
+        avisar = False
+        if membro:
+            # Já houve e-mail de bloqueio desta conta+área na janela (de qualquer rede)? Então esta linha herda o instante dele
+            # (a linha de outra rede pode vencer e ser limpa antes da janela acabar) e nenhum e-mail novo sai.
+            avisado_em = con.execute(
+                "SELECT MAX(avisado_em) FROM equipe_bloqueios WHERE substr(chave_hash, 1, 65) = ? AND avisado_em > ?",
+                (reserva.chave_conta[:64] + "/", agora - lim.janela),
+            ).fetchone()[0]
+            avisar = avisado_em is None
+            if avisar:
+                avisado_em = agora
+        con.execute(
+            "INSERT OR REPLACE INTO equipe_bloqueios (chave_hash, ate, avisado_em) VALUES (?, ?, ?)",
+            (reserva.chave_conta, agora + lim.bloqueio, avisado_em),
         )
-        log.warning("conta da equipe bloqueada por tentativas")
+        con.execute("DELETE FROM equipe_tentativas WHERE chave_hash = ? AND tipo = 'conta'", (reserva.chave_conta,))
+        if membro:
+            _auditar(con, membro, "bloqueou_conta", ip, aparelho, area=area)
+            if avisar:
+                _avisar_admins(
+                    con, "Conta da equipe bloqueada · Órbita",
+                    f"A conta de {membro['nome']} ({membro['papel']}) foi bloqueada na área {area}, para uma rede de origem, por "
+                    f"{lim.bloqueio // 60} minutos depois de {lim.conta} tentativas de entrada sem sucesso.\n\nEntradas vindas de "
+                    "outras redes não foram bloqueadas. Se não foi essa pessoa, avise-a e confira a auditoria.\n\nEquipe Órbita\n",
+                    "equipe_bloqueio", agora,
+                )
+            log.warning("conta da equipe bloqueada por tentativas")
+    if membro and reserva.chave_teto and not _bloqueada(con, reserva.chave_teto, agora):
+        if _contar(con, reserva.chave_teto, "ip", agora, lim.janela) >= lim.alerta:
+            # Marcador do aviso desta janela (nunca lido como bloqueio de rede: a chave de 64 hex não é a de nenhuma rede).
+            con.execute(
+                "INSERT OR REPLACE INTO equipe_bloqueios (chave_hash, ate, avisado_em) VALUES (?, ?, ?)",
+                (reserva.chave_teto, agora + lim.janela, agora),
+            )
+            _auditar(con, membro, "alertou_tentativas", ip, aparelho, area=area)
+            _avisar_admins(
+                con, "Muitas tentativas de entrada numa conta da equipe · Órbita",
+                f"A conta de {membro['nome']} ({membro['papel']}) teve {lim.alerta} ou mais tentativas de entrada sem sucesso na área "
+                f"{area} em {lim.janela // 60} minutos, somando várias redes de origem.\n\nA conta não foi bloqueada por este aviso. "
+                "Se não foi essa pessoa, avise-a e confira a auditoria.\n\nEquipe Órbita\n",
+                "equipe_alerta", agora,
+            )
+            log.warning("conta da equipe com muitas tentativas de entrada")
 
 
 def _limpar_tentativas_da_conta(con, reserva: _Reserva) -> None:
+    """Acerto: zera a contagem da rede e desfaz a reserva do teto desta tentativa (como `falhas_por_email.desfazer`)."""
     con.execute("DELETE FROM equipe_tentativas WHERE chave_hash = ? AND tipo = 'conta'", (reserva.chave_conta,))
+    if reserva.id_teto is not None:
+        con.execute("DELETE FROM equipe_tentativas WHERE id = ?", (reserva.id_teto,))
 
 
 def inserir_sessao(con, *, equipe_id: str, area: str, token: str, agora: float, ip: str | None, aparelho: str | None,
@@ -360,7 +398,7 @@ def entrar(banco: Banco, *, email: str, senha: str, codigo: str | None = None, r
     lim = _limites()
 
     # Portões da área `admin` (D-01, D-07): antes de olhar a senha e sem contar tentativa.
-    if area == "admin" and not _ip_permitido(ip, s.admin_ips):
+    if area == "admin" and not rede.ip_permitido(ip, s.admin_ips):
         log.warning("login da equipe: IP fora de ADMIN_IPS")
         raise ErroDeNegocio(403, "ip_recusado", "Este endereço não pode entrar na administração.")
     norm = _email_normalizado(email)
@@ -371,8 +409,10 @@ def entrar(banco: Banco, *, email: str, senha: str, codigo: str | None = None, r
         raise ErroDeNegocio(403, "papel", "A administração é só para o papel Admin.")
 
     # O bloqueio vale POR ÁREA (C01/R6): errar pelo `suporte.` não pode trancar o Admin no `admin.`. O limite por IP segue global.
-    chave_conta = _sha(f"conta:{membro['id']}:{area}") if membro else _sha(f"email:{norm}:{area}")
-    reserva = _reservar(banco, chave_conta=chave_conta, ip=ip, agora=agora, lim=lim)
+    # E POR REDE DE ORIGEM (ARES-SEC-046): erros de outra rede nunca trancam o membro. O teto da conta+área (soma das redes) só avisa.
+    base = f"conta:{membro['id']}:{area}" if membro else f"email:{norm}:{area}"
+    reserva = _reservar(banco, chave_conta=_chave_da_rede(base, rede.rede_de_origem(ip)), ip=ip, agora=agora, lim=lim,
+                        chave_teto=_sha(base) if membro else None)
     senha_ok, passo = _verificar_credenciais(banco, membro=membro, senha=senha, codigo=codigo, recuperacao=recuperacao, agora=agora)
 
     resultado: ResultadoLogin | None = None
@@ -448,7 +488,9 @@ def reautenticar(banco: Banco, *, token: str, senha: str, codigo: str, ip: str |
         raise _sem_sessao()
     membro = {"id": atual["id"], "nome": atual["nome"], "papel": atual["papel"], "senha_hash": atual["senha_hash"]}
     # A área vem da LINHA da sessão, nunca do chamador: tentativas e bloqueio valem para a área em que a sessão vive.
-    reserva = _reservar(banco, chave_conta=_sha(f"conta:{membro['id']}:{atual['area']}"), ip=ip, agora=agora, lim=lim)
+    base = f"conta:{membro['id']}:{atual['area']}"
+    reserva = _reservar(banco, chave_conta=_chave_da_rede(base, rede.rede_de_origem(ip)), ip=ip, agora=agora, lim=lim,
+                        chave_teto=_sha(base))
     senha_ok, passo = _verificar_credenciais(banco, membro=membro, senha=senha, codigo=codigo, recuperacao=None, agora=agora)
 
     resultado: ResultadoReautenticacao | None = None

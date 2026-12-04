@@ -189,6 +189,19 @@ def test_limites_do_login_da_equipe_sao_configuraveis(monkeypatch):
     assert any("EQUIPE_LIMITE_CONTA" in e for e in problemas_da_equipe(equipe(equipe_limite_conta=0)))
 
 
+def test_alerta_da_conta_da_equipe_e_configuravel_e_validado(monkeypatch):
+    """ARES-SEC-046: `EQUIPE_ALERTA_CONTA` (padrão 20) é o teto de falhas por conta+área, somando redes, que só AVISA os Admins."""
+    from app.config import problemas_da_equipe
+
+    assert Settings(_env_file=None).equipe_alerta_conta == 20
+    monkeypatch.setenv("EQUIPE_ALERTA_CONTA", "12")
+    assert Settings(_env_file=None).equipe_alerta_conta == 12
+    assert problemas_da_equipe(equipe(equipe_alerta_conta=20)) == []
+    assert any("EQUIPE_ALERTA_CONTA" in e for e in problemas_da_equipe(equipe(equipe_alerta_conta=0)))
+    # o teto não pode ser menor que o limite por rede: avisaria antes de qualquer bloqueio
+    assert any("EQUIPE_ALERTA_CONTA" in e for e in problemas_da_equipe(equipe(equipe_limite_conta=5, equipe_alerta_conta=4)))
+
+
 def test_equipe_nao_sobe_com_chave_curta(tmp_path, monkeypatch):
     from app.db import Banco
     from app.equipe.main import create_equipe_app

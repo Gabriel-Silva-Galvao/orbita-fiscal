@@ -27,6 +27,24 @@ def sha(t: str) -> str:
     return hashlib.sha256(t.encode()).hexdigest()
 
 
+REDE_IP = "v4:198.51.100.0/24"  # rede de origem do IP padrão (198.51.100.7)
+
+
+def chave_bloqueio(base: str, rede: str = REDE_IP) -> str:
+    """ARES-SEC-046 (decisão do dono, 03/12/2026): o bloqueio vale por conta + área + REDE de origem (/24 IPv4, /64 IPv6). A chave
+    é `sha(<base>)/sha(rede:<rede>)`; o prefixo de 64 hex é a conta+área (o `desbloquear` apaga por ele), nada em claro."""
+    return sha(base) + "/" + sha("rede:" + rede)
+
+
+def resultado(fn):
+    """'ok' se a chamada entrou; senão (status, código). Deixa a falha ser por ASSERÇÃO nos testes de regressão."""
+    try:
+        fn()
+    except ErroDeNegocio as e:
+        return (e.status, e.codigo)
+    return "ok"
+
+
 def tempo(k: int) -> float:
     """Instantes em passos de TOTP diferentes (cada login com TOTP precisa de um passo novo)."""
     return AGORA + 31 * k
@@ -237,7 +255,8 @@ def test_quinta_falha_bloqueia_a_conta_audita_e_avisa_os_admins(equipe_semeada):
     assert auditoria(eq, "bloqueou_conta") == []
     erro_de(lambda: entrar(eq, "f1", agora=AGORA + 4, senha="Senha-errada-123456"))  # a 5ª
     [b] = eq.banco.todos("SELECT * FROM equipe_bloqueios")
-    assert b["chave_hash"] == sha("conta:f1:suporte") and b["ate"] == AGORA + 4 + 900 and b["avisado_em"] == AGORA + 4
+    # ARES-SEC-046 (decisão do dono, 03/12/2026): a chave agora leva a rede de origem; o resto da asserção não mudou.
+    assert b["chave_hash"] == chave_bloqueio("conta:f1:suporte") and b["ate"] == AGORA + 4 + 900 and b["avisado_em"] == AGORA + 4
     [a] = auditoria(eq, "bloqueou_conta")
     assert (a["equipe_id"], a["papel"], a["ip"], a["aparelho"], a["motivo"]) == ("f1", "financeiro", IP, APARELHO, None)
     # 6ª, com tudo certo: mesmo erro (o bloqueio não aparece) e nada de sessão
@@ -291,12 +310,13 @@ def test_email_inexistente_tambem_e_contado_e_bloqueado_sem_aviso(equipe_semeada
     for i in range(5):
         assert erro_de(lambda: entrar(eq, email="fantasma@orbita.test", agora=AGORA + i)).status == 401
     [b] = eq.banco.todos("SELECT * FROM equipe_bloqueios")
-    assert b["chave_hash"] == sha("email:fantasma@orbita.test:suporte") and b["avisado_em"] is None
+    # ARES-SEC-046 (decisão do dono, 03/12/2026): chave por rede (`sha(...)/sha(rede:...)`); `:299` confere 64 hex POR SEGMENTO.
+    assert b["chave_hash"] == chave_bloqueio("email:fantasma@orbita.test:suporte") and b["avisado_em"] is None
     assert auditoria(eq) == [] and eq.banco.todos("SELECT * FROM emails_saida") == []
     # o e-mail digitado nunca é gravado em claro
     for t in eq.banco.todos("SELECT * FROM equipe_tentativas") + [b]:
         assert "fantasma" not in str(t)
-    assert all(len(t["chave_hash"]) == 64 for t in eq.banco.todos("SELECT chave_hash FROM equipe_tentativas"))
+    assert all(len(seg) == 64 for t in eq.banco.todos("SELECT chave_hash FROM equipe_tentativas") for seg in t["chave_hash"].split("/"))
 
 
 def test_limite_por_ip_da_429_generico_e_nao_grava_mais(equipe_semeada):
@@ -325,11 +345,12 @@ def test_limites_vem_da_configuracao(equipe_semeada, monkeypatch):
 def test_tentativas_em_voo_nao_passam_do_limite_da_conta(equipe_semeada):
     """Reserva antes de verificar: com 5 tentativas já reservadas (ainda sem resultado) a 6ª não consegue entrar."""
     eq = equipe_semeada
+    # ARES-SEC-046 (decisão do dono, 03/12/2026): a chave da conta leva a rede de origem (a do IP padrão).
     for i in range(5):
-        eq.banco.executar("INSERT INTO equipe_tentativas (chave_hash, tipo, quando) VALUES (?, 'conta', ?)", sha("conta:a1:suporte"), AGORA + i)
+        eq.banco.executar("INSERT INTO equipe_tentativas (chave_hash, tipo, quando) VALUES (?, 'conta', ?)", chave_bloqueio("conta:a1:suporte"), AGORA + i)
     assert erro_de(lambda: entrar(eq, "a1", agora=AGORA + 10)).codigo == "credenciais_invalidas"
     assert sessoes(eq) == []
-    assert [b["chave_hash"] for b in eq.banco.todos("SELECT * FROM equipe_bloqueios")] == [sha("conta:a1:suporte")]
+    assert [b["chave_hash"] for b in eq.banco.todos("SELECT * FROM equipe_bloqueios")] == [chave_bloqueio("conta:a1:suporte")]
 
 
 # --- recuperação -------------------------------------------------------------------------------------------------------
@@ -590,14 +611,15 @@ def test_bloqueio_de_uma_area_nao_tranca_a_outra(equipe_semeada):
     eq = equipe_semeada
     for i in range(5):
         erro_de(lambda: entrar(eq, "a1", area="suporte", agora=AGORA + i, senha="Senha-errada-123456"))
-    assert [b["chave_hash"] for b in eq.banco.todos("SELECT * FROM equipe_bloqueios")] == [sha("conta:a1:suporte")]
+    # ARES-SEC-046 (decisão do dono, 03/12/2026): chaves por rede nas quatro asserções abaixo (mesma conta+área, mesmo IP).
+    assert [b["chave_hash"] for b in eq.banco.todos("SELECT * FROM equipe_bloqueios")] == [chave_bloqueio("conta:a1:suporte")]
     assert erro_de(lambda: entrar(eq, "a1", area="suporte", agora=AGORA + 10)).codigo == "credenciais_invalidas"
     assert entrar(eq, "a1", area="admin", agora=AGORA + 11).area == "admin"  # o admin. segue livre
     # e o contrário
     for i in range(5):
         erro_de(lambda: entrar(eq, "a1", area="admin", agora=AGORA + 2000 + i, senha="Senha-errada-123456"))
     assert erro_de(lambda: entrar(eq, "a1", area="admin", agora=AGORA + 2010)).codigo == "credenciais_invalidas"
-    assert sha("conta:a1:admin") in [b["chave_hash"] for b in eq.banco.todos("SELECT * FROM equipe_bloqueios")]
+    assert chave_bloqueio("conta:a1:admin") in [b["chave_hash"] for b in eq.banco.todos("SELECT * FROM equipe_bloqueios")]
     assert entrar(eq, "a1", area="suporte", agora=AGORA + 4 + 901).area == "suporte"  # suporte. já desbloqueou, de qualquer modo
 
 
@@ -613,7 +635,8 @@ def test_email_inexistente_tambem_e_contado_por_area(equipe_semeada):
     eq = equipe_semeada
     for i in range(5):
         erro_de(lambda: entrar(eq, email="fantasma@orbita.test", area="suporte", agora=AGORA + i))
-    assert [b["chave_hash"] for b in eq.banco.todos("SELECT * FROM equipe_bloqueios")] == [sha("email:fantasma@orbita.test:suporte")]
+    # ARES-SEC-046 (decisão do dono, 03/12/2026): chave por rede.
+    assert [b["chave_hash"] for b in eq.banco.todos("SELECT * FROM equipe_bloqueios")] == [chave_bloqueio("email:fantasma@orbita.test:suporte")]
 
 
 def test_reautenticar_usa_a_area_da_sessao_para_tentativas_e_bloqueio(equipe_semeada):
@@ -621,9 +644,139 @@ def test_reautenticar_usa_a_area_da_sessao_para_tentativas_e_bloqueio(equipe_sem
     r = entrar(eq, "a1", area="admin", agora=AGORA)
     for i in range(5):
         erro_de(lambda: reauth(eq, r.token, agora=AGORA + 10 + i, senha="Senha-errada-123456"))
-    assert [b["chave_hash"] for b in eq.banco.todos("SELECT * FROM equipe_bloqueios")] == [sha("conta:a1:admin")]
+    # ARES-SEC-046 (decisão do dono, 03/12/2026): chave por rede.
+    assert [b["chave_hash"] for b in eq.banco.todos("SELECT * FROM equipe_bloqueios")] == [chave_bloqueio("conta:a1:admin")]
     assert entrar(eq, "a1", area="suporte", agora=AGORA + 40).area == "suporte"
     assert erro_de(lambda: entrar(eq, "a1", area="admin", agora=AGORA + 80)).codigo == "credenciais_invalidas"
+
+
+# --- ARES-SEC-046: bloqueio por conta + área + REDE de origem (decisão do dono, 03/12/2026) -------------------------------
+# Antes, `conta:<id>:<área>` não dependia de quem errava: qualquer anônimo que soubesse o e-mail de um membro o mantinha fora
+# do `suporte.` (5 erros a cada 15 min). Agora: bloqueio por (conta, área, /24 IPv4 ou /64 IPv6; IPv4 mapeado = IPv4); um teto
+# por conta+área somando redes (`EQUIPE_ALERTA_CONTA`, 20) só AVISA os Admins; no máximo um e-mail de bloqueio por janela.
+
+ERRADA = "Senha-errada-123456"
+
+
+def errar(eq, id_, vezes, *, ip, inicio, area="suporte"):
+    """`vezes` entradas com a senha errada, uma por segundo a partir de `inicio`, todas recusadas com o 401 de sempre."""
+    for i in range(vezes):
+        assert forma(erro_de(lambda: entrar(eq, id_, area=area, ip=ip, agora=inicio + i, senha=ERRADA)))[:2] == (401, "credenciais_invalidas")
+
+
+def fila(eq, tipo: str) -> list[dict]:
+    return eq.banco.todos("SELECT * FROM emails_saida WHERE tipo = ? ORDER BY id", tipo)
+
+
+def test_ares_sec_046_bloqueio_de_outra_rede_nao_tranca_o_membro(equipe_semeada):
+    eq = equipe_semeada
+    errar(eq, "s1", 5, ip="203.0.113.7", inicio=AGORA)  # o anônimo, de uma rede qualquer, chuta o e-mail da Sara
+    assert resultado(lambda: entrar(eq, "s1", ip="198.51.100.9", agora=AGORA + 10)) == "ok"  # a Sara, da rede dela, entra
+    assert [s["equipe_id"] for s in sessoes(eq)] == ["s1"]
+
+
+def test_ares_sec_046_mesma_24_continua_bloqueada_com_a_mesma_resposta(equipe_semeada):
+    eq = equipe_semeada
+    errar(eq, "s1", 5, ip="203.0.113.7", inicio=AGORA)
+    esperado = (401, "credenciais_invalidas", "E-mail, senha ou código incorretos.")
+    for ip in ("203.0.113.200", "203.0.113.7"):  # outro host da mesma /24 e o mesmo IP, com tudo certo
+        e = erro_de(lambda: entrar(eq, "s1", ip=ip, agora=AGORA + 10))
+        assert forma(e) == esperado and not any(c.isdigit() for c in e.mensagem)  # igual à senha errada; sem tempo
+    assert sessoes(eq) == []
+
+
+def test_ares_sec_046_ipv6_outra_64_nao_e_bloqueada_e_a_mesma_64_continua(equipe_semeada):
+    eq = equipe_semeada
+    errar(eq, "s1", 5, ip="2001:db8:1:2::1", inicio=AGORA)
+    assert resultado(lambda: entrar(eq, "s1", ip="2001:db8:1:3::5", agora=AGORA + 10)) == "ok"  # outra /64
+    assert resultado(lambda: entrar(eq, "s1", ip="2001:db8:1:2:ffff::9", agora=AGORA + 41)) == (401, "credenciais_invalidas")  # mesma /64
+
+
+def test_ares_sec_046_ipv4_mapeado_em_ipv6_conta_como_ipv4(equipe_semeada):
+    eq = equipe_semeada
+    errar(eq, "s1", 5, ip="203.0.113.7", inicio=AGORA)
+    assert resultado(lambda: entrar(eq, "s1", ip="::ffff:203.0.113.200", agora=AGORA + 10)) == (401, "credenciais_invalidas")
+    errar(eq, "s1", 5, ip="::ffff:192.0.2.9", inicio=AGORA + 20)  # a forma mapeada tranca a mesma /24 da forma IPv4
+    assert resultado(lambda: entrar(eq, "s1", ip="192.0.2.77", agora=AGORA + 40)) == (401, "credenciais_invalidas")
+
+
+def test_ares_sec_046_teto_da_conta_avisa_os_admins_e_nao_bloqueia(equipe_semeada):
+    eq = equipe_semeada
+    for k, ip in enumerate(("203.0.113.7", "192.0.2.7", "100.64.0.7", "198.18.0.7")):  # 4 redes x 5 erros = 20 no teto
+        errar(eq, "s1", 5, ip=ip, inicio=AGORA + 10 * k)
+    assert len(fila(eq, "equipe_alerta")) == 1  # um aviso só, mesmo com 4 redes trancadas e 20 erros
+    [alerta] = fila(eq, "equipe_alerta")
+    corpo = texto_do_email(alerta)
+    assert alerta["destino"] == "a1@orbita.test" and alerta["situacao"] == "pendente"
+    assert "Sara" in corpo and "s1@orbita.test" not in corpo and not any(ip in corpo for ip in ("203.0.113", "192.0.2", "100.64", "198.18"))
+    assert [a["equipe_id"] for a in auditoria(eq, "alertou_tentativas")] == ["s1"]
+    # o teto só avisa: uma 5ª rede, com tudo certo, entra
+    assert resultado(lambda: entrar(eq, "s1", ip="10.9.8.7", agora=AGORA + 100)) == "ok"
+    # e a limpeza do DN-12 leva as chaves novas (nada fica para sempre)
+    from app import rotinas
+
+    rotinas.limpeza(eq.banco, AGORA + 31 * 86400)
+    assert eq.banco.todos("SELECT * FROM equipe_tentativas") == [] and eq.banco.todos("SELECT * FROM equipe_bloqueios") == []
+
+
+def test_ares_sec_046_teto_sozinho_nao_bloqueia_nenhuma_rede_e_avisa_uma_vez_por_janela(equipe_semeada):
+    eq = equipe_semeada
+    for k in range(7):  # 7 redes x 3 erros = 21: passa do teto (20) sem nenhuma rede chegar a 5
+        errar(eq, "s1", 3, ip=f"203.0.{k + 1}.7", inicio=AGORA + 10 * k)
+    assert len(fila(eq, "equipe_alerta")) == 1 and len(auditoria(eq, "alertou_tentativas")) == 1
+    assert auditoria(eq, "bloqueou_conta") == [] and fila(eq, "equipe_bloqueio") == []
+    errar(eq, "s1", 2, ip="203.0.9.7", inicio=AGORA + 100)  # mais erros na mesma janela: nenhum aviso novo
+    assert len(fila(eq, "equipe_alerta")) == 1
+    assert resultado(lambda: entrar(eq, "s1", ip="203.0.1.7", agora=AGORA + 120)) == "ok"  # nem a rede que já errou 3 vezes
+    for k in range(7):  # janela nova (as tentativas de cima já saíram da janela): o aviso volta
+        errar(eq, "s1", 3, ip=f"203.0.{k + 30}.7", inicio=AGORA + 2000 + 10 * k)
+    assert len(fila(eq, "equipe_alerta")) == 2
+
+
+def test_ares_sec_046_teto_da_conta_vem_da_configuracao(equipe_semeada, monkeypatch):
+    eq = equipe_semeada
+    configurar(monkeypatch, equipe_alerta_conta=6)
+    errar(eq, "s1", 3, ip="203.0.113.7", inicio=AGORA)
+    assert fila(eq, "equipe_alerta") == []
+    errar(eq, "s1", 3, ip="192.0.2.7", inicio=AGORA + 10)  # 6 no total, nenhuma rede com 5
+    assert len(fila(eq, "equipe_alerta")) == 1
+
+
+def test_ares_sec_046_um_email_de_bloqueio_por_janela_e_uma_auditoria_por_bloqueio(equipe_semeada):
+    eq = equipe_semeada
+    errar(eq, "s1", 5, ip="203.0.113.7", inicio=AGORA)
+    errar(eq, "s1", 5, ip="192.0.2.7", inicio=AGORA + 10)  # segunda rede trancada na mesma janela
+    assert len(auditoria(eq, "bloqueou_conta")) == 2  # a auditoria é a cada bloqueio
+    assert [f["destino"] for f in fila(eq, "equipe_bloqueio")] == ["a1@orbita.test"]  # e-mail, só um
+    errar(eq, "s1", 5, ip="100.64.0.7", inicio=AGORA + 1000)  # janela nova (15 min depois do primeiro aviso)
+    assert len(auditoria(eq, "bloqueou_conta")) == 3 and len(fila(eq, "equipe_bloqueio")) == 2
+    assert registro.conferir_auditoria(eq.banco) is None
+
+
+def test_ares_sec_046_reautenticar_so_tranca_a_rede_de_quem_errou(equipe_semeada):
+    eq = equipe_semeada
+    r = entrar(eq, "a1", agora=AGORA)
+    for i in range(5):  # quem tem o token (outra rede) erra a senha
+        erro_de(lambda: reauth(eq, r.token, agora=AGORA + 10 + i, senha=ERRADA, ip="203.0.113.7"))
+    assert resultado(lambda: reauth(eq, r.token, agora=AGORA + 40)) == "ok"  # a pessoa, da rede dela, reautentica
+
+
+def test_ares_sec_046_admin_ips_nao_isenta_do_bloqueio(equipe_semeada, monkeypatch):
+    eq = equipe_semeada
+    configurar(monkeypatch, admin_ips="203.0.113.0/24")
+    errar(eq, "a1", 5, ip="203.0.113.7", inicio=AGORA, area="admin")
+    assert resultado(lambda: entrar(eq, "a1", area="admin", ip="203.0.113.50", agora=AGORA + 10)) == (401, "credenciais_invalidas")
+
+
+def test_ares_sec_046_chaves_sem_email_nem_ip_em_claro(equipe_semeada):
+    eq = equipe_semeada
+    errar(eq, "s1", 5, ip="203.0.113.7", inicio=AGORA)
+    errar(eq, "s1", 1, ip="2001:db8:1:2::1", inicio=AGORA + 10)
+    [b] = eq.banco.todos("SELECT * FROM equipe_bloqueios")
+    assert b["chave_hash"].count("/") == 1  # `sha(conta:<id>:<área>)/sha(rede:<rede>)`
+    for linha in eq.banco.todos("SELECT chave_hash FROM equipe_tentativas") + [b]:
+        assert all(len(seg) == 64 and set(seg) <= set("0123456789abcdef") for seg in linha["chave_hash"].split("/"))
+        assert not any(x in str(linha) for x in ("s1@", "orbita.test", "203.0.113", "2001:db8"))
 
 
 def test_login_nao_tropeca_em_transacao_de_outra_thread_no_mesmo_banco(equipe_semeada):

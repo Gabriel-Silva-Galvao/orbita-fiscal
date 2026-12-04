@@ -61,6 +61,9 @@ class Settings(BaseSettings):
     # PLAN-010 (DN-09, DN-12): limites do login da equipe, guardados no banco.
     equipe_limite_conta: int = 5  # tentativas por conta na janela; a que chega ao limite bloqueia a conta
     equipe_limite_ip: int = 20  # tentativas por IP na janela
+    # ARES-SEC-046: o bloqueio vale por conta + área + REDE de origem (/24, /64). Este teto soma as redes de uma conta+área na
+    # janela e SÓ AVISA os Admins por e-mail (um por janela); nunca bloqueia (mesmo desenho da ARES-SEC-020 do cliente).
+    equipe_alerta_conta: int = 20
     equipe_janela_s: int = 900
     equipe_bloqueio_s: int = 900
     equipe_retencao_tentativas_dias: int = 30
@@ -166,6 +169,10 @@ def problemas_da_equipe(s: "Settings") -> list[str]:
                         ("EQUIPE_RETENCAO_TENTATIVAS_DIAS", s.equipe_retencao_tentativas_dias)):
         if valor < 1:
             erros.append(f"{nome} precisa ser 1 ou mais.")
+    if s.equipe_alerta_conta < 1:
+        erros.append("EQUIPE_ALERTA_CONTA precisa ser 1 ou mais.")
+    elif s.equipe_alerta_conta < s.equipe_limite_conta:
+        erros.append("EQUIPE_ALERTA_CONTA precisa ser igual ou maior que EQUIPE_LIMITE_CONTA (o aviso soma as redes).")
     return erros
 
 
