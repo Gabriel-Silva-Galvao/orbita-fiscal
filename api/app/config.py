@@ -143,6 +143,7 @@ def problemas_da_equipe(s: "Settings") -> list[str]:
     # vazia só vale no desenvolvimento (o login com app autenticador fica indisponível); a chave de teste, que está no
     # repositório, é recusada em produção.
     chave = s.equipe_chave_totp
+    faixas = [f.strip() for f in s.admin_ips.split(",") if f.strip()]
     if chave and len(chave) < EQUIPE_CHAVE_TOTP_MIN:
         erros.append(f"EQUIPE_CHAVE_TOTP com menos de {EQUIPE_CHAVE_TOTP_MIN} caracteres: crie uma chave maior.")
     if s.orbita_env == "production":
@@ -154,16 +155,14 @@ def problemas_da_equipe(s: "Settings") -> list[str]:
             erros.append("COOKIE_SECURE=false em produção (ORBITA_ENV=production): o cookie da equipe precisa de HTTPS.")
         if not s.smtp_host:
             erros.append("SMTP_HOST vazio em produção: os avisos de bloqueio e de código de recuperação não sairiam.")
-        if not s.admin_ips.strip():
+        if not faixas:  # ARES-QA-080: só separadores (",", ", ,") também é vazio; rede.ip_permitido deixaria todo IP passar
             erros.append("ADMIN_IPS vazio em produção: informe as faixas de IP que podem entrar na administração.")
-    if s.admin_ips.strip():
+    if faixas:
         import ipaddress
 
-        for faixa in s.admin_ips.split(","):
-            if not faixa.strip():
-                continue
+        for faixa in faixas:
             try:
-                ipaddress.ip_network(faixa.strip(), strict=False)
+                ipaddress.ip_network(faixa, strict=False)
             except ValueError:
                 erros.append("ADMIN_IPS tem uma faixa inválida (use CIDR, por exemplo 203.0.113.0/24, separadas por vírgula).")
                 break

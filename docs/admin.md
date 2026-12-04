@@ -45,7 +45,7 @@ execução está pendente. As decisões de 03/12/2026 estão em [decisoes-admin-
 - **Cabeçalhos:** CSP restrita (só scripts da própria origem, sem terceiros, sem fontes externas), `frame-ancestors
   'none'`, HSTS com `includeSubDomains` no domínio todo.
 - **Lista de IPs do `admin.` (D-07, DN-07):** configuração `ADMIN_IPS`, endereços ou faixas (CIDR) separados por
-  vírgula. Obrigatória em produção; vazia só no desenvolvimento. Com uma pessoa só, o IP de casa e do escritório bastam.
+  vírgula. Obrigatória em produção, e vazia ou só com separadores (por exemplo `","`) é recusada na partida (ARES-QA-080); vazia só no desenvolvimento. Com uma pessoa só, o IP de casa e do escritório bastam.
   É conferida **a cada pedido** do `admin.` (decisão do dono, "Conferir a cada pedido", ARES-QA-071): no login, antes da
   senha, e depois dele em toda chamada com sessão (`/eu`, nova confirmação de senha e as rotas futuras). IP de fora recebe 403
   `ip_recusado` sem gastar tentativa. O 403 não apaga a sessão: voltando a um IP da lista, o mesmo cookie vale de novo, e

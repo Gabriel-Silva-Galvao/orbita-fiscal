@@ -172,6 +172,22 @@ def test_admin_ips_com_faixa_invalida_e_recusado():
     assert problemas_da_equipe(equipe(admin_ips="203.0.113.0/24, 2001:db8::/32, 198.51.100.7")) == []
 
 
+@pytest.mark.parametrize("so_separadores", [",", ", ,", ",,,", " , "])
+def test_ares_qa_080_admin_ips_so_de_separadores_e_recusado_em_producao(so_separadores):
+    """ARES-QA-080: `ADMIN_IPS` só com vírgulas e espaços não tem faixa nenhuma; `rede.ip_permitido` deixaria todo IP entrar."""
+    from app.config import problemas_da_equipe
+
+    assert any("ADMIN_IPS vazio em produção" in e for e in problemas_da_equipe(equipe(admin_ips=so_separadores)))
+
+
+@pytest.mark.parametrize("com_sobra", ["203.0.113.0/24,", ",203.0.113.0/24"])
+def test_ares_qa_080_faixa_com_virgula_sobrando_e_aceita(com_sobra):
+    """Guarda da QA-080: uma faixa válida com vírgula sobrando continua aceita em produção."""
+    from app.config import problemas_da_equipe
+
+    assert problemas_da_equipe(equipe(admin_ips=com_sobra)) == []
+
+
 def test_limites_do_login_da_equipe_sao_configuraveis(monkeypatch):
     from app.config import problemas_da_equipe
 
