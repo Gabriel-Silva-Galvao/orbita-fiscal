@@ -3,7 +3,21 @@ from __future__ import annotations
 
 import json
 
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
 from app.erros import corpo_plano
+
+_TEXTO_413 = "O pedido passou do tamanho permitido."
+
+
+class _CorpoGrande(StarletteHTTPException):
+    """Levantada por dentro do `receive` quando o corpo sem Content-Length passa do limite (ARES-QA-077).
+
+    É uma `HTTPException`, e não uma `Exception` solta: o FastAPI relança a `HTTPException` que sai da leitura do corpo
+    (uma `Exception` qualquer ali vira 400 `requisicao_invalida`), e o handler de `app.erros` a responde como 413."""
+
+    def __init__(self) -> None:
+        super().__init__(status_code=413, detail={"codigo": "pedido_grande", "mensagem": _TEXTO_413})
 
 
 def _corpo(codigo: str, descricao: str) -> bytes:
@@ -41,14 +55,10 @@ class LimiteDeCorpo:
 
     @staticmethod
     async def _recusar(send):
-        corpo = _corpo("pedido_grande", "O pedido passou do tamanho permitido.")
+        corpo = _corpo("pedido_grande", _TEXTO_413)
         await send({"type": "http.response.start", "status": 413,
                     "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(corpo)).encode())]})
         await send({"type": "http.response.body", "body": corpo})
-
-
-class _CorpoGrande(Exception):
-    pass
 
 
 class ConfereOrigem:
