@@ -9,7 +9,7 @@ senha mais código do app autenticador (TOTP), sessão e cookie por área, tabel
 existem** as telas de trabalho (clientes, reembolsos, auditoria, equipe), o convite por link e a troca de senha: são as
 Fases 2 e 3. O que foi construído **não foi testado num navegador nem com a API ao vivo**, e a revisão de segurança do
 ciclo 1 da remediação (REVIEW-017) verificou as 6 correções, com 3 concordâncias cada; SEC-047, QA-080 e QA-082 foram
-corrigidas no ciclo 2 e verificadas no REVIEW-018 (3 concordâncias cada); a SEC-048, achada nele, foi corrigida no ciclo 3 (`8eb6626`) e a verificação do REVIEW-019 está pendente. As decisões de 03/12/2026 estão em [decisoes-admin-suporte.md](decisoes-admin-suporte.md).
+corrigidas no ciclo 2 e verificadas no REVIEW-018 (3 concordâncias cada); a SEC-048, achada nele, teve a causa raiz corrigida no ciclo 3 (`8eb6626`). O REVIEW-019 confirmou a correção (invariante de linhas 3/3, 8 de 9 células de tempo; a célula R x W da rodada 3 não passou) e o dono aceitou o resíduo em 04/12/2026. A medida foi só em processo: o comportamento pela rede segue sem medida e não está coberto pelo aceite. As decisões de 03/12/2026 estão em [decisoes-admin-suporte.md](decisoes-admin-suporte.md).
 
 ---
 
@@ -74,7 +74,7 @@ corrigidas no ciclo 2 e verificadas no REVIEW-018 (3 concordâncias cada); a SEC
    autenticador na v1**; chave física não existe (D-07). O mesmo código do app não vale duas vezes.
 3. Sem "lembrar de mim" e sem "lembrar este aparelho".
 4. **Tudo numa só requisição** (DN-04): e-mail, senha e código seguem juntos; a tela pode mostrar em duas etapas, mas a
-   API só decide no fim. A resposta é igual, e a API faz o mesmo trabalho em todos os casos (o scrypt sempre roda e a finalização grava uma linha em toda tentativa); só a tentativa que faz cair um limite faz mais (ARES-SEC-048).
+   API só decide no fim. A resposta é igual, e a API faz a mesma escrita (uma linha e um COMMIT) em toda tentativa e o scrypt sempre roda; ainda há leituras só do caminho da senha certa (ARES-QA-087); só a tentativa que faz cair um limite faz mais (ARES-SEC-048).
 
 **Sessão**
 - 30 minutos sem uso; no máximo 8 horas. Cada login ou reautenticação gera um token novo. Sair de todos os aparelhos ao

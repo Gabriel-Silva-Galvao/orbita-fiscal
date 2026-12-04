@@ -331,7 +331,8 @@ def _fechar_provisoria(con, reserva: _Reserva, chave_se_conta: str | None) -> No
 
 def _contar_fator(con, chave_fator: str, agora: float, janela: int) -> int:
     """ARES-SEC-047: quantas tentativas do orçamento do segundo fator a conta+área tem na janela. Roda em toda falha de membro real
-    (ARES-SEC-048), contando ou não a tentativa, para o trabalho da fase 3 não depender da senha."""
+    (ARES-SEC-048), contando ou não a tentativa, para a escrita da fase 3 não depender da senha; ainda há leituras só do caminho
+    da senha certa (ARES-QA-087)."""
     return _contar(con, chave_fator, "conta", agora, janela)
 
 
@@ -611,7 +612,7 @@ def reautenticar(banco: Banco, *, token: str, senha: str, codigo: str, ip: str |
         consumiu = tentou and totp.registrar_passo(con, membro["id"], passo)
         if not _sessao_viva(s, agora):
             sem_sessao = True
-            _fechar_provisoria(con, reserva, None)  # ARES-SEC-048: o mesmo trabalho da fase 3 também quando a sessão morreu
+            _fechar_provisoria(con, reserva, None)  # ARES-SEC-048: a mesma escrita da fase 3 (uma linha) também quando a sessão morreu
         elif consumiu:
             _limpar_tentativas_da_conta(con, reserva)
             novo = secrets.token_urlsafe(32)

@@ -495,10 +495,11 @@ Os pedidos da rodada, com diagnóstico, decisões e testes, estão em [docs/roda
 ## 04/12/2026: PLAN-010, remediação (ciclo 3)
 
 - [x] **SEC-048 (baixa):** o 401 de quem acertava a senha e errava o código demorava 1,6 a 2,0 ms a mais que o de quem errava a senha, porque só ele gravava uma linha na finalização. Agora a fase 1 grava uma linha provisória e a fase 3 a fecha com um comando (`UPDATE` ou `DELETE`) em todo 401, no login e na reautenticação. Commit `8eb6626`. Resíduos por desenho: só a tentativa que faz cair um limite escreve mais, a igualdade foi medida só em processo e a fase 1 de e-mail inexistente grava uma linha a menos.
-- [x] **Registro de segurança:** 167 fichas. Novas: SEC-048 (corrigida) e QA-084, QA-085 e QA-086 (informativas, abertas). Por decisão do dono em 04/12/2026, as três ficam fora do ciclo 3, para depois das telas. A QA-086 teve o item 5 (docstrings) resolvido no `8eb6626`.
+- [x] **Registro de segurança:** 170 fichas. Novas: SEC-048 (causa raiz corrigida em `8eb6626`, resíduo aceito pelo dono em 04/12/2026), QA-084, QA-085 e QA-086 (informativas, abertas) e, do REVIEW-019, QA-087, QA-088 e QA-089. Por decisão do dono em 04/12/2026, as três ficam fora do ciclo 3, para depois das telas. A QA-086 teve o item 5 (docstrings) resolvido no `8eb6626`.
 - [x] **Documentos:** `docs/decisoes-admin-suporte.md` (3.3), `docs/admin.md`, `docs/ciberseguranca.md` (5.1, décima segunda rodada) e o guia.
 - Testes (04/12/2026, depois da última edição de código): API 1601 (1600 passaram e 1 xfail esperado), corridas 42, site 128, build e servidor 31.
-- Falta: a verificação do REVIEW-019 e a revisão final do ciclo 3; depois, planejar as telas de suporte e admin (Fases 2 e 3); o teste manual do dono (QA-068), republicar o guia e o painel e decidir se a troca de senha da equipe vem antes (QA-083). Nenhum risco foi aceito pelo dono neste ciclo.
+- Verificação: o REVIEW-019 confirmou a causa raiz (invariante de linhas 3/3, 8 de 9 células de tempo; R x W da rodada 3 não passou). O dono aceitou o resíduo da SEC-048 em 04/12/2026; o aceite não cobre a medida só em processo (pela rede, nunca medido).
+- Falta: a revisão final do ciclo 3 e o PLAN-011 (telas da equipe com dados de exemplo); o teste manual do dono (QA-068), republicar o guia e o painel e decidir se a troca de senha da equipe vem antes (QA-083); QA-084 a QA-089 depois das telas.
 
 ## Onde está cada coisa
 
