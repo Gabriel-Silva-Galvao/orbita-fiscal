@@ -1,13 +1,17 @@
-"""Sessão da equipe por área (preparação, passo 7, 30/11/2026; regras em docs/admin.md, seções 2, 3 e 8).
+"""Sessão da equipe por área (preparação, passo 7, 30/11/2026; PLAN-010 F1-T6; regras em docs/admin.md, seções 2, 3 e 8).
 
 - A área vem do `Origin` do pedido: `SUPORTE_URL` é o suporte, `ADMIN_URL` é a administração. Sem `Origin`
   conhecido, nada passa (as telas da equipe só falam com esta API pelo navegador).
 - Cada área tem o seu cookie `__Host-` e a sua sessão: a sessão do suporte não vale no admin e vice-versa.
-- Sessão cai com 30 minutos sem uso ou 8 horas depois de criada; conta removida perde a sessão.
-- `equipe_logada(*papeis)` confere o papel em cada rota; no admin, só o papel Admin entra.
+- Sessão cai com 30 minutos sem uso ou 8 horas depois de criada; conta removida perde a sessão. `ultimo_uso` só é regravado
+  depois de 60 s (RNF-02): a ociosidade vale pelo valor gravado, então a sessão pode cair até 60 s antes de "30 min do
+  último pedido", nunca depois.
+- `exige(acao)` é a dependência das rotas: sessão da área → área permitida → papel → reautenticação (se a regra pedir). Nega
+  por padrão (ação desconhecida = 403) e devolve um `Ator` com `area`. `exige_area(*areas)` só confere a área.
+- O motivo das ações NÃO vem mais por cabeçalho (D-08): vai no corpo, nas fases seguintes.
 - `exige_reautenticacao` protege as ações sensíveis (5 minutos depois de digitar senha e código de novo).
 
-O login (senha + app autenticador) e a criação da sessão vêm na construção da área da equipe (admin.md, seção 9).
+O login, a reautenticação e o logout (criação e troca da sessão) ficam em `servicos/identidade_equipe.py`.
 """
 from __future__ import annotations
 
@@ -19,6 +23,7 @@ from fastapi import Depends, HTTPException, Request
 
 from app.config import get_settings
 from app.db import Banco
+from app.servicos import permissoes
 from app.servicos.base import Ator
 
 AREAS = ("suporte", "admin")
@@ -27,6 +32,12 @@ COOKIE = {"suporte": "__Host-orbita_suporte", "admin": "__Host-orbita_admin"}
 OCIOSA_SEGUNDOS = 30 * 60
 MAXIMO_SEGUNDOS = 8 * 3600
 REAUTH_SEGUNDOS = 5 * 60
+USO_INTERVALO_SEGUNDOS = 60  # `ultimo_uso` é gravado no máximo uma vez por minuto por sessão (RNF-02)
+
+
+def _relogio() -> float:
+    """Relógio da sessão (os testes o trocam)."""
+    return time.time()
 
 
 def _sha(t: str) -> str:
@@ -55,13 +66,14 @@ def _erro_sessao() -> HTTPException:
 
 
 def sessao_da_area(req: Request) -> dict:
-    """Lê o cookie da área de onde veio o pedido e devolve a sessão válida (com a pessoa), ou 401."""
+    """Lê o cookie da área de onde veio o pedido e devolve a sessão válida (com a pessoa), ou 401. Deixa a sessão em
+    `req.state.sessao_equipe` para as dependências que vêm depois."""
     area = area_do_pedido(req)
     token = req.cookies.get(COOKIE[area])
     if not token:
         raise _erro_sessao()
     banco: Banco = req.app.state.banco
-    agora = time.time()
+    agora = _relogio()
     s = banco.um(
         "SELECT s.token_hash, s.area, s.criada_em, s.ultimo_uso, s.reauth_ate, e.id, e.nome, e.email, e.papel, e.removido_em"
         " FROM equipe_sessoes s JOIN equipe e ON e.id = s.equipe_id WHERE s.token_hash = ?",
@@ -73,35 +85,72 @@ def sessao_da_area(req: Request) -> dict:
     if s["removido_em"] or agora - s["ultimo_uso"] > OCIOSA_SEGUNDOS or agora - s["criada_em"] > MAXIMO_SEGUNDOS:
         banco.executar("DELETE FROM equipe_sessoes WHERE token_hash = ?", s["token_hash"])
         raise _erro_sessao()
-    banco.executar("UPDATE equipe_sessoes SET ultimo_uso = ? WHERE token_hash = ?", agora, s["token_hash"])
+    if agora - s["ultimo_uso"] >= USO_INTERVALO_SEGUNDOS:
+        banco.executar("UPDATE equipe_sessoes SET ultimo_uso = ? WHERE token_hash = ? AND ultimo_uso < ?", agora, s["token_hash"], agora)
+        s["ultimo_uso"] = agora
+    req.state.sessao_equipe = s
     return s
 
 
-def equipe_logada(*papeis: str) -> Callable[..., Ator]:
-    """Dependência das rotas da equipe. `papeis` vazio = qualquer papel da equipe. No admin, só Admin."""
-    assert set(papeis) <= set(PAPEIS), papeis
+def _negar(status: int, codigo: str, mensagem: str) -> HTTPException:
+    return HTTPException(status, {"codigo": codigo, "mensagem": mensagem})
 
-    def dep(req: Request, s: dict = Depends(sessao_da_area)) -> Ator:
-        if s["area"] == "admin" and s["papel"] != "admin":
-            raise HTTPException(403, {"codigo": "papel", "mensagem": "A administração é só para o papel Admin."})
-        if papeis and s["papel"] not in papeis:
-            raise HTTPException(403, {"codigo": "papel", "mensagem": "Seu papel não permite esta ação."})
-        motivo = req.headers.get("x-motivo")  # ações que mudam algo mandam o motivo (vai para a auditoria)
-        req.state.sessao_equipe = s
-        return Ator("equipe", s["id"], papel=s["papel"], motivo=motivo)
+
+def _ator(s: dict) -> Ator:
+    return Ator("equipe", s["id"], papel=s["papel"], area=s["area"])
+
+
+def _reauth_vigente(s: dict) -> bool:
+    return bool(s.get("reauth_ate")) and s["reauth_ate"] >= _relogio()
+
+
+def exige(acao: str) -> Callable[..., Ator]:
+    """Dependência única das rotas da equipe. Ordem: sessão da área (401) → área permitida para a ação (403 `area_recusada`)
+    → papel (403 `papel`) → reautenticação, se a regra pedir (403 `reautenticar`). Ação fora da matriz: 403 `sem_permissao`
+    (nega por padrão). Devolve o `Ator` com `area`; a sessão fica em `req.state.sessao_equipe`."""
+
+    def dep(s: dict = Depends(sessao_da_area)) -> Ator:
+        regra = permissoes.ACOES.get(acao) if isinstance(acao, str) else None
+        if regra is None:
+            raise _negar(403, "sem_permissao", "Você não tem permissão para esta ação.")
+        papeis = regra.papeis_por_area.get(s["area"], frozenset())
+        if not papeis:
+            raise _negar(403, "area_recusada", "Esta ação não existe nesta área.")
+        if not permissoes.pode(s["papel"], s["area"], acao):
+            raise _negar(403, "papel", "A administração é só para o papel Admin." if s["area"] == "admin"
+                         else "Seu papel não permite esta ação.")
+        if regra.reauth and not _reauth_vigente(s):
+            raise _negar(403, "reautenticar", "Confirme sua senha e o código do app para continuar.")
+        return _ator(s)
 
     return dep
 
 
-def exige_reautenticacao(req: Request) -> None:
-    """Para ações sensíveis (admin.md, seção 3): senha e código de novo nos últimos 5 minutos."""
+def exige_area(*areas: str) -> Callable[..., Ator]:
+    """Só deixa passar a sessão de uma das `areas` (403 `area_recusada`). Devolve o `Ator` com `area`. Áreas desconhecidas
+    nunca casam."""
+    permitidas = frozenset(a for a in areas if a in AREAS)
+
+    def dep(s: dict = Depends(sessao_da_area)) -> Ator:
+        if s["area"] not in permitidas:
+            raise _negar(403, "area_recusada", "Esta ação não existe nesta área.")
+        if s["area"] == "admin" and s["papel"] != "admin":
+            raise _negar(403, "papel", "A administração é só para o papel Admin.")
+        return _ator(s)
+
+    return dep
+
+
+def exige_reautenticacao(req: Request, _s: dict = Depends(sessao_da_area)) -> None:
+    """Para ações sensíveis (admin.md, seção 3): senha e código de novo nos últimos 5 minutos. Depende de `sessao_da_area`,
+    então a sessão já existe em `req.state.sessao_equipe` quando esta função lê (o `reauth_ate` vem da linha da sessão)."""
     s = getattr(req.state, "sessao_equipe", None)
-    if not s or not s["reauth_ate"] or s["reauth_ate"] < time.time():
+    if not s or not s["reauth_ate"] or s["reauth_ate"] < _relogio():
         raise HTTPException(403, {"codigo": "reautenticar", "mensagem": "Confirme sua senha e o código do app para continuar."})
 
 
 def criar_sessao(banco: Banco, equipe_id: str, area: str, token: str, agora: float | None = None) -> None:
-    """Usada pelo login (ainda não construído) e pelos testes."""
+    """Só para os testes (o login de verdade está em `servicos/identidade_equipe.py`, que também grava ip e aparelho)."""
     assert area in AREAS
     agora = agora or time.time()
     banco.executar(

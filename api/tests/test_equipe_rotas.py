@@ -55,7 +55,7 @@ def test_toda_rota_nao_publica_responde_401_sem_sessao(app_equipe, area):
 
 def test_varredura_enxerga_rotas_protegidas(app_equipe):
     nomes = {f"{m} {r.path}" for r in app_equipe.routes if isinstance(r, APIRoute) for m in r.methods}
-    assert "GET /equipe/eu" in nomes and "GET /saude" in nomes
+    assert "GET /equipe/v1/eu" in nomes and "GET /saude" in nomes and "GET /equipe/eu" not in nomes
 
 
 def test_varredura_acusa_rota_nova_sem_sessao(app_equipe):
@@ -75,7 +75,7 @@ def test_varredura_acusa_rota_nova_sem_sessao(app_equipe):
 @pytest.mark.parametrize("papel,area", [("suporte", "suporte"), ("admin", "suporte"), ("admin", "admin")])
 def test_rota_protegida_responde_200_com_sessao_valida(equipe_como, papel, area):
     http = equipe_como(papel, area)
-    r = http.get("/equipe/eu")
+    r = http.get("/equipe/v1/eu")
     assert r.status_code == 200
     corpo = r.json()
     assert corpo["id"] == http.membro_id and corpo["papel"] == papel and corpo["area"] == area
@@ -83,4 +83,4 @@ def test_rota_protegida_responde_200_com_sessao_valida(equipe_como, papel, area)
 
 def test_equipe_como_sessao_de_uma_area_nao_vale_na_outra(equipe_como):
     http = equipe_como("admin", "suporte")
-    assert http.get("/equipe/eu", headers={"Origin": S.admin_url}).status_code == 401
+    assert http.get("/equipe/v1/eu", headers={"Origin": S.admin_url}).status_code == 401

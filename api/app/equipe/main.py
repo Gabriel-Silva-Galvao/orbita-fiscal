@@ -6,7 +6,7 @@ mesmo banco SQLite (WAL e busy_timeout aguentam dois processos escrevendo pouco)
 """
 from __future__ import annotations
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -14,10 +14,10 @@ from app import migracoes
 from app.asaas.client import AsaasClient
 from app.config import get_settings, problemas_da_equipe
 from app.db import Banco
-from app.equipe.sessao import equipe_logada
+from app.equipe.rotas import instalar_rotas
 from app.erros import instalar_handlers
 from app.http_seguranca import CabecalhosDeSeguranca, ConfereOrigem, LimiteDeCorpo
-from app.servicos.base import Ator, ErroDeNegocio
+from app.servicos.base import ErroDeNegocio
 
 
 ROTAS_PUBLICAS: frozenset[str] = frozenset({"GET /saude", "POST /equipe/v1/sessao", "DELETE /equipe/v1/sessao"})  # PLAN-010 F0-T5
@@ -36,17 +36,18 @@ def create_equipe_app(banco: Banco | None = None, asaas: AsaasClient | None = No
         migracoes.aplicar(app.state.banco.con)
     origens = [s.suporte_url, s.admin_url]
     app.add_middleware(LimiteDeCorpo, maximo=64 * 1024)
-    app.add_middleware(ConfereOrigem, permitidas=set(origens))
+    app.add_middleware(ConfereOrigem, permitidas=set(origens), exigir_origem=True)  # só o navegador fala com a equipe (F1-T6)
     app.add_middleware(CabecalhosDeSeguranca, hsts=s.orbita_env == "production")
     app.add_middleware(
         CORSMiddleware, allow_origins=origens, allow_credentials=True,
-        allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["content-type", "x-motivo"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["content-type"],  # `x-motivo` saiu (D-08): o motivo vai no corpo
     )
 
     @app.middleware("http")
     async def fora_dos_buscadores(request: Request, call_next):
         resp = await call_next(request)
         resp.headers["X-Robots-Tag"] = "noindex, nofollow"
+        resp.headers["Cache-Control"] = "no-store"  # nada da equipe fica em cache (sessão, perfil, erros)
         return resp
 
     @app.exception_handler(ErroDeNegocio)
@@ -59,10 +60,7 @@ def create_equipe_app(banco: Banco | None = None, asaas: AsaasClient | None = No
     def saude():
         return {"ok": True}
 
-    @app.get("/equipe/eu")
-    def eu(request: Request, ator: Ator = Depends(equipe_logada())):
-        sessao = request.state.sessao_equipe
-        return {"id": ator.id, "nome": sessao["nome"], "papel": ator.papel, "area": sessao["area"]}
+    instalar_rotas(app)  # /equipe/v1: sessão, reautenticar, eu (PLAN-010 F1-T6); `GET /equipe/eu` saiu (DN-08)
 
     return app
 

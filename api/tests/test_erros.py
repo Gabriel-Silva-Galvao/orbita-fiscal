@@ -203,8 +203,8 @@ def test_401_403_404_405_413_da_equipe(equipe):
     app, banco = equipe
     http = TestClient(app)
     sup = {"Origin": S.suporte_url}
-    _formato(http.get("/equipe/eu", headers=sup), 401, "sem_sessao_equipe")
-    _formato(http.get("/equipe/eu", headers={"Origin": S.site_url}), 403)
+    _formato(http.get("/equipe/v1/eu", headers=sup), 401, "sem_sessao_equipe")
+    _formato(http.get("/equipe/v1/eu", headers={"Origin": S.site_url}), 403)
     criar_sessao(banco, "a1", "suporte", "tok")
     _formato(http.get("/nao-existe", headers=sup), 404, "nao_encontrado")
     r = http.post("/saude", headers=sup)

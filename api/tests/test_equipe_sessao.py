@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings, get_settings, problemas_da_equipe
 from app.db import Banco
-from app.equipe.main import create_equipe_app
+from app.equipe.main import ROTAS_PUBLICAS, create_equipe_app
 from app.equipe.sessao import COOKIE, criar_sessao, exige_reautenticacao
 
 S = get_settings()
@@ -29,7 +29,7 @@ def equipe(tmp_path):
     return http, banco
 
 
-def _get(http, origem, area=None, token=None, rota="/equipe/eu"):
+def _get(http, origem, area=None, token=None, rota="/equipe/v1/eu"):
     h = dict(origem)
     if token:
         h["Cookie"] = f"{COOKIE[area]}={token}"
@@ -39,14 +39,14 @@ def _get(http, origem, area=None, token=None, rota="/equipe/eu"):
 def test_sem_origem_da_equipe_nada_passa(equipe):
     http, banco = equipe
     criar_sessao(banco, "a1", "suporte", "tok")
-    assert http.get("/equipe/eu", headers={"Cookie": f"{COOKIE['suporte']}=tok"}).status_code == 403
+    assert http.get("/equipe/v1/eu", headers={"Cookie": f"{COOKIE['suporte']}=tok"}).status_code == 403
     assert _get(http, {"Origin": S.site_url}, "suporte", "tok").status_code == 403
 
 
 def test_sem_sessao_ou_com_sessao_de_cliente_401(equipe):
     http, _ = equipe
     assert _get(http, SUP).status_code == 401
-    r = http.get("/equipe/eu", headers={**SUP, "Cookie": "orbita_sessao=qualquer"})
+    r = http.get("/equipe/v1/eu", headers={**SUP, "Cookie": "orbita_sessao=qualquer"})
     assert r.status_code == 401 and r.json()["detail"]["codigo"] == "sem_sessao_equipe"
 
 
@@ -54,7 +54,9 @@ def test_sessao_vale_so_na_propria_area(equipe):
     http, banco = equipe
     criar_sessao(banco, "a1", "suporte", "tok-sup")
     r = _get(http, SUP, "suporte", "tok-sup")
-    assert r.status_code == 200 and r.json() == {"id": "a1", "nome": "Ana Admin", "papel": "admin", "area": "suporte"}
+    corpo = r.json()  # `/eu` agora também traz expira_em, ociosa_ate, reauth_ate e acoes (PLAN-010 §6)
+    assert r.status_code == 200 and {k: corpo[k] for k in ("id", "nome", "papel", "area")} == {
+        "id": "a1", "nome": "Ana Admin", "papel": "admin", "area": "suporte"}
     assert _get(http, ADM, "admin", "tok-sup").status_code == 401  # mesmo token no cookie do admin
     assert _get(http, ADM, "suporte", "tok-sup").status_code == 401  # cookie do suporte mandado ao admin
     # Regressão (achado no teste ao vivo): a tentativa na área errada apagava a sessão certa.
@@ -90,6 +92,8 @@ def test_toda_rota_da_equipe_exige_sessao(equipe):
     rotas = [(r.path, m) for r in http.app.routes if r.path.startswith("/equipe") for m in getattr(r, "methods", [])]
     assert rotas
     for caminho, metodo in rotas:
+        if f"{metodo} {caminho}" in ROTAS_PUBLICAS:  # login e logout são públicos por desenho (PLAN-010 §6)
+            continue
         r = http.request(metodo, caminho, headers=SUP)
         assert r.status_code == 401, (metodo, caminho, r.status_code)
 
@@ -111,15 +115,15 @@ def test_app_da_equipe_usa_o_cliente_do_asaas_injetado(tmp_path):
 def test_api_do_cliente_nao_tem_rotas_da_equipe(api):
     http, *_ = api
     assert not [p for p in (getattr(r, "path", "") for r in http.app.routes) if p.startswith("/equipe")]
-    assert http.get("/equipe/eu").status_code == 404
+    assert http.get("/equipe/v1/eu").status_code == 404
 
 
 def test_cors_e_origem_so_das_areas_da_equipe(equipe):
     http, _ = equipe
     pre = {"Access-Control-Request-Method": "POST"}
-    assert http.options("/equipe/eu", headers={**SUP, **pre}).headers.get("access-control-allow-origin") == S.suporte_url
-    assert "access-control-allow-origin" not in http.options("/equipe/eu", headers={"Origin": S.site_url, **pre}).headers
-    assert http.post("/equipe/eu", headers={"Origin": S.site_url}).status_code == 403
+    assert http.options("/equipe/v1/eu", headers={**SUP, **pre}).headers.get("access-control-allow-origin") == S.suporte_url
+    assert "access-control-allow-origin" not in http.options("/equipe/v1/eu", headers={"Origin": S.site_url, **pre}).headers
+    assert http.post("/equipe/v1/eu", headers={"Origin": S.site_url}).status_code == 403
     assert http.get("/saude").headers["x-robots-tag"] == "noindex, nofollow"
     assert http.get("/openapi.json").status_code == 404
 

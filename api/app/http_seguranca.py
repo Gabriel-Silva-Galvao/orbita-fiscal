@@ -55,17 +55,20 @@ class ConfereOrigem:
     """Risco S8 (CSRF): SameSite=Lax e o CORS fechado barram o ataque comum, mas um subdomínio comprometido do mesmo site
     ainda conseguiria mandar um POST com o cookie. Pedido que muda estado (POST, PUT, PATCH, DELETE) vindo de navegador
     traz o cabeçalho Origin; se ele não for o do site (SITE_URL), a API recusa com 403. Sem Origin (webhook do Asaas,
-    servidor MCP, chamadas de servidor), segue como antes."""
+    servidor MCP, chamadas de servidor), segue como antes.
+
+    `exigir_origem=True` (API da equipe, PLAN-010 F1-T6): só o navegador fala com ela, então a escrita SEM `Origin` também é
+    recusada com 403. O padrão (`False`) é o da API do cliente e não muda."""
 
     MUDAM_ESTADO = {"POST", "PUT", "PATCH", "DELETE"}
 
-    def __init__(self, app, permitidas: set[str]):
-        self.app, self.permitidas = app, {o.rstrip("/").lower() for o in permitidas}
+    def __init__(self, app, permitidas: set[str], exigir_origem: bool = False):
+        self.app, self.permitidas, self.exigir_origem = app, {o.rstrip("/").lower() for o in permitidas}, exigir_origem
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http" and scope["method"] in self.MUDAM_ESTADO:
             origem = next((v.decode("latin-1") for n, v in scope.get("headers", []) if n == b"origin"), None)
-            if origem is not None and origem.rstrip("/").lower() not in self.permitidas:
+            if (origem is None and self.exigir_origem) or (origem is not None and origem.rstrip("/").lower() not in self.permitidas):
                 corpo = _corpo("origem_recusada", "Pedido de outro site recusado.")
                 await send({"type": "http.response.start", "status": 403,
                             "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(corpo)).encode())]})
