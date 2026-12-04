@@ -82,3 +82,17 @@ Moldura (todas as telas), aprovada pelo dono com os padrões do plano:
 6. **Perguntas do plugin:** fora da área Suporte em todas as visões (matriz do PLAN-011 §7); ficam em Reembolsos e na área Admin.
 7. **Para o PLAN-012:** a busca leva o e-mail digitado no endereço (formulário GET). Sem dado real hoje; trocar antes de ligar
    a busca à API.
+
+### Tela 3 (04/12/2026)
+
+Entrar (`/equipe/entrar`, só o ramo de exemplo), aprovada pelo dono com os padrões do plano:
+
+1. **Tempo de bloqueio:** não aparece no exemplo (nem depois da senha certa); o bloqueio é genérico.
+2. **Senhas vazadas (D-20):** lista local, só como texto no convite.
+3. **Convite:** os estados entram agora como exemplo (senha 12+, quadro do QR sem segredo, 10 códigos com "Guardei os códigos",
+   vencido e usado). A troca de senha real é a QA-083.
+4. **Erro único no passo 2:** senha errada e código errado aparecem iguais e no passo 2, porque a API decide tudo num pedido só
+   no fim (DN-04); a tela nunca conta qual fator falhou. A tela real deve manter isso.
+5. **Caixa de erro sem vermelho:** a página de entrar não usa o escopo `.eq` (opção A); o dono aprovou assim.
+6. **Para a tela real:** o motivo da sessão expirada deve vir do servidor, não de `?motivo=` (um link montado poderia mostrar um
+   "acesso removido" falso). Aprovar esta tela não prova o login real (QA-068).

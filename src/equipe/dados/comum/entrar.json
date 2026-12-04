@@ -1,0 +1,58 @@
+{
+  "aviso": "Dados fictícios para a revisão visual. Nada aqui é uma credencial, um segredo ou um código de ninguém.",
+  "erroUnico": "E-mail, senha ou código incorretos.",
+  "telas": {
+    "bloqueio": {
+      "titulo": "Acesso temporariamente bloqueado",
+      "texto": "Se precisar de ajuda, fale com quem administra a equipe."
+    },
+    "expirada": {
+      "titulo": "Sua sessão terminou",
+      "texto": ""
+    },
+    "convite-senha": {
+      "titulo": "Defina sua senha",
+      "texto": "Você foi convidado para a equipe da Órbita. Crie uma senha só sua."
+    },
+    "convite-qr": {
+      "titulo": "Ative o app autenticador",
+      "texto": "Leia o quadro com o app autenticador do seu celular. Depois, digite o código de 6 dígitos que o app mostrar."
+    },
+    "convite-codigos": {
+      "titulo": "Guarde seus códigos de recuperação",
+      "texto": "Cada código vale uma vez e só aparece agora. Eles entram no lugar do app se você perder o celular. Guarde-os em um cofre de senhas, não em um arquivo solto."
+    },
+    "convite-vencido": {
+      "titulo": "Este convite venceu",
+      "texto": "O prazo do convite acabou. Peça um novo convite a quem administra a equipe."
+    },
+    "convite-usado": {
+      "titulo": "Este convite já foi usado",
+      "texto": "Cada convite vale uma vez. Se foi você, entre com o seu e-mail e a sua senha. Se não foi, avise quem administra a equipe."
+    }
+  },
+  "motivos": {
+    "ociosidade": "Você ficou 30 minutos sem usar a tela.",
+    "oito-horas": "A sessão chegou ao limite de 8 horas.",
+    "removido": "Seu acesso à equipe foi encerrado por quem administra a equipe.",
+    "senha-trocada": "A senha desta conta foi trocada. Entre com a nova senha."
+  },
+  "convite": {
+    "regraSenha": "Pelo menos 12 caracteres. Frases longas funcionam bem. Não use a senha de outro serviço.",
+    "listaVazada": "A senha é conferida contra uma lista local de senhas muito usadas; a lista não sai do servidor.",
+    "quadroQr": "Quadro de exemplo. O QR de verdade aparece aqui, só para quem recebeu o convite.",
+    "confirmacao": "Guardei os códigos"
+  },
+  "recuperacaoExemplo": [
+    "EXEMPLO-AAAA-01",
+    "EXEMPLO-AAAA-02",
+    "EXEMPLO-AAAA-03",
+    "EXEMPLO-AAAA-04",
+    "EXEMPLO-AAAA-05",
+    "EXEMPLO-AAAA-06",
+    "EXEMPLO-AAAA-07",
+    "EXEMPLO-AAAA-08",
+    "EXEMPLO-AAAA-09",
+    "EXEMPLO-AAAA-10"
+  ]
+}

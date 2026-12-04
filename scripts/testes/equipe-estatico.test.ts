@@ -102,7 +102,9 @@ test('páginas legado: h1 vem do layout Equipe.astro (um só, nenhuma página re
   assert.equal(conta(ler('src/layouts/Equipe.astro'), /<h1[\s>]/g) >= 1, true, 'layout sem <h1');
   for (const f of PAGINAS.filter((p) => LEGADO.has(p))) {
     const t = ler(f);
-    const proprios = conta(t, /<h1[\s>]/g);
+    // EXCEÇÃO: entrar.astro tem dois ramos que nunca aparecem juntos ({real && …} e a maquete), cada um com o seu <h1>.
+    // O teste do astro dev (equipe-dev.test.ts, "cada estado de ?passo=") confere exatamente um <h1> renderizado por estado.
+    const proprios = conta(t, /<h1[\s>]/g) - (f.endsWith('/entrar.astro') ? 1 : 0);
     const usaLayout = /layouts\/Equipe\.astro/.test(t);
     assert.ok(proprios + (usaLayout ? 1 : 0) === 1 || proprios === 1, `${f}: h1 próprio=${proprios}, usa layout=${usaLayout}`);
   }

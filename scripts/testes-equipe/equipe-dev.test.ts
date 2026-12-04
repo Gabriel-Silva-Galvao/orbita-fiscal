@@ -319,3 +319,127 @@ test('modo maquete: o seletor "Ver como" é feito de links ?como= e mantém o va
   assert.match(h, /href="\/equipe\/chamados\?como=admin"/);
   assert.ok(!/<select[^>]*data-papel-sel/.test(h));
 });
+
+// ---- Tela 3: Entrar (maquete) -----------------------------------------------------------------------------------------
+
+const ERRO_UNICO = 'E-mail, senha ou código incorretos.';
+
+test('entrar: cada estado de ?passo= abre (200), sem eco do parâmetro e sem requisição', async () => {
+  for (const p of ['senha', 'app', 'recuperacao', 'erro-senha', 'erro-app', 'erro-recuperacao', 'bloqueio', 'expirada', 'convite-senha', 'convite-qr', 'convite-codigos', 'convite-vencido', 'convite-usado']) {
+    const r = await pegar(`/equipe/entrar?passo=${p}`);
+    const h = await r.text();
+    assert.equal(r.status, 200, p);
+    assert.ok(/<form[^>]*data-demo/.test(h), `${p}: formulário sem data-demo`);
+    assert.equal((h.match(/<h1[\s>]/g) ?? []).length, 1, `${p}: precisa de exatamente um <h1> renderizado`);
+    assert.ok(!/fetch\(|XMLHttpRequest/.test(h.replace(/<script[\s\S]*?<\/script>/g, '')), `${p}: chamada de rede no HTML`);
+  }
+});
+
+test('entrar: ?passo= e ?motivo= com lixo caem no padrão e nada é refletido', async () => {
+  const padrao = await html('/equipe/entrar');
+  for (const lixo of ['xyz', '%3Cscript%3Ealert(1)%3C/script%3E', '__proto__', 'constructor', 'ERRO-SENHA', '', 'a'.repeat(3000)]) {
+    const r = await pegar(`/equipe/entrar?passo=${lixo}&motivo=${lixo}`);
+    const h = await r.text();
+    assert.equal(r.status, 200);
+    assert.ok(!h.includes('<script>alert(1)') && !h.includes('__proto__'), 'eco do parâmetro');
+    assert.ok(h.includes('id="e-senha"') && !h.includes('id="e-codigo"'), 'lixo não caiu no passo 1');
+    assert.equal(h.includes('Entrar de novo'), padrao.includes('Entrar de novo'));
+  }
+  const exp = await html('/equipe/entrar?passo=expirada&motivo=xyz');
+  assert.ok(exp.includes('30 minutos sem usar'), 'motivo inválido deveria cair em ociosidade');
+});
+
+test('entrar: erro de senha, de código e de recuperação mostram a MESMA mensagem única, sem dizer qual campo falhou', async () => {
+  for (const p of ['erro-senha', 'erro-app', 'erro-recuperacao']) {
+    const h = await html(`/equipe/entrar?passo=${p}`);
+    const alertas = [...h.matchAll(/<div class="notice is-error"[^>]*role="alert"[^>]*>([^<]*)</g)].map((m) => m[1]);
+    assert.deepEqual(alertas, [ERRO_UNICO], p);
+    const visivel = h.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, '').split(ERRO_UNICO).join('');
+    assert.ok(!/senha (est[aá]|incorreta)|c[oó]digo (est[aá]|inv[aá]lido|incorreto)|aria-invalid/i.test(visivel), `${p}: diferencia o campo`);
+  }
+  assert.ok(!(await html('/equipe/entrar?passo=senha')).includes(ERRO_UNICO), 'o erro não aparece sem o estado de erro');
+  // P3-SEC-C04: a API decide tudo no fim do passo 2 (DN-04); senha errada aparece no passo 2, igual a código errado.
+  const es = await html('/equipe/entrar?passo=erro-senha');
+  const ea = await html('/equipe/entrar?passo=erro-app');
+  for (const [p, h] of [['erro-senha', es], ['erro-app', ea]] as const) {
+    assert.ok(!/id="e-senha"/.test(h), `${p}: campo de senha junto do erro conta qual fator falhou`);
+    assert.ok(/id="e-codigo"/.test(h), `${p}: o erro tem de aparecer no passo 2`);
+    assert.match(h, /<li[^>]*aria-current="step"[^>]*>Segundo fator/, `${p}: passo atual não é o 2`);
+  }
+});
+
+// Caminhos que a volta segura recusa ('/\\evil.example' é barra seguida de barra invertida).
+const RUINS = ['https://evil.example/x', '//evil.example', '/%09/evil.example', '/\\evil.example', '/conta', '/equipex', 'javascript:alert(1)', '/.//evil.example'];
+
+test('entrar: next ruim não chega a nenhum link nem ao data-destino (app, recuperação, convite)', async () => {
+  for (const p of ['app', 'recuperacao', 'erro-app', 'convite-codigos']) {
+    for (const ruim of RUINS) {
+      const h = await html(`/equipe/entrar?passo=${p}&next=${encodeURIComponent(ruim)}`);
+      assert.ok(!h.includes('evil.example'), `${p} ${ruim}: eco`);
+      // Só links de navegação (<a>) e o data-destino; o <link rel="canonical"> do Base aponta para o próprio site e não usa next.
+      for (const m of h.matchAll(/<a\s[^>]*?href="([^"]*)"|data-destino="([^"]*)"/g)) {
+        const v = (m[1] ?? m[2]).replace(/&#38;|&amp;/g, '&');
+        if (v.startsWith('#')) continue; // âncora na própria página (link de pular para o conteúdo)
+        assert.ok(v.startsWith('/') && !v.startsWith('//') && !v.includes('\\'), `${p} ${ruim}: ${v}`);
+        assert.ok(!/next=/.test(v), `${p} ${ruim}: next ruim seguiu em ${v}`);
+      }
+    }
+  }
+});
+
+test('entrar: Enter num campo não envia o formulário de exemplo (primeiro botão de envio desligado)', async () => {
+  for (const p of ['senha', 'app', 'recuperacao', 'convite-senha', 'convite-qr', 'convite-codigos']) {
+    const h = await html(`/equipe/entrar?passo=${p}`);
+    const form = h.match(/<form[^>]*data-demo[^>]*>[\s\S]*?<\/form>/)?.[0] ?? '';
+    const primeiro = form.match(/<button[^>]*type="submit"[^>]*>/)?.[0] ?? '';
+    assert.ok(/\sdisabled/.test(primeiro) && /data-sem-envio/.test(primeiro), `${p}: primeiro submit não está desligado`);
+  }
+});
+
+test('entrar: bloqueio é genérico (sem tempo) e usa o texto de muitas tentativas', async () => {
+  const h = await html('/equipe/entrar?passo=bloqueio');
+  assert.ok(h.includes('Muitas tentativas. Aguarde um pouco e tente de novo.'));
+  const form = h.match(/<form[^>]*data-demo[\s\S]*?<\/form>/)?.[0] ?? '';
+  const visivel = form.replace(/<p class="ent-nota"[\s\S]*?<\/p>/g, '').replace(/<[^>]*>/g, ' ');
+  assert.ok(visivel.includes('Muitas tentativas'), 'sem o texto no formulário');
+  assert.ok(!/\b\d+\s*(s|seg|segundos|min|minutos|horas?)\b/i.test(visivel), 'bloqueio mostra tempo');
+});
+
+test('entrar: sessão expirada mostra o motivo de cada allowlist e "Entrar de novo" com volta segura', async () => {
+  const textos: Record<string, string> = { ociosidade: '30 minutos sem usar', 'oito-horas': 'limite de 8 horas', removido: 'encerrado por quem administra', 'senha-trocada': 'senha desta conta foi trocada' };
+  for (const [m, t] of Object.entries(textos)) assert.ok((await html(`/equipe/entrar?passo=expirada&motivo=${m}`)).includes(t), m);
+  const ok = await html(`/equipe/entrar?passo=expirada&next=${encodeURIComponent('/equipe/clientes?como=admin')}`);
+  assert.match(ok, /href="\/equipe\/entrar\?passo=senha&#38;next=%2Fequipe%2Fclientes%3Fcomo%3Dadmin"[^>]*>Entrar de novo|href="\/equipe\/entrar\?passo=senha&(?:amp;)?next=%2Fequipe%2Fclientes%3Fcomo%3Dadmin"[^>]*>Entrar de novo/);
+  for (const ruim of RUINS) {
+    const h = await html(`/equipe/entrar?passo=expirada&next=${encodeURIComponent(ruim)}`);
+    assert.ok(!h.includes('evil.example') && !/next=/.test(h.match(/href="[^"]*"[^>]*>Entrar de novo/)?.[0] ?? ''), `next recusado: ${ruim}`);
+    assert.match(h, /href="\/equipe\/entrar\?passo=senha"[^>]*>Entrar de novo/, ruim);
+  }
+});
+
+test('entrar: convite com 10 códigos de exemplo e "Guardei os códigos" antes de continuar; QR sem segredo', async () => {
+  const c = await html('/equipe/entrar?passo=convite-codigos');
+  assert.equal((c.match(/<li[^>]*><code[^>]*>EXEMPLO-AAAA-\d\d<\/code><\/li>/g) ?? []).length, 10);
+  assert.match(c, /<input[^>]*type="checkbox"[^>]*data-guardei/);
+  assert.match(c, /for="c-guardei"[^>]*>Guardei os códigos</);
+  assert.match(c, /<button[^>]*data-seguir-convite[^>]*disabled[^>]*>Continuar<\/button>/);
+  const q = await html('/equipe/entrar?passo=convite-qr');
+  assert.ok(!/otpauth:|<img|<canvas|<svg[^>]*qr/i.test(q.replace(/<svg[\s\S]*?<\/svg>/g, '')), 'QR com cara de real');
+  assert.ok(!/\b[A-Z2-7]{16,}\b/.test(q.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, '').replace(/EXEMPLO[A-Z-]*/g, '')), 'segredo base32 na tela');
+  assert.match(q, /class="ent-qr"/);
+  const s = await html('/equipe/entrar?passo=convite-senha');
+  assert.match(s, /autocomplete="new-password"/);
+  assert.ok(!/medidor|meter|zxcvbn|strength/i.test(s));
+  assert.ok((await html('/equipe/entrar?passo=convite-vencido')).includes('venceu'));
+  assert.ok((await html('/equipe/entrar?passo=convite-usado')).includes('já foi usado'));
+});
+
+test('entrar: autocomplete e inputmode preservados nos passos de exemplo', async () => {
+  const a = await html('/equipe/entrar?passo=senha');
+  assert.match(a, /autocomplete="username"/);
+  assert.match(a, /autocomplete="current-password"/);
+  const b = await html('/equipe/entrar?passo=app');
+  assert.match(b, /inputmode="numeric"/);
+  assert.match(b, /autocomplete="one-time-code"/);
+  assert.match(await html('/equipe/entrar?passo=recuperacao'), /autocomplete="off"/);
+});

@@ -8,14 +8,55 @@
  */
 import Base from '../../layouts/Base.astro';
 import Logo from '../../components/Logo.astro';
-import { modoReal } from '../../scripts/equipe-api';
+import { modoReal, MSG_MUITAS_TENTATIVAS } from '../../scripts/equipe-api';
+import { caminhoSeguro } from '../../scripts/caminho-seguro';
+import dados from '../dados/comum/entrar.json';
 import '../../styles/forms.css';
 export const prerender = false;
 const real = modoReal();
+
+// Maquete (PLAN-011, tela 3): o estado vem de ?passo= e ?motivo=, sempre por lista fechada (valor fora dela = padrão, nunca
+// ecoado). Nada é enviado: os formulários são data-demo e os "botões" que andam entre os estados são links.
+const PASSOS = [
+  'senha', 'app', 'recuperacao', 'erro-senha', 'erro-app', 'erro-recuperacao', 'bloqueio', 'expirada',
+  'convite-senha', 'convite-qr', 'convite-codigos', 'convite-vencido', 'convite-usado',
+] as const;
+const MOTIVOS = ['ociosidade', 'oito-horas', 'removido', 'senha-trocada'] as const;
+const busca = Astro.url.searchParams;
+const pedidoPasso = busca.get('passo');
+const pedidoMotivo = busca.get('motivo');
+const passo = PASSOS.find((p) => p === pedidoPasso) ?? 'senha';
+const motivo = MOTIVOS.find((m) => m === pedidoMotivo) ?? 'ociosidade';
+// Os passos de login (senha, app, recuperação e seus erros) levam o título padrão; os demais têm título e texto no JSON.
+const tela = (dados.telas as Record<string, { titulo: string; texto: string }>)[passo] ?? { titulo: 'Acesso da equipe', texto: '' };
+const textoMotivo = (dados.motivos as Record<string, string>)[motivo];
+// Volta segura: só caminho da própria equipe (caminhoSeguro recusa URL externa, "//", "\" e controle).
+const proposto = caminhoSeguro(busca.get('next'), '/equipe');
+const destino = /^\/equipe(?:[/?#]|$)/.test(proposto) ? proposto : '/equipe';
+const segue = destino === '/equipe' ? '' : `&next=${encodeURIComponent(destino)}`;
+const ir = (p: string) => `/equipe/entrar?passo=${p}${segue}`;
+const erro = passo.startsWith('erro-');
+// A API decide tudo num pedido só, no fim do passo 2 (DN-04): senha errada e código errado aparecem no MESMO lugar (passo 2),
+// para a tela não contar qual fator falhou. Por isso "erro-senha" desenha o passo 2, igual a "erro-app" (P3-SEC-C04).
+const base = erro ? (passo === 'erro-senha' ? 'app' : passo.slice(5)) : passo;
+const eConvite = passo.startsWith('convite-') && passo !== 'convite-vencido' && passo !== 'convite-usado';
+const eLogin = base === 'senha' || base === 'app' || base === 'recuperacao';
+const ETAPAS_LOGIN = ['E-mail e senha', 'Segundo fator: app autenticador'];
+const ETAPAS_CONVITE = ['Senha', 'App autenticador', 'Códigos de recuperação'];
+const etapas = eConvite ? ETAPAS_CONVITE : eLogin ? ETAPAS_LOGIN : [];
+const atual = eConvite ? ['convite-senha', 'convite-qr', 'convite-codigos'].indexOf(passo) : base === 'senha' ? 0 : 1;
+const ROTULOS_ESTADOS: Array<[string, string]> = [
+  ['senha', 'Passo 1: e-mail e senha'], ['app', 'Passo 2: código do app'], ['recuperacao', 'Código de recuperação'],
+  ['erro-senha', 'Erro (senha errada)'], ['erro-app', 'Erro (código errado)'], ['erro-recuperacao', 'Erro (recuperação)'],
+  ['bloqueio', 'Bloqueio'], ['expirada', 'Sessão expirada'], ['convite-senha', 'Convite: senha'],
+  ['convite-qr', 'Convite: app'], ['convite-codigos', 'Convite: códigos'], ['convite-vencido', 'Convite vencido'],
+  ['convite-usado', 'Convite usado'],
+];
 ---
 
 <Base title="Entrar · Equipe Órbita" description={real ? 'Acesso da equipe.' : 'Acesso da equipe (estrutura para discussão).'} noindex>
   <main class="ent">
+    {real && (
     <div class="ent-cx">
       <div class="ent-logo"><Logo /><span>Equipe</span></div>
       {!real && <p class="ent-aviso">Estrutura para discussão: este formulário não envia nada.</p>}
@@ -96,6 +137,154 @@ const real = modoReal();
       </form>
       {!real && <a class="ent-link" href="/equipe">Ver as telas (demonstração)</a>}
     </div>
+    )}
+    {!real && (
+    <div class="ent-cx">
+      <div class="ent-logo"><Logo /><span>Equipe</span></div>
+      <p class="ent-aviso">Estrutura para discussão: este formulário não envia nada. Dados de exemplo.</p>
+      <form method="post" class="ent-form" novalidate data-demo>
+        {/* Primeiro botão de envio do formulário, desligado: Enter num campo não envia nada mesmo sem o script (P3-SEC-C07). */}
+        <button type="submit" disabled hidden aria-hidden="true" tabindex="-1" data-sem-envio></button>
+        <h1>{tela.titulo}</h1>
+        {etapas.length > 0 && (
+          <ol class="ent-passos">
+            {etapas.map((e, i) => (
+              <li class:list={{ on: i === atual }} aria-current={i === atual ? 'step' : undefined}>{e}</li>
+            ))}
+          </ol>
+        )}
+        {tela.texto && <p class="ent-texto">{tela.texto}</p>}
+        {erro && <div class="notice is-error" role="alert">{dados.erroUnico}</div>}
+
+        {passo === 'senha' && (
+          <div class="ent-passo">
+            <div class="field">
+              <label for="e-email">E-mail da equipe</label>
+              <input id="e-email" name="email" type="email" autocomplete="username" maxlength="254" />
+            </div>
+            <div class="field">
+              <label for="e-senha">Senha</label>
+              <input id="e-senha" name="senha" type="password" autocomplete="current-password" maxlength="128" />
+            </div>
+            <a class="btn-main" href={ir('app')}>Continuar</a>
+          </div>
+        )}
+
+        {base === 'app' && (
+          <div class="ent-passo">
+            <div class="field codigo">
+              <label for="e-codigo">Código do app autenticador</label>
+              <p class="hint" id="e-codigo-dica">Os 6 dígitos que o app mostra agora.</p>
+              <input id="e-codigo" name="codigo" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" aria-describedby="e-codigo-dica" />
+            </div>
+            <a class="btn-main" href={destino}>Entrar</a>
+            <div class="ent-sec">
+              <a class="btn-alt" href={ir('senha')}>Voltar</a>
+              <a class="ent-link-bt" href={ir('recuperacao')}>Usar código de recuperação</a>
+            </div>
+          </div>
+        )}
+
+        {(passo === 'recuperacao' || passo === 'erro-recuperacao') && (
+          <div class="ent-passo">
+            <div class="field">
+              <label for="e-recup">Código de recuperação</label>
+              <p class="hint" id="e-recup-dica">Um dos códigos guardados quando você configurou o app. Cada um vale uma vez.</p>
+              <input id="e-recup" name="recuperacao" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24" aria-describedby="e-recup-dica" />
+            </div>
+            <a class="btn-main" href={destino}>Entrar</a>
+            <div class="ent-sec">
+              <a class="btn-alt" href={ir('senha')}>Voltar</a>
+              <a class="ent-link-bt" href={ir('app')}>Usar o código do app</a>
+            </div>
+          </div>
+        )}
+
+        {passo === 'bloqueio' && (
+          <div class="ent-passo">
+            <div class="notice is-error" role="alert">{MSG_MUITAS_TENTATIVAS}</div>
+            <a class="btn-alt" href={ir('senha')}>Voltar</a>
+          </div>
+        )}
+
+        {passo === 'expirada' && (
+          <div class="ent-passo">
+            <p class="ent-texto" role="status">{textoMotivo}</p>
+            <a class="btn-main" href={`/equipe/entrar?passo=senha${segue}`}>Entrar de novo</a>
+          </div>
+        )}
+
+        {passo === 'convite-senha' && (
+          <div class="ent-passo">
+            <div class="field">
+              <label for="c-senha">Nova senha</label>
+              <p class="hint" id="c-senha-dica">{dados.convite.regraSenha}</p>
+              <input id="c-senha" name="nova-senha" type="password" autocomplete="new-password" minlength="12" maxlength="128" aria-describedby="c-senha-dica c-senha-lista" />
+              <p class="hint" id="c-senha-lista">{dados.convite.listaVazada}</p>
+            </div>
+            <div class="field">
+              <label for="c-senha2">Repita a nova senha</label>
+              <input id="c-senha2" name="repita-senha" type="password" autocomplete="new-password" minlength="12" maxlength="128" />
+            </div>
+            <a class="btn-main" href={ir('convite-qr')}>Continuar</a>
+          </div>
+        )}
+
+        {passo === 'convite-qr' && (
+          <div class="ent-passo">
+            <div class="ent-qr" role="img" aria-label="Quadro de exemplo no lugar do QR. Sem segredo real.">
+              <span>{dados.convite.quadroQr}</span>
+            </div>
+            <div class="field codigo">
+              <label for="c-codigo">Código do app autenticador</label>
+              <p class="hint" id="c-codigo-dica">Os 6 dígitos que o app mostra agora.</p>
+              <input id="c-codigo" name="codigo" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" aria-describedby="c-codigo-dica" />
+            </div>
+            <a class="btn-main" href={ir('convite-codigos')}>Confirmar código</a>
+          </div>
+        )}
+
+        {passo === 'convite-codigos' && (
+          <div class="ent-passo">
+            <ol class="ent-codigos" aria-label="Códigos de recuperação de exemplo">
+              {dados.recuperacaoExemplo.map((c) => <li><code>{c}</code></li>)}
+            </ol>
+            <div class="ent-guardei">
+              <input id="c-guardei" type="checkbox" data-guardei />
+              <label for="c-guardei">{dados.convite.confirmacao}</label>
+            </div>
+            <button type="button" class="btn-main" data-seguir-convite data-destino={destino} disabled>Continuar</button>
+          </div>
+        )}
+
+        {(passo === 'convite-vencido' || passo === 'convite-usado') && (
+          <div class="ent-passo">
+            <a class="btn-alt" href={ir('senha')}>Ir para a entrada</a>
+          </div>
+        )}
+
+        <p class="ent-nota">
+          Sem "lembrar de mim". Sessão de 30 minutos sem uso e no máximo 8 horas. Esta conta não abre o Portal do cliente, e a do
+          cliente não abre esta.
+        </p>
+      </form>
+      <nav class="ent-estados" aria-label="Estados do exemplo">
+        <p>Estados do exemplo</p>
+        <ul>
+          {ROTULOS_ESTADOS.map(([p, r]) => (
+            <li><a href={ir(p)} aria-current={p === passo ? 'page' : undefined}>{r}</a></li>
+          ))}
+        </ul>
+        <p>Motivo da sessão expirada</p>
+        <ul>
+          {MOTIVOS.map((m) => (
+            <li><a href={`/equipe/entrar?passo=expirada&motivo=${m}${segue}`} aria-current={passo === 'expirada' && m === motivo ? 'page' : undefined}>{m}</a></li>
+          ))}
+        </ul>
+      </nav>
+      <a class="ent-link" href="/equipe">Ver as telas (demonstração)</a>
+    </div>
+    )}
   </main>
 </Base>
 
@@ -108,6 +297,15 @@ const real = modoReal();
   if (!base || !form.hasAttribute('data-real')) {
     // Maquete: nunca envia.
     form.addEventListener('submit', (e) => e.preventDefault());
+    // Tela dos códigos de recuperação de exemplo: só continua depois de "Guardei os códigos".
+    const guardei = form.querySelector<HTMLInputElement>('[data-guardei]');
+    const seguir = form.querySelector<HTMLButtonElement>('[data-seguir-convite]');
+    if (guardei && seguir) {
+      guardei.addEventListener('change', () => (seguir.disabled = !guardei.checked));
+      seguir.addEventListener('click', () => {
+        if (guardei.checked) location.assign(seguir.dataset.destino || '/equipe');
+      });
+    }
   } else {
     const $ = <T extends HTMLElement>(s: string) => form.querySelector<T>(s)!;
     const email = $<HTMLInputElement>('#e-email');
@@ -341,5 +539,81 @@ const real = modoReal();
   }
   .btn-main:disabled:not([aria-busy]) {
     cursor: not-allowed;
+  }
+  /* Maquete (tela 3): estados, quadro do QR, códigos e a confirmação "Guardei os códigos". */
+  .ent-texto {
+    margin: 0;
+    color: var(--ink);
+  }
+  .ent-form a.btn-main,
+  .ent-form a.btn-alt {
+    width: 100%;
+  }
+  .ent-sec a.btn-alt {
+    width: auto;
+    min-height: 44px;
+  }
+  a.ent-link-bt {
+    display: inline-flex;
+    align-items: center;
+    color: var(--brand);
+  }
+  .ent-qr {
+    display: grid;
+    place-items: center;
+    width: 200px;
+    height: 200px;
+    padding: var(--space-3);
+    border: 2px dashed var(--line-strong);
+    border-radius: var(--radius-md);
+    background: var(--bg);
+    color: var(--mute);
+    font-size: 0.8125rem;
+    text-align: center;
+  }
+  .ent-codigos {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px var(--space-3);
+    margin: 0;
+    padding: var(--space-3) var(--space-3) var(--space-3) 2.2em;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--bg);
+    font-family: ui-monospace, monospace;
+    font-size: 0.875rem;
+  }
+  .ent-guardei {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+  }
+  .ent-guardei input {
+    width: 20px;
+    height: 20px;
+  }
+  .ent-estados {
+    font-size: 0.8125rem;
+    color: var(--mute);
+  }
+  .ent-estados p {
+    margin: 0 0 4px;
+    font-weight: 600;
+  }
+  .ent-estados ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin: 0 0 var(--space-3);
+    padding: 0;
+    list-style: none;
+  }
+  .ent-estados a {
+    color: var(--brand);
+  }
+  .ent-estados a[aria-current='page'] {
+    color: var(--ink);
+    font-weight: 600;
   }
 </style>
