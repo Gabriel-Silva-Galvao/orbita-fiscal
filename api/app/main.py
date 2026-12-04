@@ -58,7 +58,6 @@ def create_app(store: Store | None = None, banco: Banco | None = None, asaas: As
     # Segurança (26/11/2026): nenhum pedido passa de 64 KB (os maiores, webhook do Asaas e contato, ficam bem abaixo).
     app.add_middleware(LimiteDeCorpo, maximo=64 * 1024)
     app.add_middleware(ConfereOrigem, permitidas={settings.site_url})
-    app.add_middleware(CabecalhosDeSeguranca, hsts=settings.cookie_secure)  # por fora: vale até para o 413
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[settings.site_url],
@@ -66,6 +65,9 @@ def create_app(store: Store | None = None, banco: Banco | None = None, asaas: As
         allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Content-Type"],
     )
+    # Por último = mais por fora: os cabeçalhos de segurança valem até para o preflight do CORS, que o CORSMiddleware
+    # responde sozinho (200 e 400 "Disallowed CORS origin") sem chamar o resto da pilha (ARES-QA-082).
+    app.add_middleware(CabecalhosDeSeguranca, hsts=settings.cookie_secure)  # por fora: vale até para o 413 e o preflight
     app.state.asaas = asaas or AsaasClient(settings.asaas_base_url, settings.asaas_api_key)
 
     # Passo 2 da preparação: erro das regras de negócio (app/servicos) vira a mesma resposta das HTTPException de antes.

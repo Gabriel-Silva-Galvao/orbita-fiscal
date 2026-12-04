@@ -166,3 +166,84 @@ def test_cors_pedido_comum_continua_com_cabecalhos_de_cors_e_de_seguranca(equipe
     assert r.headers["access-control-allow-credentials"] == "true"
     assert r.headers["x-robots-tag"] == "noindex, nofollow"
     confere_seguranca(r)
+
+
+# --------------------------------------------------------------------------- R3 (ciclo 2) / ARES-QA-082
+# Mesma falha da QA-076, agora na API do CLIENTE (`app/main.py`): o `CORSMiddleware` ficava por fora do
+# `CabecalhosDeSeguranca` e respondia o preflight (200 e 400) sozinho, sem nosniff, CSP, Referrer-Policy e X-Frame-Options.
+
+CABECALHOS_DE_SEGURANCA = ("x-content-type-options", "x-frame-options", "referrer-policy", "content-security-policy")
+
+
+def confere_seguranca_uma_vez(r) -> None:
+    confere_seguranca(r)
+    for nome in CABECALHOS_DE_SEGURANCA:
+        assert len(r.headers.get_list(nome)) == 1, (nome, r.headers.get_list(nome))
+
+
+def test_ares_qa_082_preflight_permitido_do_cliente_tem_cabecalhos_de_seguranca(api):
+    http, _, _ = api
+    r = preflight(http, S.site_url, CODIGO)
+    assert r.status_code == 200, (r.status_code, r.text)
+    confere_seguranca(r)
+
+
+@pytest.mark.parametrize("origem", [S.suporte_url, "https://atacante.example"])
+def test_ares_qa_082_preflight_recusado_do_cliente_tem_cabecalhos_de_seguranca(api, origem):
+    http, _, _ = api
+    r = preflight(http, origem, CODIGO)
+    assert r.status_code == 400, (r.status_code, r.text)
+    confere_seguranca(r)
+
+
+def test_cors_do_cliente_origem_permitida_segue_igual(api):
+    http, _, _ = api
+    r = preflight(http, S.site_url, CODIGO)
+    assert r.status_code == 200
+    assert r.headers["access-control-allow-origin"] == S.site_url
+    assert r.headers["access-control-allow-credentials"] == "true"
+    metodos = {m.strip() for m in r.headers["access-control-allow-methods"].split(",")}
+    assert metodos == {"GET", "POST", "PUT", "DELETE"}
+    assert r.text == "OK"
+
+
+@pytest.mark.parametrize("origem", [S.suporte_url, "https://atacante.example"])
+def test_cors_do_cliente_origem_recusada_segue_igual(api, origem):
+    http, _, _ = api
+    r = preflight(http, origem, CODIGO)
+    assert r.status_code == 400
+    assert r.text == "Disallowed CORS origin"
+    assert "access-control-allow-origin" not in r.headers
+
+
+def test_cors_do_cliente_metodo_e_cabecalho_fora_da_lista_seguem_recusados(api):
+    http, _, _ = api
+    r = preflight(http, S.site_url, CODIGO, metodo="PATCH")
+    assert r.status_code == 400 and "access-control-allow-origin" in r.headers  # origem vale, método não
+    r = http.options(CODIGO, headers={
+        "Origin": S.site_url, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "x-motivo",
+    })
+    assert r.status_code == 400
+
+
+def test_cors_do_cliente_pedido_comum_tem_cors_e_seguranca_uma_vez_cada(api):
+    http, _, _ = api
+    r = http.get("/saude", headers={"Origin": S.site_url})
+    assert r.status_code == 200
+    assert r.headers.get_list("access-control-allow-origin") == [S.site_url]
+    assert r.headers.get_list("access-control-allow-credentials") == ["true"]
+    confere_seguranca_uma_vez(r)
+
+
+def test_cliente_403_da_origem_e_413_do_corpo_seguem_iguais_com_seguranca_uma_vez(api):
+    http, _, _ = api
+    r = http.post(CODIGO, json={"email": "a@orbita.test"}, headers={"Origin": "https://atacante.example"})
+    assert r.status_code == 403
+    assert r.json()["detail"]["codigo"] == "origem_recusada"
+    assert "access-control-allow-origin" not in r.headers
+    confere_seguranca_uma_vez(r)
+    r = http.post(CODIGO, content=b"x" * (70 * 1024), headers={"Origin": S.site_url, "Content-Type": JSON_CT})
+    assert r.status_code == 413
+    assert r.json()["detail"]["codigo"] == "pedido_grande"
+    assert r.json()["detail"]["mensagem"] == MENSAGEM_413
+    confere_seguranca_uma_vez(r)
