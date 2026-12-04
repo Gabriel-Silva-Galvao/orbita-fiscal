@@ -1,83 +1,333 @@
 ---
-/** Chamados (item 51): fila e conversa. Estrutura para discussão, dados de exemplo. */
+/**
+ * Chamados (PLAN-011, tela 5): a fila com filtros e a conversa. Só no `astro dev`, dados de exemplo.
+ *
+ * - O JSON da visão pedida é o ÚNICO carregado (`area-suporte/<visao>/chamados.json`). O de suporte não tem o link nem o texto
+ *   do pedido de reembolso: a faixa de "conta suspensa" dele só diz que o acesso está pausado.
+ * - Filtros (Situação, IA, Responsável, "Sem responsável" é uma opção do Responsável) e `?chamado=` são listas fechadas
+ *   conferidas no servidor; valor fora da lista cai no padrão e nada do que veio na URL é escrito de volta na página.
+ * - Fila com as convenções da `Tabela`: caption, `th scope`, primeira coluna é o link, "Mostrando 1 a N" sem total.
+ * - O texto do cliente entra só por `{}` (escapado pelo Astro) e nunca vira link; anexo é só um item de exemplo, o PDF nunca abre.
+ * - "Responder", "Nota interna" e "Marcar resolvido" não têm efeito: mostram um resultado de exemplo (script `chamados.ts`).
+ * - `?estado=`: vazio, carregando, erro (na fila), sem permissão e conflito (na conversa). Com sessão real ele não vale.
+ */
 import Equipe from '../../layouts/Equipe.astro';
-import { chamados, conversa } from '../../data/equipe-exemplo';
+import BannerAmbiente from '../../components/equipe/BannerAmbiente.astro';
+import Estado from '../../components/equipe/Estado.astro';
+import Ficha from '../../components/equipe/Ficha.astro';
+import Pilula from '../../components/equipe/Pilula.astro';
+import ResultadoAcao from '../../components/equipe/ResultadoAcao.astro';
+import { modoReal } from '../../scripts/equipe-api';
+import { comVisao, daLista, estadoDe, visaoDaRequisicao } from '../../scripts/equipe/visao';
+import { filtrar, textoContador, RESPOSTA_MAX } from '../../scripts/equipe/chamados';
+import vocabulario from '../dados/componentes.json';
+import textos from '../dados/comum/chamados-textos.json';
 export const prerender = false;
-const atual = chamados[0];
+
+interface Anexo {
+  nome: string;
+  tipo: string;
+  tamanho: string;
+}
+interface Mensagem {
+  id: string;
+  quem: 'cliente' | 'equipe' | 'interna' | 'sistema';
+  nome: string;
+  quando: string;
+  texto: string;
+  anexos?: Anexo[];
+}
+interface Chamado {
+  id: string;
+  assunto: string;
+  cliente: string;
+  email: string | null;
+  plano: string | null;
+  ia: string;
+  situacao: string;
+  responsavel: string;
+  canal: string;
+  conta: 'normal' | 'suspensa' | 'sem-conta';
+  espera: string;
+  esperaMin: number;
+  faixa?: { rotulo: string; texto: string; link?: { rotulo: string; href: string } };
+  mensagens: Mensagem[];
+}
+interface Opcao {
+  valor: string;
+  rotulo: string;
+}
+interface Dados {
+  filtros: { situacao: Opcao[]; ia: Opcao[]; resp: Opcao[] };
+  chamados: Chamado[];
+}
+
+const CAMINHO = '/equipe/chamados';
+const LIMITE = 50;
+const real = modoReal();
+const visao = visaoDaRequisicao(Astro.url.searchParams, real);
+// Com sessão real o estado de exemplo não vale: um link montado não deve mostrar um erro inventado (P4-SEC-C08).
+const estado = real ? 'normal' : estadoDe(Astro.url.searchParams.get('estado'));
+const busca = Astro.url.searchParams;
+
+// Só o arquivo da visão é carregado (os outros nem entram no módulo).
+const arquivos = import.meta.glob('../dados/area-suporte/*/chamados.json', { import: 'default' });
+const dados = (await (arquivos[`../dados/area-suporte/${visao}/chamados.json`] as () => Promise<Dados>)()) as Dados;
+
+const valores = (o: Opcao[]) => o.map((x) => x.valor);
+const filtros = {
+  situacao: daLista(busca.get('situacao'), valores(dados.filtros.situacao), 'todas'),
+  ia: daLista(busca.get('ia'), valores(dados.filtros.ia), 'todas'),
+  resp: daLista(busca.get('resp'), valores(dados.filtros.resp), 'todos'),
+};
+const filtrados = filtrar(dados.chamados, filtros).slice(0, LIMITE);
+const pedido = busca.get('chamado');
+const escolhido = dados.chamados.find((c) => c.id === pedido)?.id ?? null;
+// Estado "vazio" de exemplo: a fila não tem nada, então não há conversa aberta.
+const atual = estado === 'vazio' ? null : (dados.chamados.find((c) => c.id === escolhido) ?? filtrados[0] ?? null);
+const comFiltro = filtros.situacao !== 'todas' || filtros.ia !== 'todas' || filtros.resp !== 'todos';
+
+/** Endereço da própria tela com a visão, os filtros (só os que saem do padrão) e, se pedido, o chamado. Só valores da lista fechada. */
+const hrefDe = (opcoes: { id?: string | null; estado?: string; semFiltro?: boolean } = {}): string => {
+  const q = new URLSearchParams({ como: visao });
+  if (!opcoes.semFiltro) {
+    if (filtros.situacao !== 'todas') q.set('situacao', filtros.situacao);
+    if (filtros.ia !== 'todas') q.set('ia', filtros.ia);
+    if (filtros.resp !== 'todos') q.set('resp', filtros.resp);
+  }
+  const e = opcoes.estado ?? estado;
+  if (e !== 'normal') q.set('estado', e);
+  if (opcoes.id) q.set('chamado', opcoes.id);
+  return `${CAMINHO}?${q.toString()}${opcoes.id ? '#conversa' : ''}`;
+};
+const manter: Record<string, string> = { como: visao };
+if (filtros.situacao !== 'todas') manter.situacao = filtros.situacao;
+if (filtros.ia !== 'todas') manter.ia = filtros.ia;
+if (filtros.resp !== 'todos') manter.resp = filtros.resp;
+if (escolhido) manter.chamado = escolhido;
+
+const pilulas = Object.fromEntries(vocabulario.vocabulario.flatMap((v) => v.itens).map((i) => [i.chave, i]));
+const rotuloDe = (ops: Opcao[], v: string) => ops.find((o) => o.valor === v)?.rotulo ?? v;
+const ESTADOS_FAIXA = [
+  { valor: 'normal', rotulo: 'Normal' },
+  { valor: 'vazio', rotulo: 'Vazio' },
+  { valor: 'carregando', rotulo: 'Carregando' },
+  { valor: 'erro', rotulo: 'Erro' },
+  { valor: 'sem-permissao', rotulo: 'Sem permissão' },
+  { valor: 'conflito', rotulo: 'Conflito' },
+];
+const e = textos.estados;
+const textoDe = (k: 'vazio' | 'carregando' | 'erro' | 'sem-permissao' | 'conflito') => e[k] as { titulo: string; texto: string; codigo?: string };
+const QUEM = { cliente: 'Cliente', equipe: 'Equipe', interna: 'Equipe', sistema: 'Sistema' } as const;
+const blocoFila = estado === 'carregando' ? 'carregando' : estado === 'erro' ? 'erro' : estado === 'vazio' ? 'vazio' : null;
+const fichaDe = (c: Chamado) => [
+  { rotulo: 'Cliente', valor: c.cliente },
+  { rotulo: 'E-mail', valor: c.email },
+  { rotulo: 'Plano', valor: c.plano },
+  { rotulo: 'IA usada', valor: rotuloDe(dados.filtros.ia, c.ia) },
+  { rotulo: 'Canal', valor: c.canal },
+  { rotulo: 'Responsável', valor: rotuloDe(dados.filtros.resp, c.responsavel) },
+  { rotulo: 'Situação', pilula: pilulas[c.situacao] },
+  c.conta === 'sem-conta' ? { rotulo: 'Conta', valor: 'Sem conta ligada' } : { rotulo: 'Conta', pilula: pilulas[c.conta === 'suspensa' ? 'suspensa' : 'ativa'] },
+];
 ---
 
 <Equipe
   titulo="Chamados"
   decidir={[
-    'Sistema de chamados próprio (como aqui) ou um serviço pronto integrado?',
-    'O cliente abre chamado pelo Portal, por e-mail ou pelos dois?',
-    'Anexos: só imagem e PDF, até quantos MB? (risco F-04 no registro de segurança)',
-    'Situações do chamado: aberto, aguardando cliente, resolvido. Falta alguma?',
+    'Situações do chamado: as 5 do plano (Aberto, Em atendimento, Aguardando cliente, Resolvido, Fechado) e o filtro por situação. Falta alguma? Padrão: ficam as 5.',
+    'Anexos: só PNG, JPG ou PDF, até 5 MB e 3 por mensagem; o PDF só baixa, nunca abre na tela. Padrão: assim mesmo.',
+    'O Financeiro e o Admin também veem os chamados? Padrão: sim.',
+    'Chamado de conta suspensa: faixa de aviso para todos; o link para o pedido aparece só para o Financeiro e o Admin. Padrão: assim.',
   ]}
 >
-  <div class="grade">
-    <section class="cx" aria-labelledby="lista-t">
-      <h2 id="lista-t">Fila</h2>
-      <div class="tabela">
-        <table>
-          <thead><tr><th>#</th><th>Assunto</th><th>Situação</th></tr></thead>
-          <tbody>
-            {chamados.map((c) => (
-              <tr>
-                <td>{c.id}</td>
-                <td class="quebra">{c.assunto}<br /><span class="nota">{c.cliente} · {c.plano}</span></td>
-                <td><span class={c.situacao === 'Aberto' ? 'pilula alerta' : 'pilula neutra'}>{c.situacao}</span></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+  {!real && <BannerAmbiente estado={estado} caminho={CAMINHO} estados={ESTADOS_FAIXA} manter={manter} />}
+
+  {estado === 'sem-permissao' ? (
+    <section class="eq-bloco" aria-labelledby="ch-sp-t">
+      <h2 id="ch-sp-t">Chamados</h2>
+      <Estado id="ch-sp" tipo="sem-permissao" titulo={textoDe('sem-permissao').titulo} texto={textoDe('sem-permissao').texto} codigo={textoDe('sem-permissao').codigo} anunciar />
     </section>
-    <section class="cx" aria-labelledby="conv-t">
-      <h2 id="conv-t">#{atual.id} · {atual.assunto}</h2>
-      <p class="nota">{atual.cliente} · plano {atual.plano} · IA: {atual.ia} · <a href="/equipe/clientes">abrir a ficha</a></p>
-      <ol class="conv">
-        {conversa.map((m) => (
-          <li class={`msg ${m.quem}`}>
-            <span class="nota">{m.nome} · {m.quando}{m.quem === 'interna' && ' · nota interna, o cliente não vê'}</span>
-            <p>{m.texto}</p>
-          </li>
-        ))}
-      </ol>
-      <label class="sr-only" for="resposta">Resposta</label>
-      <textarea id="resposta" class="campo" rows="3" placeholder="Escrever resposta ao cliente"></textarea>
-      <div class="acoes">
-        <button class="bt principal" type="button" disabled>Responder</button>
-        <button class="bt" type="button" disabled>Nota interna</button>
-        <button class="bt" type="button" disabled>Marcar como resolvido</button>
-      </div>
-    </section>
-  </div>
+  ) : (
+    <>
+      <section class="eq-bloco" aria-labelledby="ch-fila" aria-busy={estado === 'carregando' ? 'true' : undefined}>
+        <h2 id="ch-fila">Fila de chamados</h2>
+        <form class="eq-filtro" method="get" action={CAMINHO} aria-label="Filtrar os chamados">
+          <input type="hidden" name="como" value={visao} />
+          {estado !== 'normal' && <input type="hidden" name="estado" value={estado} />}
+          <div class="eq-campo">
+            <label for="ch-f-situacao">Situação</label>
+            <select id="ch-f-situacao" name="situacao">
+              {dados.filtros.situacao.map((o) => <option value={o.valor} selected={o.valor === filtros.situacao}>{o.rotulo}</option>)}
+            </select>
+          </div>
+          <div class="eq-campo">
+            <label for="ch-f-ia">IA usada</label>
+            <select id="ch-f-ia" name="ia">
+              {dados.filtros.ia.map((o) => <option value={o.valor} selected={o.valor === filtros.ia}>{o.rotulo}</option>)}
+            </select>
+          </div>
+          <div class="eq-campo">
+            <label for="ch-f-resp">Responsável</label>
+            <select id="ch-f-resp" name="resp">
+              {dados.filtros.resp.map((o) => <option value={o.valor} selected={o.valor === filtros.resp}>{o.rotulo}</option>)}
+            </select>
+          </div>
+          <button type="submit" class="eq-bt">Filtrar</button>
+          {comFiltro && <a class="eq-bt" href={hrefDe({ semFiltro: true })}>Limpar filtros</a>}
+        </form>
+
+        {blocoFila === 'carregando' || blocoFila === 'erro' ? (
+          <Estado
+            id="ch-fila-est"
+            tipo={blocoFila}
+            titulo={textoDe(blocoFila).titulo}
+            texto={textoDe(blocoFila).texto}
+            codigo={textoDe(blocoFila).codigo}
+            repetir={blocoFila === 'erro' ? hrefDe({ estado: 'normal' }) : undefined}
+            anunciar={blocoFila !== 'carregando'}
+          />
+        ) : blocoFila === 'vazio' || filtrados.length === 0 ? (
+          <Estado id="ch-fila-est" tipo="vazio" titulo={textoDe('vazio').titulo} texto={textoDe('vazio').texto} />
+        ) : (
+          <>
+            <div class="eq-tab-wrap" role="region" aria-label="Rolagem: fila de chamados" tabindex="0">
+              <table class="eq-tab">
+                <caption>Fila de chamados, a espera mais longa primeiro</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Nº</th>
+                    <th scope="col">Cliente</th>
+                    <th scope="col">Assunto</th>
+                    <th scope="col">Situação</th>
+                    <th scope="col">IA</th>
+                    <th scope="col">Responsável</th>
+                    <th scope="col">Espera</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtrados.map((c) => {
+                    const p = pilulas[c.situacao];
+                    return (
+                      <tr>
+                        <td><a class="eq-id" href={hrefDe({ id: c.id })} aria-label={`Abrir o chamado ${c.id}`} aria-current={atual && c.id === atual.id ? 'true' : undefined}>{c.id}</a></td>
+                        <td>{c.cliente}</td>
+                        <td class="eq-livre">{c.assunto}</td>
+                        <td>{p ? <Pilula rotulo={p.rotulo} tom={p.tom} forma={p.forma} /> : c.situacao}</td>
+                        <td>{rotuloDe(dados.filtros.ia, c.ia)}</td>
+                        <td>{rotuloDe(dados.filtros.resp, c.responsavel)}</td>
+                        <td>{c.espera}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p class="eq-nota">Mostrando 1 a {filtrados.length} · até {LIMITE} por página, sem total exato.</p>
+          </>
+        )}
+      </section>
+
+      <section class="eq-bloco" id="conversa" aria-labelledby="ch-conv" aria-busy={estado === 'carregando' ? 'true' : undefined} data-eq-chamado>
+        {estado === 'carregando' ? (
+          <>
+            <h2 id="ch-conv">Conversa</h2>
+            <Estado id="ch-conv-est" tipo="carregando" titulo={textoDe('carregando').titulo} texto={textoDe('carregando').texto} />
+          </>
+        ) : !atual ? (
+          <>
+            <h2 id="ch-conv">Conversa</h2>
+            <Estado id="ch-conv-est" tipo="vazio" titulo="Nenhum chamado aberto na tela" texto="Escolha um número na fila para ler a conversa." />
+          </>
+        ) : (
+          <>
+            <h2 id="ch-conv">Chamado {atual.id}: {atual.assunto}</h2>
+
+            {atual.faixa && (
+              <div class="eq-ch-faixa" role="note" aria-label="Aviso sobre a conta">
+                <Pilula rotulo={atual.faixa.rotulo} tom="danger" forma="losango" />
+                <p>{atual.faixa.texto}</p>
+                {atual.faixa.link && <a class="eq-bt" href={comVisao(atual.faixa.link.href, visao)}>{atual.faixa.link.rotulo}</a>}
+              </div>
+            )}
+
+            <h3 class="eq-ch-sub" id="ch-ficha">Dados do chamado</h3>
+            <Ficha campos={fichaDe(atual)} rotuladoPor="ch-ficha" />
+
+            <div class="eq-acoes">
+              {atual.conta === 'sem-conta' ? (
+                <>
+                  <button type="button" class="eq-bt" disabled aria-describedby="ch-semconta">Abrir a ficha do cliente</button>
+                  <p class="eq-nota" id="ch-semconta">Sem conta: confirme a identidade antes de mexer em qualquer coisa. O e-mail não prova quem escreveu (F-13). Peça o e-mail do cadastro.</p>
+                </>
+              ) : (
+                <a class="eq-bt" href={comVisao('/equipe/clientes', visao)}>Abrir a ficha do cliente</a>
+              )}
+            </div>
+
+            <h3 class="eq-ch-sub" id="ch-msgs">Conversa</h3>
+            <ol class="eq-conv" aria-labelledby="ch-msgs">
+              {atual.mensagens.map((m) => (
+                <li>
+                  <article class="eq-ch-msg" data-quem={m.quem} aria-labelledby={`ch-m-${atual.id}-${m.id}`}>
+                    <p class="eq-ch-cab"><strong id={`ch-m-${atual.id}-${m.id}`}>{QUEM[m.quem]}: {m.nome}</strong><span>{m.quando}</span></p>
+                    {m.quem === 'interna' && <p class="eq-ch-interna">Nota interna (o cliente não vê)</p>}
+                    <p class="eq-ch-texto">{m.texto}</p>
+                    {m.anexos && m.anexos.length > 0 && (
+                      <ul class="eq-ch-anexos" aria-label="Anexos de exemplo">
+                        {m.anexos.map((a) => (
+                          <li>
+                            <span class="eq-livre">{a.nome} · {a.tipo} · {a.tamanho}</span>
+                            <button type="button" class="eq-bt" disabled aria-label={`Baixar ${a.nome} (exemplo, nada é baixado)`}>Baixar</button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </article>
+                </li>
+              ))}
+            </ol>
+
+            {estado === 'conflito' && (
+              <Estado id="ch-conv-conflito" tipo="conflito" titulo={textoDe('conflito').titulo} texto={textoDe('conflito').texto} codigo={textoDe('conflito').codigo} anunciar />
+            )}
+
+            <h3 class="eq-ch-sub" id="ch-resp">Responder</h3>
+            <form class="eq-ch-resp" data-eq-demo novalidate aria-labelledby="ch-resp">
+              <div class="eq-campo">
+                <label for="ch-pronta">Resposta pronta</label>
+                <select id="ch-pronta" data-eq-ch-pronta>
+                  {textos.respostasProntas.map((r) => <option value={r.chave} data-texto={r.texto}>{r.titulo}</option>)}
+                </select>
+              </div>
+              <div class="eq-acoes">
+                <button type="button" class="eq-bt" data-eq-ch-pronta-usar>Usar a resposta pronta</button>
+              </div>
+              <div class="eq-campo">
+                <label for="ch-texto">Mensagem</label>
+                <textarea id="ch-texto" name="texto" rows="6" maxlength={RESPOSTA_MAX} autocomplete="off" data-eq-ch-texto aria-describedby="ch-cont ch-anexo-regra ch-msg"></textarea>
+                <p class="eq-contador" id="ch-cont" data-eq-ch-contador>{textoContador(0)}</p>
+                <p class="eq-msg" id="ch-msg" data-eq-ch-msg aria-live="polite"></p>
+              </div>
+              <p class="eq-nota" id="ch-anexo-regra">{textos.anexos.regra}</p>
+              <div class="eq-acoes">
+                <button type="button" class="eq-bt principal" data-eq-ch-acao="responder" data-eq-ch-ok={textos.acoes.responder}>Responder</button>
+                <button type="button" class="eq-bt" data-eq-ch-acao="nota" data-eq-ch-ok={textos.acoes.nota}>Nota interna</button>
+                <button type="button" class="eq-bt" data-eq-ch-acao="resolver" data-eq-ch-ok={textos.acoes.resolver}>Marcar resolvido</button>
+              </div>
+            </form>
+            <ResultadoAcao ok={textos.resultados.ok} erro={textos.resultados.erro} />
+          </>
+        )}
+      </section>
+    </>
+  )}
 </Equipe>
 
-<style>
-  .conv {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    gap: 10px;
-  }
-  .msg {
-    padding: 10px 12px;
-    border-radius: 12px;
-    border: 1px solid var(--line);
-    display: grid;
-    gap: 4px;
-  }
-  .msg p {
-    margin: 0;
-  }
-  .msg.equipe {
-    background: color-mix(in srgb, var(--brand) 10%, transparent);
-  }
-  .msg.interna {
-    border-style: dashed;
-    background: color-mix(in srgb, #d98a00 10%, transparent);
-  }
-</style>
+<script>
+  import { iniciarDialogos } from '../../scripts/equipe/dialogo';
+  import { iniciarChamados } from '../../scripts/equipe/chamados';
+  // `iniciarDialogos` só serve ao "Dispensar" do resultado; esta tela não tem diálogo.
+  iniciarDialogos();
+  iniciarChamados();
+</script>

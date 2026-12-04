@@ -108,6 +108,8 @@ const MARCADORES = [
   'Dados de exemplo', 'Carla Mendes', 'Rafael Duarte', 'equipe-exemplo', 'src/equipe', 'componentes.json', 'exemplo.com.br', 'alert(1)',
   'Bruno Tavares', 'Cecília Prado', 'eq-aviso-sessao', 'Simular aviso', 'equipe-papel',
   'EXEMPLO-AAAA-01', 'Esperando resposta há mais tempo', 'Tiago Lacerda', 'inicio-estados', 'area-suporte', 'Passou de 1 dia útil', 'Guardei os códigos', 'Quadro de exemplo', 'Estados do exemplo', 'ent-qr',
+  // Tela 5 (Chamados): página, dados por visão e texto comum não podem ir para o dist/.
+  'Nota interna (o cliente não vê)', 'chamados-textos', 'Vítor Almeida', 'Fila de chamados', 'confirme a identidade antes', 'Remetente sem conta',
 ];
 
 function arquivosDe(dir: string): string[] {

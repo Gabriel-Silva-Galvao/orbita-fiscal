@@ -2,11 +2,10 @@
 // A parte que sobe o `astro dev` fica em scripts/testes-equipe/equipe-dev.test.ts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ler } from './equipe-util.ts';
+import { ler, semComentarios } from './equipe-util.ts';
 
 const PAGINA = 'src/equipe/paginas/entrar.astro';
 const dados = JSON.parse(ler('src/equipe/dados/comum/entrar.json'));
-const semComentarios = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--[\s\S]*?-->/g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
 
 test('entrar: a mensagem de erro é uma só e os três casos não têm texto próprio', () => {
   assert.equal(dados.erroUnico, 'E-mail, senha ou código incorretos.');

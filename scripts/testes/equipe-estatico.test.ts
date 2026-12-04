@@ -1,7 +1,7 @@
 // Varredura estática das telas da equipe (PLAN-011, §8 e §9 item 1). Rodar: npm run test:site
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ler, listar } from './equipe-util.ts';
+import { ler, listar, semComentarios } from './equipe-util.ts';
 
 const PAGINAS = listar('src/equipe/paginas', /\.astro$/);
 const ARQUIVOS = [
@@ -15,7 +15,6 @@ const ARQUIVOS = [
 // do PLAN-011 e então saem desta lista. Cada exceção abaixo vale só para estes arquivos.
 const LEGADO = new Set([
   'src/equipe/paginas/admin/auditoria.astro',
-  'src/equipe/paginas/chamados.astro',
   'src/equipe/paginas/clientes.astro',
   'src/equipe/paginas/entrar.astro',
   'src/equipe/paginas/admin/painel.astro',
@@ -26,7 +25,6 @@ const LEGADO = new Set([
 const NOVOS = ARQUIVOS.filter((f) => !LEGADO.has(f));
 
 /** Remove comentários de bloco/HTML/linha de um fonte antes das varreduras de API (o texto de comentário não executa). */
-const semComentarios = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--[\s\S]*?-->/g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
 
 const conta = (t: string, re: RegExp) => (t.match(re) ?? []).length;
 
@@ -62,9 +60,10 @@ test('chamadas de rede nos arquivos legado ficam no baseline (nenhuma nova)', ()
 
 test('equipe-api.ts é importado só pelos arquivos que já o importavam (Equipe.astro e entrar.astro)', () => {
   const importadores = ARQUIVOS.filter((f) => /equipe-api/.test(semComentarios(ler(f)).replace(/^\s*\*.*$/gm, '')));
-  // EXCEÇÃO (tela 4): index.astro importa só `modoReal` para escolher o JSON da visão antes de a moldura renderizar
-  // (mesma regra do layout, via `visaoDaRequisicao`). O teste de equipe-inicio.test.ts confere que é o único nome importado.
-  assert.deepEqual(importadores.sort(), ['src/equipe/paginas/entrar.astro', 'src/equipe/paginas/index.astro', 'src/layouts/Equipe.astro']);
+  // EXCEÇÃO (telas 4 e 5): index.astro e chamados.astro importam só `modoReal` para escolher o JSON da visão antes de a moldura
+  // renderizar (mesma regra do layout, via `visaoDaRequisicao`). Os testes equipe-inicio.test.ts e equipe-chamados.test.ts
+  // conferem que é o único nome importado.
+  assert.deepEqual(importadores.sort(), ['src/equipe/paginas/chamados.astro', 'src/equipe/paginas/entrar.astro', 'src/equipe/paginas/index.astro', 'src/layouts/Equipe.astro']);
 });
 
 test('arquivos novos não têm URL externa https?://', () => {
@@ -83,10 +82,10 @@ test('arquivos novos não têm cor hexadecimal (cores vêm de var(--...); hex s�
   for (const f of NOVOS) assert.deepEqual(ler(f).match(RE_HEX) ?? [], [], `${f}: hex de cor`);
 });
 
-// EXCEÇÃO (legado): #d98a00 (âmbar do protótipo) só em chamados.astro (a moldura já usa --warn), trocado por token na tela 5.
-test('arquivos legado: único hex é o âmbar #d98a00 do protótipo', () => {
+// A exceção do âmbar #d98a00 (chamados.astro) acabou na tela 5: nenhum arquivo legado tem cor hexadecimal.
+test('arquivos legado: nenhum tem cor hexadecimal (o âmbar #d98a00 saiu com a tela 5)', () => {
   const hex = [...LEGADO].flatMap((f) => (ler(f).match(/#[0-9a-fA-F]{6}\b/g) ?? []).map((h) => `${f} ${h.toLowerCase()}`));
-  assert.deepEqual(hex.sort(), ['src/equipe/paginas/chamados.astro #d98a00']);
+  assert.deepEqual(hex.sort(), []);
 });
 
 test('cada página nova tem exatamente um <h1', () => {
@@ -208,8 +207,6 @@ function violacoesLegado(): string[] {
 const LEGADO_CONHECIDO: Record<string, number> = {
   'src/equipe/paginas/admin/auditoria.astro: table sem caption/aria-label': 1,
   'src/equipe/paginas/admin/auditoria.astro: th sem scope': 5,
-  'src/equipe/paginas/chamados.astro: table sem caption/aria-label': 1,
-  'src/equipe/paginas/chamados.astro: th sem scope': 3,
   'src/equipe/paginas/clientes.astro: table sem caption/aria-label': 1,
   'src/equipe/paginas/clientes.astro: th sem scope': 3,
   'src/equipe/paginas/admin/seguranca.astro: table sem caption/aria-label': 1,
@@ -241,11 +238,8 @@ test('tela 2: a chave antiga equipe-papel não existe em lugar nenhum de src/ da
   for (const f of [...ARQUIVOS, ...MOLDURA]) assert.doesNotMatch(ler(f), /equipe-papel|data-papel-sel/, `${f}: restou o papel no navegador`);
 });
 
-test('tela 2: nenhum arquivo da equipe tem #d98a00, exceto chamados.astro (legado, tela 5)', () => {
-  for (const f of ARQUIVOS) {
-    if (f === 'src/equipe/paginas/chamados.astro') continue;
-    assert.doesNotMatch(ler(f), /#d98a00/i, `${f}: âmbar fora de token`);
-  }
+test('tela 2 e 5: nenhum arquivo da equipe tem #d98a00 (sem exceção desde a tela 5)', () => {
+  for (const f of ARQUIVOS) assert.doesNotMatch(ler(f), /#d98a00/i, `${f}: âmbar fora de token`);
   assert.doesNotMatch(ler('src/styles/equipe.css').replace(/--warn:[^;]*;/g, ''), /#d98a00/i);
 });
 
@@ -306,5 +300,20 @@ test('tela 2: nenhuma página usa a moldura com papéis ou "pagina" na mão (a f
     const t = ler(f);
     if (!/layouts\/Equipe\.astro/.test(t)) continue;
     assert.doesNotMatch(t, /\bpapeis=|\bpagina=/, `${f}: papéis fora de rotas.mjs`);
+  }
+});
+
+// Regressão (tela 5): um glob entre aspas com "/*" não pode esconder o resto do arquivo das varreduras.
+test('semComentarios: glob entre aspas não abre comentário; comentários de verdade saem', () => {
+  const t = "const a = import.meta.glob('../d/*/x.json');\nfetch('/proibido');\n/* bloco */ const b = 1; // linha\n<!-- html -->";
+  const s = semComentarios(t);
+  assert.ok(s.includes("fetch('/proibido')"), 'código depois do glob sumiu');
+  assert.ok(s.includes("'../d/*/x.json'"));
+  assert.ok(!s.includes('bloco') && !s.includes('linha') && !s.includes('html'));
+  for (const f of ['src/layouts/Equipe.astro', 'src/equipe/paginas/index.astro', 'src/equipe/paginas/chamados.astro']) {
+    const bruto = ler(f);
+    // O fim do arquivo (fora de comentário) tem de continuar visível depois da limpeza.
+    const ultima = bruto.trimEnd().split('\n').pop()!.trim();
+    assert.ok(semComentarios(bruto).includes(ultima), `${f}: a limpeza engoliu o fim do arquivo`);
   }
 });

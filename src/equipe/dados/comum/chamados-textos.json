@@ -1,0 +1,57 @@
+{
+  "aviso": "Textos fixos da tela Chamados (iguais para as três visões).",
+  "estados": {
+    "vazio": {
+      "titulo": "Nenhum chamado na fila",
+      "texto": "Não há chamado para este filtro. Limpe os filtros ou espere um chamado novo e use Atualizar."
+    },
+    "carregando": {
+      "titulo": "Carregando os chamados",
+      "texto": "Buscando a fila e a conversa."
+    },
+    "erro": {
+      "titulo": "Não foi possível carregar a fila",
+      "texto": "Tente de novo; se repetir, avise o Admin com o código.",
+      "codigo": "E-5032"
+    },
+    "sem-permissao": {
+      "titulo": "Seu papel não abre os chamados",
+      "texto": "No sistema real a API responde 403 e a tentativa fica na auditoria.",
+      "codigo": "acesso_negado"
+    },
+    "conflito": {
+      "titulo": "Outra pessoa respondeu antes",
+      "texto": "A conversa mudou enquanto você escrevia. Leia a resposta nova e confira antes de enviar a sua.",
+      "codigo": "ja_respondido"
+    }
+  },
+  "respostasProntas": [
+    {
+      "chave": "instalar",
+      "titulo": "Instalar no Claude do computador",
+      "texto": "Olá! Para instalar no Claude do computador, abra Configurações, Conectores e cole o endereço que aparece no Portal, em Conta, Plugin. Se travar em algum passo, me diga em qual."
+    },
+    {
+      "chave": "fatura",
+      "titulo": "Onde ver a fatura",
+      "texto": "Olá! A fatura fica no Portal, em Conta, Plano e pagamento. Se não aparecer, me diga o mês que você procura."
+    },
+    {
+      "chave": "identidade",
+      "titulo": "Confirmar a identidade (chamado sem conta)",
+      "texto": "Olá! Pelo e-mail eu não mudo nada na conta. Para continuar, responda com o e-mail do cadastro na Órbita, ou faça a mudança você mesmo no Portal."
+    }
+  ],
+  "anexos": {
+    "regra": "Anexos: só PNG, JPG ou PDF, até 5 MB cada e 3 por mensagem. O arquivo baixa; o PDF nunca abre dentro desta tela."
+  },
+  "acoes": {
+    "responder": "Exemplo: a resposta ao cliente foi registrada na conversa. Nada foi enviado.",
+    "nota": "Exemplo: a nota interna foi registrada. O cliente não vê. Nada foi salvo.",
+    "resolver": "Exemplo: o chamado foi marcado como resolvido. Nada foi alterado."
+  },
+  "resultados": {
+    "ok": "Exemplo de resultado: resposta registrada na auditoria (linha 4830).",
+    "erro": "Exemplo de erro: não foi possível registrar a resposta. Código E-4102. Tente de novo."
+  }
+}

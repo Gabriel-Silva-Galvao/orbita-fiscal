@@ -1097,3 +1097,90 @@
 .eq .eq-atualiza form {
   margin: 0;
 }
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * Chamados (PLAN-011, tela 5): conversa, nota interna, faixa da conta e anexos de exemplo. Só tokens.
+ * A nota interna nunca depende de cor: borda tracejada e o texto "Nota interna (o cliente não vê)".
+ * ---------------------------------------------------------------------------------------------------------------- */
+.eq .eq-conv {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.eq .eq-ch-msg {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+}
+.eq .eq-ch-msg[data-quem='equipe'] {
+  border-left: 4px solid var(--brand);
+}
+.eq .eq-ch-msg[data-quem='interna'] {
+  border: 2px dashed var(--line-strong);
+  background: var(--surface);
+}
+.eq .eq-ch-msg[data-quem='sistema'] {
+  border-style: dotted;
+}
+.eq .eq-ch-msg p {
+  margin: 0;
+}
+.eq .eq-ch-cab {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  color: var(--mute);
+  font-size: 0.8125rem;
+}
+.eq .eq-ch-cab strong {
+  color: var(--ink);
+}
+.eq .eq-ch-interna {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.eq .eq-ch-texto {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.eq .eq-ch-anexos {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.eq .eq-ch-anexos li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.eq .eq-ch-faixa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--line-strong);
+  border-left: 4px solid var(--danger);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.eq .eq-ch-faixa p {
+  margin: 0;
+}
+.eq .eq-ch-sub {
+  margin: 4px 0 0;
+  font: 600 0.9375rem/1.3333 var(--font-body);
+}
+.eq .eq-ch-resp {
+  display: grid;
+  gap: 12px;
+}

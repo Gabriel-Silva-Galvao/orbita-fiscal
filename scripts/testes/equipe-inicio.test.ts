@@ -1,15 +1,20 @@
 // Tela 4, Início do suporte (PLAN-011): varredura estática e dados por visão. Rodar: npm run test:site
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ler, listar, caminhosDeChaves, VISOES } from './equipe-util.ts';
+import { ler, listar, caminhosDeChaves, VISOES, semComentarios } from './equipe-util.ts';
 import { visaoDaRequisicao } from '../../src/scripts/equipe/visao.ts';
 
 const PAGINA = 'src/equipe/paginas/index.astro';
-const semComentarios = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--[\s\S]*?-->/g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
 const dados = (v: string) => JSON.parse(ler(`src/equipe/dados/area-suporte/${v}/inicio.json`));
 
 test('tela 4: há um inicio.json por visão e só esses', () => {
-  assert.deepEqual(listar('src/equipe/dados/area-suporte', /\.json$/), VISOES.map((v) => `src/equipe/dados/area-suporte/${v}/inicio.json`).sort());
+  // Lista fechada de TODOS os arquivos da pasta: cada tela que acrescentar dados por visão entra aqui (tela 5: chamados.json).
+  // Um JSON a mais sem teste dele falha aqui.
+  const POR_VISAO = ['chamados.json', 'inicio.json'];
+  assert.deepEqual(
+    listar('src/equipe/dados/area-suporte'),
+    VISOES.flatMap((v) => POR_VISAO.map((a) => `src/equipe/dados/area-suporte/${v}/${a}`)).sort(),
+  );
 });
 
 test('tela 4: o JSON do suporte não tem a chave "reembolsos" nem a contagem (nem texto de reembolso)', () => {

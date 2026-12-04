@@ -518,3 +518,132 @@ test('início: o estado e a visão se mantêm no seletor e no formulário Atuali
   assert.match(h, /<input type="hidden" name="estado" value="erro"/);
   assert.match(h, /href="\/equipe\?como=admin"[^>]*>Tentar de novo/);
 });
+
+// ---- Tela 5: Chamados -------------------------------------------------------------------------------------------------
+
+// O dev do Astro põe data-astro-source-* em todo elemento; as conferências de marcação olham o HTML sem eles.
+const limpo = (h: string) => h.replace(/\sdata-astro-(?:source-file|source-loc|cid-[a-z0-9]+)(?:="[^"]*")?/g, '');
+const htmlL = async (caminho: string) => limpo(await html(caminho));
+const idsDaFila = (h: string) => [...h.matchAll(/aria-label="Abrir o chamado (\d+)"/g)].map((m) => m[1]);
+const mainDe = (h: string) => h.slice(h.indexOf('<main'), h.indexOf('</main>'));
+
+test('chamados: o texto hostil do cliente aparece LITERAL (escapado) e nunca como marcação ou link', async () => {
+  for (const v of ['suporte', 'financeiro', 'admin']) {
+    const h = await htmlL(`/equipe/chamados?como=${v}&chamado=1044`);
+    assert.ok(h.includes('&lt;script&gt;alert(1)&lt;/script&gt;'), `${v}: <script> não está escapado`);
+    assert.ok(!h.includes('<script>alert(1)</script>'), `${v}: <script> do cliente virou marcação`);
+    assert.ok(h.includes('&quot;&gt;&lt;img src=x onerror=alert(1)&gt;'), `${v}: <img onerror> não está escapado`);
+    assert.ok(!/<img[^>]*onerror/i.test(h), `${v}: <img onerror> virou elemento`);
+    assert.ok(h.includes('[abrir o chamado](javascript:alert(1))'), `${v}: texto com javascript: sumiu`);
+    assert.ok(!/href="javascript:/i.test(h), `${v}: link javascript:`);
+    assert.ok(h.includes('Texto estranho na resposta &lt;b&gt;x&lt;/b&gt;'), `${v}: assunto hostil não está escapado`);
+    assert.ok(!/<b>x<\/b>/.test(h), `${v}: <b> do cliente virou marcação`);
+  }
+});
+
+test('chamados: nota interna marcada por TEXTO, na lista de mensagens (<ol> de <article>), com rótulo e contador de 5.000', async () => {
+  const h = await htmlL('/equipe/chamados?como=suporte&chamado=1044');
+  const main = mainDe(h);
+  assert.ok(main.includes('Nota interna (o cliente não vê)'));
+  assert.match(main, /<ol class="eq-conv"[^>]*>[\s\S]*<li>\s*<article class="eq-ch-msg" data-quem="cliente"/);
+  assert.match(main, /<article class="eq-ch-msg" data-quem="interna"[^>]*>[\s\S]*?<p class="eq-ch-interna">Nota interna \(o cliente não vê\)<\/p>/);
+  assert.match(main, /<label for="ch-texto">Mensagem<\/label>/);
+  assert.match(main, /<textarea id="ch-texto"[^>]*maxlength="5000"/);
+  assert.ok(main.includes('0/5.000'));
+  for (const rot of ['Responder', 'Nota interna', 'Marcar resolvido']) assert.match(main, new RegExp(`<button[^>]*type="button"[^>]*>${rot}</button>`));
+  assert.match(main, /aria-live="polite"[^>]*data-eq-resultados|data-eq-resultados[^>]*>/);
+});
+
+test('chamados: anexo é só um item de exemplo "Baixar" desabilitado; nada de iframe, object ou embed; sem PDF aberto', async () => {
+  const h = await htmlL('/equipe/chamados?como=suporte&chamado=1040');
+  assert.ok(h.includes('nota-fiscal-1040.pdf · PDF · 212 KB'));
+  assert.match(h, /<button[^>]*disabled[^>]*aria-label="Baixar nota-fiscal-1040.pdf \(exemplo, nada é baixado\)"[^>]*>Baixar<\/button>|<button[^>]*aria-label="Baixar nota-fiscal-1040.pdf[^"]*"[^>]*disabled[^>]*>Baixar<\/button>/);
+  assert.ok(!/<(iframe|object|embed)[\s>]/i.test(mainDe(h)));
+  assert.ok(mainDe(h).includes('PDF nunca abre'));
+});
+
+test('chamados: filtros em lista fechada espelhados na URL; "Sem responsável" é filtro; lixo vira o padrão e nada é ecoado', async () => {
+  assert.deepEqual(idsDaFila(await htmlL('/equipe/chamados?como=suporte')), ['1041', '1040', '1039', '1043', '1044', '1038', '1030']);
+  assert.deepEqual(idsDaFila(await htmlL('/equipe/chamados?como=suporte&situacao=aberto')), ['1040', '1043', '1044']);
+  assert.deepEqual(idsDaFila(await htmlL('/equipe/chamados?como=suporte&resp=sem')), ['1040', '1043', '1044']);
+  assert.deepEqual(idsDaFila(await htmlL('/equipe/chamados?como=suporte&situacao=aberto&ia=gemini')), ['1044']);
+  const um = await htmlL('/equipe/chamados?como=suporte&situacao=aberto&ia=gemini');
+  assert.match(um, /Mostrando 1 a 1 · até 50 por página, sem total exato/);
+  assert.match(um, /<option value="aberto" selected/);
+  assert.match(um, /href="\/equipe\/chamados\?como=suporte&#38;situacao=aberto&#38;ia=gemini&#38;chamado=1044#conversa"|href="\/equipe\/chamados\?como=suporte&amp;situacao=aberto&amp;ia=gemini&amp;chamado=1044#conversa"/);
+  assert.ok(um.includes('Limpar filtros'));
+  for (const lixo of ['situacao=%3Cscript%3Ealert(7777)%3C/script%3E&ia=zzzqq&resp=__proto__', 'situacao=ABERTO&ia=&resp=constructor', 'chamado=9999&situacao[]=x']) {
+    const r = await pegar(`/equipe/chamados?como=suporte&${lixo}`);
+    const h = limpo(await r.text());
+    assert.equal(r.status, 200, lixo);
+    assert.deepEqual(idsDaFila(h), ['1041', '1040', '1039', '1043', '1044', '1038', '1030'], `${lixo}: filtro de lixo deveria virar o padrão`);
+    for (const eco of ['7777', 'zzzqq', '__proto__', 'constructor', '9999']) assert.ok(!h.includes(eco), `${lixo}: "${eco}" foi ecoado`);
+    assert.ok(!h.includes('Limpar filtros'));
+  }
+});
+
+test('chamados: a tabela segue a Tabela (caption, th scope, primeira coluna é o link) e há um só <h1>', async () => {
+  const h = await htmlL('/equipe/chamados?como=financeiro');
+  const main = mainDe(h);
+  assert.match(main, /<caption>Fila de chamados, a espera mais longa primeiro<\/caption>/);
+  const ths = main.match(/<th[\s>][^>]*>/g) ?? [];
+  assert.equal(ths.length, 7);
+  for (const th of ths) assert.match(th, /scope="col"/);
+  assert.match(main, /<tbody>\s*<tr>\s*<td><a class="eq-id"/);
+  assert.equal((h.match(/<h1[\s>]/g) ?? []).length, 1);
+});
+
+test('chamados por visão: o Suporte não tem o pedido de reembolso no HTML; Financeiro e Admin têm o link na conta suspensa', async () => {
+  const sup = await htmlL('/equipe/chamados?como=suporte&chamado=1041');
+  assert.ok(sup.includes('Conta suspensa'));
+  assert.ok(sup.includes('O acesso ao plugin está pausado nesta conta'));
+  assert.ok(!sup.includes('/equipe/reembolsos'), 'link do pedido no HTML do suporte');
+  assert.ok(!/reembolso/i.test(mainDe(sup)), 'a palavra reembolso no conteúdo do suporte');
+  for (const v of ['financeiro', 'admin']) {
+    const h = await htmlL(`/equipe/chamados?como=${v}&chamado=1041`);
+    assert.ok(h.includes('Reembolso em análise'), v);
+    assert.match(h, new RegExp(`<a class="eq-bt" href="/equipe/reembolsos\\?como=${v}">Abrir o pedido de reembolso</a>`));
+  }
+});
+
+test('chamados: chamado "sem conta" tem a ação na conta desabilitada com o texto "confirme a identidade antes" (F-13)', async () => {
+  const h = await htmlL('/equipe/chamados?como=suporte&chamado=1043');
+  const main = mainDe(h);
+  assert.match(main, /<button[^>]*type="button"[^>]*disabled[^>]*aria-describedby="ch-semconta"[^>]*>Abrir a ficha do cliente<\/button>|<button[^>]*disabled[^>]*aria-describedby="ch-semconta"[^>]*>Abrir a ficha do cliente<\/button>/);
+  assert.match(main, /id="ch-semconta"[^>]*>[^<]*confirme a identidade antes[^<]*F-13/);
+  assert.ok(main.includes('Sem conta ligada'));
+  const normal = await htmlL('/equipe/chamados?como=suporte&chamado=1040');
+  assert.match(normal, /<a class="eq-bt" href="\/equipe\/clientes\?como=suporte">Abrir a ficha do cliente<\/a>/);
+});
+
+test('chamados: cada ?estado= renderiza 200 com um só <h1>; erro na fila, conflito na conversa; lixo = normal', async () => {
+  for (const e of ['normal', 'vazio', 'carregando', 'erro', 'sem-permissao', 'conflito']) {
+    const r = await pegar(`/equipe/chamados?estado=${e}`);
+    const h = limpo(await r.text());
+    assert.equal(r.status, 200, e);
+    assert.equal((h.match(/<h1[\s>]/g) ?? []).length, 1, `${e}: h1`);
+    const main = mainDe(h);
+    if (e === 'normal') assert.ok(/<table/.test(main) && main.includes('<textarea'));
+    if (e === 'vazio') assert.ok(main.includes('Nenhum chamado na fila') && !/<table/.test(main) && !main.includes('<textarea'));
+    if (e === 'carregando') assert.ok(/aria-busy="true"/.test(main) && !/<table/.test(main) && !main.includes('<textarea'));
+    if (e === 'erro') assert.ok(main.includes('E-5032') && main.includes('Tentar de novo') && !/<table/.test(main) && main.includes('<textarea'));
+    if (e === 'conflito') assert.ok(main.includes('ja_respondido') && /<table/.test(main) && main.includes('<textarea'));
+    if (e === 'sem-permissao') assert.ok(main.includes('acesso_negado') && !/<table/.test(main) && !main.includes('<textarea'));
+  }
+  const normal = await htmlL('/equipe/chamados');
+  for (const lixo of ['xyz', '%3Cscript%3Ealert(1)%3C/script%3E', '__proto__', '']) {
+    const h = await htmlL(`/equipe/chamados?estado=${lixo}`);
+    assert.ok(!h.includes('<script>alert(1)'));
+    assert.equal(h.includes('<table'), normal.includes('<table'));
+  }
+});
+
+test('chamados: o estado, a visão e os filtros se mantêm no seletor de estado e no formulário; não há âmbar fora de token', async () => {
+  const h = await htmlL('/equipe/chamados?como=admin&estado=erro&situacao=aberto');
+  assert.match(h, /<input type="hidden" name="como" value="admin"/);
+  assert.match(h, /<input type="hidden" name="estado" value="erro"/);
+  assert.match(h, /href="\/equipe\/chamados\?como=admin&#38;situacao=aberto"[^>]*>Tentar de novo|href="\/equipe\/chamados\?como=admin&amp;situacao=aberto"[^>]*>Tentar de novo/);
+  assert.ok(!/d98a00/i.test(h));
+  const inline = [...h.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  for (const s of inline) assert.ok(!/chamado|alert\(1\)/.test(s), 'script inline nosso na tela de chamados');
+});

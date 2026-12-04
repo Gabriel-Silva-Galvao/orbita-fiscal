@@ -7,6 +7,23 @@ export const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 
 export const ler = (rel: string): string => readFileSync(path.resolve(RAIZ, rel), 'utf8');
 
+/**
+ * Tira comentários (`/* *\/`, `//` de linha e `<!-- -->`) para as varreduras estáticas.
+ * Antes, `/*` e `//` dentro de texto entre aspas numa só linha são protegidos: um glob como `'../dados/*\/inicio.json'`
+ * não pode abrir um "comentário" que engole o resto do arquivo e esconde código das varreduras (achado na tela 5).
+ */
+export function semComentarios(t: string): string {
+  const MARCA_BLOCO = '\u0000B';
+  const MARCA_LINHA = '\u0000L';
+  const protegido = t.replace(/'[^'\n]*'|"[^"\n]*"|`[^`\n]*`/g, (s) => s.replaceAll('/*', MARCA_BLOCO).replaceAll('//', MARCA_LINHA));
+  return protegido
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/(^|[^:])\/\/[^\n]*/g, '$1')
+    .replaceAll(MARCA_BLOCO, '/*')
+    .replaceAll(MARCA_LINHA, '//');
+}
+
 /** Lista arquivos (caminho relativo à raiz, com "/") sob `rel` cujo nome casa `ext`. Aceita arquivo único. */
 export function listar(rel: string, ext: RegExp = /./): string[] {
   const abs = path.resolve(RAIZ, rel);

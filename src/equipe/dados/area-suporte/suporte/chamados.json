@@ -1,0 +1,324 @@
+{
+  "aviso": "Dados fictícios para a revisão visual. Nomes, e-mails (@exemplo.com.br) e ids não pertencem a ninguém. O texto do cliente aparece só como texto. O que a visão não vê nem existe neste arquivo.",
+  "filtros": {
+    "situacao": [
+      {
+        "valor": "todas",
+        "rotulo": "Todas"
+      },
+      {
+        "valor": "aberto",
+        "rotulo": "Aberto"
+      },
+      {
+        "valor": "em_atendimento",
+        "rotulo": "Em atendimento"
+      },
+      {
+        "valor": "aguardando",
+        "rotulo": "Aguardando cliente"
+      },
+      {
+        "valor": "resolvido",
+        "rotulo": "Resolvido"
+      },
+      {
+        "valor": "fechado",
+        "rotulo": "Fechado"
+      }
+    ],
+    "ia": [
+      {
+        "valor": "todas",
+        "rotulo": "Todas"
+      },
+      {
+        "valor": "claude",
+        "rotulo": "Claude"
+      },
+      {
+        "valor": "chatgpt",
+        "rotulo": "ChatGPT"
+      },
+      {
+        "valor": "copilot",
+        "rotulo": "Copilot"
+      },
+      {
+        "valor": "gemini",
+        "rotulo": "Gemini"
+      },
+      {
+        "valor": "nao",
+        "rotulo": "Não informada"
+      }
+    ],
+    "resp": [
+      {
+        "valor": "todos",
+        "rotulo": "Todos"
+      },
+      {
+        "valor": "sem",
+        "rotulo": "Sem responsável"
+      },
+      {
+        "valor": "cecilia",
+        "rotulo": "Cecília Prado"
+      },
+      {
+        "valor": "bruno",
+        "rotulo": "Bruno Tavares"
+      }
+    ]
+  },
+  "chamados": [
+    {
+      "id": "1041",
+      "assunto": "Plugin parou de responder",
+      "cliente": "Helena Barros",
+      "email": "helena.barros@exemplo.com.br",
+      "plano": "Prata",
+      "ia": "claude",
+      "situacao": "aguardando",
+      "responsavel": "cecilia",
+      "canal": "Portal",
+      "conta": "suspensa",
+      "espera": "2 dias 1 h",
+      "esperaMin": 2910,
+      "faixa": {
+        "rotulo": "Conta suspensa",
+        "texto": "O acesso ao plugin está pausado nesta conta. Dúvidas de cobrança vão para o Financeiro."
+      },
+      "mensagens": [
+        {
+          "id": "m1",
+          "quem": "cliente",
+          "nome": "Helena Barros",
+          "quando": "02/12/2026 09:12",
+          "texto": "Desde ontem o plugin não responde mais no Claude. Já reiniciei o programa e não adiantou."
+        },
+        {
+          "id": "m2",
+          "quem": "equipe",
+          "nome": "Cecília Prado",
+          "quando": "02/12/2026 10:40",
+          "texto": "Olá, Helena! Vi que o acesso está pausado na sua conta. Você mexeu em algo no plano ontem?"
+        },
+        {
+          "id": "m3",
+          "quem": "interna",
+          "nome": "Cecília Prado",
+          "quando": "02/12/2026 10:42",
+          "texto": "Conta suspensa. Conferir com quem cuida da cobrança antes de prometer prazo."
+        }
+      ]
+    },
+    {
+      "id": "1040",
+      "assunto": "Nota fiscal com CNPJ errado",
+      "cliente": "Escritório Lima",
+      "email": "lima.contato@exemplo.com.br",
+      "plano": "Ouro",
+      "ia": "chatgpt",
+      "situacao": "aberto",
+      "responsavel": "sem",
+      "canal": "Portal",
+      "conta": "normal",
+      "espera": "1 dia 3 h",
+      "esperaMin": 1620,
+      "mensagens": [
+        {
+          "id": "m1",
+          "quem": "cliente",
+          "nome": "Escritório Lima",
+          "quando": "03/12/2026 09:05",
+          "texto": "A nota fiscal saiu com o CNPJ de outra empresa. Como corrijo?",
+          "anexos": [
+            {
+              "nome": "nota-fiscal-1040.pdf",
+              "tipo": "PDF",
+              "tamanho": "212 KB"
+            },
+            {
+              "nome": "captura-tela.png",
+              "tipo": "PNG",
+              "tamanho": "184 KB"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "1039",
+      "assunto": "Resposta sem a fonte do julgado",
+      "cliente": "Paulo Reis",
+      "email": "paulo.reis@exemplo.com.br",
+      "plano": "Bronze",
+      "ia": "copilot",
+      "situacao": "em_atendimento",
+      "responsavel": "cecilia",
+      "canal": "Portal",
+      "conta": "normal",
+      "espera": "5 h",
+      "esperaMin": 300,
+      "mensagens": [
+        {
+          "id": "m1",
+          "quem": "cliente",
+          "nome": "Paulo Reis",
+          "quando": "04/12/2026 08:30",
+          "texto": "A resposta veio sem a fonte do julgado. Isso é normal?"
+        },
+        {
+          "id": "m2",
+          "quem": "equipe",
+          "nome": "Cecília Prado",
+          "quando": "04/12/2026 09:10",
+          "texto": "Olá, Paulo. Não é o esperado: toda resposta deve trazer a fonte. Pode me mandar a pergunta que você fez?"
+        }
+      ]
+    },
+    {
+      "id": "1043",
+      "assunto": "Quero trocar o e-mail da minha conta",
+      "cliente": "Remetente sem conta",
+      "email": "visitante@exemplo.com.br",
+      "plano": null,
+      "ia": "nao",
+      "situacao": "aberto",
+      "responsavel": "sem",
+      "canal": "E-mail",
+      "conta": "sem-conta",
+      "espera": "3 h",
+      "esperaMin": 180,
+      "mensagens": [
+        {
+          "id": "m1",
+          "quem": "sistema",
+          "nome": "Sistema",
+          "quando": "04/12/2026 10:25",
+          "texto": "Chamado aberto por e-mail. O remetente não tem conta ligada."
+        },
+        {
+          "id": "m2",
+          "quem": "cliente",
+          "nome": "visitante@exemplo.com.br",
+          "quando": "04/12/2026 10:25",
+          "texto": "Oi, preciso trocar o e-mail da conta para outro. Podem fazer por aqui?"
+        }
+      ]
+    },
+    {
+      "id": "1044",
+      "assunto": "Texto estranho na resposta <b>x</b>",
+      "cliente": "Vítor Almeida",
+      "email": "vitor.almeida@exemplo.com.br",
+      "plano": "Bronze",
+      "ia": "gemini",
+      "situacao": "aberto",
+      "responsavel": "sem",
+      "canal": "Portal",
+      "conta": "normal",
+      "espera": "20 min",
+      "esperaMin": 20,
+      "mensagens": [
+        {
+          "id": "m1",
+          "quem": "cliente",
+          "nome": "Vítor Almeida",
+          "quando": "04/12/2026 13:40",
+          "texto": "<script>alert(1)</script>"
+        },
+        {
+          "id": "m2",
+          "quem": "cliente",
+          "nome": "Vítor Almeida",
+          "quando": "04/12/2026 13:41",
+          "texto": "\"><img src=x onerror=alert(1)>"
+        },
+        {
+          "id": "m3",
+          "quem": "cliente",
+          "nome": "Vítor Almeida",
+          "quando": "04/12/2026 13:42",
+          "texto": "[abrir o chamado](javascript:alert(1))"
+        },
+        {
+          "id": "m4",
+          "quem": "interna",
+          "nome": "Cecília Prado",
+          "quando": "04/12/2026 13:50",
+          "texto": "O texto acima é do cliente e aparece só como texto. Não clicar em nada; pedir a captura da tela."
+        }
+      ]
+    },
+    {
+      "id": "1038",
+      "assunto": "Onde vejo a fatura do mês",
+      "cliente": "Carla Mendes",
+      "email": "carla.mendes@exemplo.com.br",
+      "plano": "Prata",
+      "ia": "claude",
+      "situacao": "resolvido",
+      "responsavel": "bruno",
+      "canal": "Portal",
+      "conta": "normal",
+      "espera": "—",
+      "esperaMin": 0,
+      "mensagens": [
+        {
+          "id": "m1",
+          "quem": "cliente",
+          "nome": "Carla Mendes",
+          "quando": "02/12/2026 15:00",
+          "texto": "Não acho a fatura deste mês."
+        },
+        {
+          "id": "m2",
+          "quem": "equipe",
+          "nome": "Bruno Tavares",
+          "quando": "02/12/2026 15:20",
+          "texto": "Olá, Carla! A fatura fica no Portal, em Conta, Plano e pagamento."
+        },
+        {
+          "id": "m3",
+          "quem": "sistema",
+          "nome": "Sistema",
+          "quando": "02/12/2026 16:05",
+          "texto": "Chamado marcado como resolvido."
+        }
+      ]
+    },
+    {
+      "id": "1030",
+      "assunto": "Conectar no ChatGPT",
+      "cliente": "Rafael Duarte",
+      "email": "rafael.duarte@exemplo.com.br",
+      "plano": "Ouro",
+      "ia": "chatgpt",
+      "situacao": "fechado",
+      "responsavel": "cecilia",
+      "canal": "E-mail",
+      "conta": "normal",
+      "espera": "—",
+      "esperaMin": 0,
+      "mensagens": [
+        {
+          "id": "m1",
+          "quem": "cliente",
+          "nome": "Rafael Duarte",
+          "quando": "25/11/2026 11:10",
+          "texto": "Como conecto o plugin no ChatGPT?"
+        },
+        {
+          "id": "m2",
+          "quem": "equipe",
+          "nome": "Cecília Prado",
+          "quando": "25/11/2026 11:50",
+          "texto": "Olá, Rafael! Abra Configurações, Conectores e cole o endereço do Portal, em Conta, Plugin."
+        }
+      ]
+    }
+  ]
+}

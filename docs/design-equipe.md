@@ -110,3 +110,18 @@ Início do suporte (`/equipe`), aprovada pelo dono com os padrões do plano:
 6. **Busca:** a caixa "buscar cliente" do protótipo saiu; a busca fica na barra do topo (tela 2).
 7. **Largura:** perto de 800 px a fila rola para o lado e a marca de 1 dia útil fica cortada; fica para a tela 11 (celular).
 8. Com sessão real o `?estado=` de exemplo é ignorado.
+
+### Tela 5 (04/12/2026)
+
+Chamados (`/equipe/chamados`), aprovada pelo dono com os padrões do plano:
+
+1. **Situações (D-15):** as 5 de `docs/suporte.md`, com filtro; também filtros de IA, responsável e "Sem responsável".
+2. **Anexos:** PNG, JPG ou PDF, 5 MB, 3 por mensagem, só desenho; o PDF só baixa e nunca abre na tela.
+3. **Financeiro e Admin veem os chamados:** sim.
+4. **Conta suspensa:** faixa para todos; o link do pedido de reembolso só para Financeiro e Admin (vem do JSON da visão).
+5. **Para o PLAN-014:** o link do pedido deve vir de uma regra fixa por visão (ou `caminhoSeguro`), não do dado.
+
+### Direção visual nova (04/12/2026, pedido do dono ao aprovar a tela 5)
+
+"Usar a cor de fundo branca como padrão, com mais cara de dashboard; não precisa seguir TOTALMENTE o estilo do site; deixar
+mais interativo para o admin; fazer nas últimas telas e aplicar nas próximas." Vale para as telas 1 a 5 (refeitas) e 6 a 12.
