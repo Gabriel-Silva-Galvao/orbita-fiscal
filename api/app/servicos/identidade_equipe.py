@@ -1,0 +1,506 @@
+"""Identidade da equipe: senha, login (senha + app autenticador ou código de recuperação), reautenticação e logout
+(PLAN-010, F1-T4; RF-12 a RF-15, RF-17, RF-21; RNF-01 a RNF-04). Sem FastAPI: as rotas (F1-T6) só validam a entrada e chamam
+estas funções, que levantam `ErroDeNegocio`.
+
+Login em TRÊS fases (padrão ARES-SEC-022, RNF-01: nenhum scrypt dentro de `BEGIN IMMEDIATE`):
+
+1. Reserva curta (uma transação): confere o limite por IP e o bloqueio/limite da conta e GRAVA a tentativa. Gravar antes
+   de verificar faz o limite valer também entre processos e pedidos simultâneos (no máximo `equipe_limite_conta` tentativas
+   por conta e `equipe_limite_ip` por IP na janela, mesmo que todas estejam "em voo").
+2. Fora de qualquer transação: scrypt (contra o hash real ou contra `SENHA_FICTICIA`), TOTP e hash do código de
+   recuperação, SEMPRE calculados (mesmo com senha errada ou e-mail inexistente), para o tempo ser parecido.
+3. Finalização curta (uma transação): sucesso = consome o passo TOTP ou o código (UPDATE atômico + rowcount), apaga as
+   tentativas da conta, cria a sessão (token novo, ip, aparelho) e grava a auditoria na MESMA transação. Falha = se esta
+   foi a que chegou ao limite, bloqueia a conta, audita `bloqueou_conta` e enfileira o aviso aos Admins (DN-10).
+
+Respostas: e-mail inexistente, senha errada, código errado, conta bloqueada pelo limite da conta e corrida perdida pelo
+passo/código dão TODOS o mesmo 401 `credenciais_invalidas` (nada revela se o e-mail existe nem se a conta está bloqueada).
+Só o limite por IP responde diferente (429 `muitas_tentativas`, sem dizer o tempo, DN-09).
+
+Decisões registradas (ver relatório da F1-T4):
+- Na área `admin`, o IP fora de `ADMIN_IPS` (403 `ip_recusado`) e o papel diferente de Admin (403 `papel`) são conferidos
+  ANTES da senha e não contam tentativa. O 403 `papel` diz que o e-mail existe e não é Admin; só chega a quem já está em
+  `ADMIN_IPS` (obrigatório em produção). `ip_recusado` não depende do e-mail.
+- E-mail inexistente também é contado e bloqueado (chave `email:<e-mail normalizado>`), com a mesma regra, mas esse bloqueio
+  não gera auditoria nem e-mail (nenhuma conta real foi bloqueada e quem digita e-mails aleatórios não pode encher a auditoria
+  de 5 anos nem a caixa dos Admins).
+- Os avisos aos Admins entram na fila `emails_saida` DENTRO da transação da finalização (não se perdem se o processo cair
+  entre a auditoria e o aviso); quem envia é a rotina `emails` (a cada minuto).
+- Auditoria sem motivo digitado (D-05), com `equipe_id`, `ip` e `aparelho`; nunca o e-mail digitado.
+
+Logs: só nomes de evento; nunca e-mail, senha, código, token, segredo ou URI otpauth.
+"""
+from __future__ import annotations
+
+import hashlib
+import ipaddress
+import logging
+import re
+import secrets
+import time
+import unicodedata
+from dataclasses import dataclass
+
+from app import correio
+from app.auth import SENHA_FICTICIA, confere_senha
+from app.config import get_settings
+from app.db import Banco, transacao
+from app.equipe.sessao import AREAS, MAXIMO_SEGUNDOS, OCIOSA_SEGUNDOS, REAUTH_SEGUNDOS, _sha as hash_token
+from app.servicos import registro, senhas_vazadas, totp
+from app.servicos.base import ErroDeNegocio
+
+log = logging.getLogger("orbita.equipe.identidade")
+
+SENHA_MIN = 12
+SENHA_MAX = 128
+EMAIL_MAX = 254
+_CONTROLE = re.compile(r"[\x00-\x1f\x7f]")
+_ID_FICTICIO = "equipe-inexistente"  # só para igualar o trabalho do TOTP quando o e-mail não existe
+_SAL_FICTICIO = "sal-ficticio-0000000000"
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Senha nova (RF-21, DN-06)
+# --------------------------------------------------------------------------------------------------------------------
+
+def _dobrar(texto: str) -> str:
+    """Minúsculas e sem acentos, para comparar 'contém o nome' sem diferenciar `José`/`jose`."""
+    sem = unicodedata.normalize("NFKD", texto)
+    return "".join(c for c in sem if not unicodedata.combining(c)).casefold()
+
+
+def validar_senha_nova(senha: str, email: str, nome: str) -> None:
+    """Recusa (422, sem repetir a senha) a senha que: tem menos de 12 ou mais de 128 caracteres; contém o e-mail inteiro, a
+    parte local do e-mail (4 caracteres ou mais, para não recusar qualquer senha com 'a1') ou o nome (o nome inteiro ou
+    cada palavra de 3 letras ou mais), sem diferenciar maiúsculas nem acentos; ou está na lista de senhas vazadas."""
+    if not isinstance(senha, str):
+        raise ErroDeNegocio(422, "senha_invalida", "Senha inválida.")
+    if len(senha) < SENHA_MIN:
+        raise ErroDeNegocio(422, "senha_curta", f"A senha precisa ter de {SENHA_MIN} a {SENHA_MAX} caracteres.")
+    if len(senha) > SENHA_MAX:
+        raise ErroDeNegocio(422, "senha_longa", f"A senha precisa ter de {SENHA_MIN} a {SENHA_MAX} caracteres.")
+    s = _dobrar(senha)
+    e = _dobrar((email or "").strip())
+    local = e.split("@", 1)[0]
+    n = _dobrar(" ".join((nome or "").split()))
+    alvos = []
+    if e:
+        alvos.append(e)
+    if len(local) >= 4:
+        alvos.append(local)
+    if n:
+        alvos.append(n)
+        alvos.extend(p for p in n.split() if len(p) >= 3)
+    if any(a in s for a in alvos):
+        raise ErroDeNegocio(422, "senha_com_dados_pessoais", "A senha não pode conter o seu e-mail nem o seu nome.")
+    if senhas_vazadas.e_comum(senha):
+        raise ErroDeNegocio(422, "senha_comum", "Essa senha é muito comum ou já apareceu em vazamentos. Escolha outra.")
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Resultados
+# --------------------------------------------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class ResultadoLogin:
+    """O que a rota devolve (e o cookie leva `token`). `codigos_restantes` só vem quando se entrou com código de recuperação."""
+    equipe_id: str
+    nome: str
+    papel: str
+    area: str
+    token: str
+    criada_em: float
+    expira_em: float  # criada_em + 8 h
+    ociosa_ate: float  # agora + 30 min
+    codigos_restantes: int | None = None
+
+
+@dataclass(frozen=True)
+class ResultadoReautenticacao:
+    token: str  # token NOVO (o antigo foi apagado)
+    reauth_ate: float
+    criada_em: float  # igual ao da sessão antiga: a reautenticação não estende as 8 h
+    expira_em: float
+    ociosa_ate: float
+
+
+def _credenciais_invalidas() -> ErroDeNegocio:
+    return ErroDeNegocio(401, "credenciais_invalidas", "E-mail, senha ou código incorretos.")
+
+
+def _muitas_tentativas() -> ErroDeNegocio:
+    return ErroDeNegocio(429, "muitas_tentativas", "Muitas tentativas. Tente de novo mais tarde.")
+
+
+def _sem_sessao() -> ErroDeNegocio:
+    return ErroDeNegocio(401, "sem_sessao_equipe", "Entre na área da equipe.")
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Auxiliares
+# --------------------------------------------------------------------------------------------------------------------
+
+def _sha(texto: str) -> str:
+    return hashlib.sha256(texto.encode("utf-8")).hexdigest()
+
+
+def _limpo(valor: object, maximo: int) -> str | None:
+    """ip/aparelho vão para a auditoria, cujo hash separa campos por \\x1f: tira controles e limita o tamanho."""
+    if valor is None:
+        return None
+    return _CONTROLE.sub("", str(valor))[:maximo] or None
+
+
+def _email_normalizado(email: object) -> str:
+    return str(email if isinstance(email, str) else "").strip().lower()[:EMAIL_MAX]
+
+
+def _ip_permitido(ip: str | None, admin_ips: str) -> bool:
+    """Sem `ADMIN_IPS` (só em desenvolvimento) tudo passa. Com a lista, só o IP dentro de alguma faixa; IP ilegível não passa."""
+    faixas = [f.strip() for f in (admin_ips or "").split(",") if f.strip()]
+    if not faixas:
+        return True
+    try:
+        addr = ipaddress.ip_address((ip or "").strip())
+    except ValueError:
+        return False
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped:
+        addr = addr.ipv4_mapped
+    for f in faixas:
+        try:
+            rede = ipaddress.ip_network(f, strict=False)
+        except ValueError:
+            continue  # faixa inválida nunca libera ninguém (problemas_da_equipe recusa subir com ela)
+        if rede.version == addr.version and addr in rede:
+            return True
+    return False
+
+
+@dataclass(frozen=True)
+class _Limites:
+    conta: int
+    ip: int
+    janela: int
+    bloqueio: int
+
+
+def _limites() -> _Limites:
+    s = get_settings()
+    return _Limites(s.equipe_limite_conta, s.equipe_limite_ip, s.equipe_janela_s, s.equipe_bloqueio_s)
+
+
+def _exigir_fora_de_transacao(banco: Banco) -> None:
+    # Sob a trava do banco (como `registro._recusar_transacao_aberta`): uma transação aberta por OUTRA thread do mesmo
+    # processo não pode virar um RuntimeError aqui; a trava faz o pedido esperar. Só a transação da própria thread conta.
+    with banco.trava:
+        aberta = banco.con.in_transaction
+    if aberta:
+        raise RuntimeError("login da equipe não pode rodar dentro de uma transação aberta (RNF-01: scrypt fora do BEGIN).")
+
+
+def _contar(con, chave: str, tipo: str, agora: float, janela: int) -> int:
+    return con.execute(
+        "SELECT COUNT(*) FROM equipe_tentativas WHERE chave_hash = ? AND tipo = ? AND quando > ?", (chave, tipo, agora - janela)
+    ).fetchone()[0]
+
+
+def _bloqueada(con, chave: str, agora: float) -> bool:
+    return con.execute("SELECT 1 FROM equipe_bloqueios WHERE chave_hash = ? AND ate > ?", (chave, agora)).fetchone() is not None
+
+
+@dataclass
+class _Reserva:
+    chave_conta: str
+    chave_ip: str
+    conta_bloqueada: bool  # a conta (ou o e-mail inexistente) já está no limite: esta tentativa não pode dar certo
+
+
+def _reservar(banco: Banco, *, chave_conta: str, ip: str | None, agora: float, lim: _Limites) -> _Reserva:
+    """Fase 1. Levanta 429 se o IP estourou o limite (sem gravar nada). Senão grava a tentativa do IP e, se a conta ainda tem
+    folga, a da conta. Conta já bloqueada ou já no limite: não grava (não empurra o desbloqueio) e a tentativa vai falhar."""
+    chave_ip = _sha("ip:" + (_limpo(ip, 64) or "?"))
+    with transacao(banco) as con:
+        if _bloqueada(con, chave_ip, agora) or _contar(con, chave_ip, "ip", agora, lim.janela) >= lim.ip:
+            estourou_ip = True
+            conta_bloqueada = True
+        else:
+            estourou_ip = False
+            conta_bloqueada = _bloqueada(con, chave_conta, agora) or _contar(con, chave_conta, "conta", agora, lim.janela) >= lim.conta
+            con.execute("INSERT INTO equipe_tentativas (chave_hash, tipo, quando) VALUES (?, 'ip', ?)", (chave_ip, agora))
+            if not conta_bloqueada:
+                con.execute("INSERT INTO equipe_tentativas (chave_hash, tipo, quando) VALUES (?, 'conta', ?)", (chave_conta, agora))
+            # `conta_bloqueada` por limite (sem linha em equipe_bloqueios) é a corrida de tentativas em voo: quem fecha a
+            # 5ª falha cria o bloqueio na fase 3.
+    if estourou_ip:
+        log.warning("login da equipe: limite por IP atingido")
+        raise _muitas_tentativas()
+    return _Reserva(chave_conta, chave_ip, conta_bloqueada)
+
+
+def _enfileirar_email(con, destino: str, assunto: str, texto: str, tipo: str, agora: float) -> None:
+    """Põe o aviso na fila `emails_saida` na transação aberta (mesmas colunas de `emails.enviar_agora`); a rotina `emails` envia."""
+    msg = correio.texto_simples(destino, assunto, texto)
+    con.execute(
+        "INSERT INTO emails_saida (tipo, destino, assunto, mensagem, situacao, tentativas, proxima_tentativa, criado_em)"
+        " VALUES (?,?,?,?, 'pendente', 0, ?, ?)",
+        (tipo, destino, assunto, msg.as_bytes(), agora, agora),
+    )
+
+
+def _avisar_admins(con, assunto: str, texto: str, tipo: str, agora: float) -> None:
+    for r in con.execute("SELECT email FROM equipe WHERE papel = 'admin' AND removido_em IS NULL ORDER BY id").fetchall():
+        _enfileirar_email(con, r[0], assunto, texto, tipo, agora)
+
+
+def _auditar(con, membro: dict | None, acao: str, ip: str | None, aparelho: str | None, *, area: str | None = None) -> None:
+    """`area` (só em `bloqueou_conta`) vai em alvo_tipo/alvo_id: o bloqueio vale por área e a auditoria diz qual."""
+    registro.auditar_em(
+        con, equipe_id=membro["id"] if membro else None, papel=membro["papel"] if membro else None, acao=acao,
+        alvo_tipo=("area" if area else "equipe") if membro else None, alvo_id=(area or membro["id"]) if membro else None, motivo=None,
+        ip=_limpo(ip, 64), aparelho=_limpo(aparelho, 120),
+    )
+
+
+def _registrar_falha(con, reserva: _Reserva, membro: dict | None, ip, aparelho, agora: float, lim: _Limites, area: str) -> None:
+    """Fase 3, caminho de falha: se a conta chegou ao limite na janela, bloqueia (uma vez só), zera a contagem, e para conta
+    REAL audita `bloqueou_conta` e avisa os Admins."""
+    n = _contar(con, reserva.chave_conta, "conta", agora, lim.janela)
+    if n < lim.conta or _bloqueada(con, reserva.chave_conta, agora):
+        return
+    con.execute(
+        "INSERT OR REPLACE INTO equipe_bloqueios (chave_hash, ate, avisado_em) VALUES (?, ?, ?)",
+        (reserva.chave_conta, agora + lim.bloqueio, agora if membro else None),
+    )
+    con.execute("DELETE FROM equipe_tentativas WHERE chave_hash = ? AND tipo = 'conta'", (reserva.chave_conta,))
+    if membro:
+        _auditar(con, membro, "bloqueou_conta", ip, aparelho, area=area)
+        _avisar_admins(
+            con, "Conta da equipe bloqueada · Órbita",
+            f"A conta de {membro['nome']} ({membro['papel']}) foi bloqueada na área {area} por {lim.bloqueio // 60} minutos depois de "
+            f"{lim.conta} tentativas de entrada sem sucesso.\n\nSe não foi essa pessoa, avise-a e confira a auditoria.\n\nEquipe Órbita\n",
+            "equipe_bloqueio", agora,
+        )
+        log.warning("conta da equipe bloqueada por tentativas")
+
+
+def _limpar_tentativas_da_conta(con, reserva: _Reserva) -> None:
+    con.execute("DELETE FROM equipe_tentativas WHERE chave_hash = ? AND tipo = 'conta'", (reserva.chave_conta,))
+
+
+def inserir_sessao(con, *, equipe_id: str, area: str, token: str, agora: float, ip: str | None, aparelho: str | None,
+                   criada_em: float | None = None, reauth_ate: float | None = None) -> None:
+    """Cria a linha de `equipe_sessoes` na transação aberta de `con`, com o mesmo hash de token de `equipe.sessao`. Só o hash
+    do token vai ao banco. `criada_em` diferente de `agora` serve à reautenticação (mantém as 8 h)."""
+    if not con.in_transaction:
+        raise RuntimeError("inserir_sessao exige transação aberta.")
+    if area not in AREAS:
+        raise ValueError("área inválida")
+    con.execute(
+        "INSERT INTO equipe_sessoes (token_hash, equipe_id, area, criada_em, ultimo_uso, ip, aparelho, reauth_ate)"
+        " VALUES (?,?,?,?,?,?,?,?)",
+        (hash_token(token), equipe_id, area, criada_em if criada_em is not None else agora, agora, _limpo(ip, 64),
+         _limpo(aparelho, 120), reauth_ate),
+    )
+
+
+def _chave_totp_ok() -> str:
+    chave = get_settings().equipe_chave_totp
+    if len(chave) < totp.TAMANHO_MIN_CHAVE:
+        # Configuração (problemas_da_equipe cobre produção). Antes de gravar qualquer tentativa.
+        raise ErroDeNegocio(503, "login_indisponivel", "O login da equipe ainda não está configurado.")
+    return chave
+
+
+def _verificar_credenciais(banco: Banco, *, membro: dict | None, senha: object, codigo: str | None, recuperacao: str | None,
+                           agora: float) -> tuple[bool, int | None]:
+    """Fase 2 (fora de transação). Devolve (senha_ok, passo_totp). Calcula tudo sempre, com o membro real ou com valores
+    fictícios, e sem consumir nada. `passo_totp` é o passo aceito (ainda NÃO gravado) ou None; para código de recuperação
+    devolve (senha_ok, 0) quando o formato é válido e None se não for. Quem decide é a fase 3."""
+    texto = senha if isinstance(senha, str) else ""
+    bateu = confere_senha(texto[:SENHA_MAX], (membro or {}).get("senha_hash") or SENHA_FICTICIA)  # SEMPRE roda o scrypt
+    senha_ok = bool(bateu) and membro is not None and bool(membro.get("senha_hash")) and isinstance(senha, str) and len(senha) <= SENHA_MAX
+    passo: int | None = None
+    if codigo is not None:
+        fator = banco.um("SELECT sal, ultimo_passo FROM equipe_fator WHERE equipe_id = ?", membro["id"]) if membro else None
+        chave = get_settings().equipe_chave_totp
+        eid, sal, ultimo = (membro["id"], fator["sal"], fator["ultimo_passo"]) if fator else (_ID_FICTICIO, _SAL_FICTICIO, 0)
+        achado = totp.verificar(totp.derivar_segredo(chave, eid, sal), codigo, agora, ultimo)
+        passo = achado if fator else None
+    else:
+        try:
+            totp.hash_codigo_recuperacao(recuperacao or "")
+            passo = 0
+        except ValueError:
+            totp.hash_codigo_recuperacao("AAAAAAAAAAAAAAAA")  # igual trabalho
+            passo = None
+    return senha_ok, passo
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Login
+# --------------------------------------------------------------------------------------------------------------------
+
+def entrar(banco: Banco, *, email: str, senha: str, codigo: str | None = None, recuperacao: str | None = None, area: str,
+           ip: str | None, aparelho: str | None, agora: float | None = None) -> ResultadoLogin:
+    """Login em uma requisição (DN-04). Exatamente um entre `codigo` (TOTP de 6 dígitos) e `recuperacao`.
+
+    Erros: 422 `entrada_invalida`; 403 `ip_recusado` / `papel` (só na área `admin`, antes da senha, sem contar tentativa);
+    429 `muitas_tentativas` (limite por IP); 401 `credenciais_invalidas` (todo o resto); 503 `login_indisponivel` (sem chave TOTP).
+    """
+    if area not in AREAS:
+        raise ErroDeNegocio(422, "entrada_invalida", "Área inválida.")
+    if (codigo is None) == (recuperacao is None):
+        raise ErroDeNegocio(422, "entrada_invalida", "Informe o código do app ou um código de recuperação.")
+    _exigir_fora_de_transacao(banco)
+    s = get_settings()
+    if codigo is not None:
+        _chave_totp_ok()
+    agora = time.time() if agora is None else agora
+    lim = _limites()
+
+    # Portões da área `admin` (D-01, D-07): antes de olhar a senha e sem contar tentativa.
+    if area == "admin" and not _ip_permitido(ip, s.admin_ips):
+        log.warning("login da equipe: IP fora de ADMIN_IPS")
+        raise ErroDeNegocio(403, "ip_recusado", "Este endereço não pode entrar na administração.")
+    norm = _email_normalizado(email)
+    membro = banco.um(
+        "SELECT id, nome, papel, senha_hash FROM equipe WHERE lower(email) = ? AND removido_em IS NULL", norm
+    ) if norm else None
+    if area == "admin" and membro and membro["papel"] != "admin":
+        raise ErroDeNegocio(403, "papel", "A administração é só para o papel Admin.")
+
+    # O bloqueio vale POR ÁREA (C01/R6): errar pelo `suporte.` não pode trancar o Admin no `admin.`. O limite por IP segue global.
+    chave_conta = _sha(f"conta:{membro['id']}:{area}") if membro else _sha(f"email:{norm}:{area}")
+    reserva = _reservar(banco, chave_conta=chave_conta, ip=ip, agora=agora, lim=lim)
+    senha_ok, passo = _verificar_credenciais(banco, membro=membro, senha=senha, codigo=codigo, recuperacao=recuperacao, agora=agora)
+
+    resultado: ResultadoLogin | None = None
+    with transacao(banco) as con:
+        vivo = None
+        if membro and senha_ok and passo is not None and not reserva.conta_bloqueada:
+            vivo = con.execute("SELECT id, nome, papel FROM equipe WHERE id = ? AND removido_em IS NULL", (membro["id"],)).fetchone()
+        consumiu = False
+        restantes: int | None = None
+        if vivo:
+            if codigo is not None:
+                consumiu = totp.registrar_passo(con, membro["id"], passo)
+            else:
+                consumiu = totp.queimar_codigo(con, membro["id"], recuperacao, agora)
+        if consumiu:
+            _limpar_tentativas_da_conta(con, reserva)
+            token = secrets.token_urlsafe(32)
+            inserir_sessao(con, equipe_id=membro["id"], area=area, token=token, agora=agora, ip=ip, aparelho=aparelho)
+            _auditar(con, membro, "entrou", ip, aparelho)
+            if recuperacao is not None:
+                restantes = con.execute(
+                    "SELECT COUNT(*) FROM equipe_recuperacao WHERE equipe_id = ? AND usado_em IS NULL", (membro["id"],)
+                ).fetchone()[0]
+                _auditar(con, membro, "usou_recuperacao", ip, aparelho)
+                _avisar_admins(
+                    con, "Código de recuperação usado · Órbita",
+                    f"{membro['nome']} ({membro['papel']}) entrou com um código de recuperação. Restam {restantes}.\n\n"
+                    "Se não foi essa pessoa, remova o acesso dela e confira a auditoria.\n\nEquipe Órbita\n",
+                    "equipe_recuperacao", agora,
+                )
+            resultado = ResultadoLogin(
+                equipe_id=membro["id"], nome=membro["nome"], papel=membro["papel"], area=area, token=token, criada_em=agora,
+                expira_em=agora + MAXIMO_SEGUNDOS, ociosa_ate=agora + OCIOSA_SEGUNDOS, codigos_restantes=restantes,
+            )
+        else:
+            _registrar_falha(con, reserva, membro, ip, aparelho, agora, lim, area)
+    # Fora do `with`: a falha precisa CONFIRMAR o bloqueio e a auditoria antes de levantar o erro.
+    if resultado is None:
+        raise _credenciais_invalidas()
+    return resultado
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Reautenticação (RF-14)
+# --------------------------------------------------------------------------------------------------------------------
+
+_SQL_SESSAO = (
+    "SELECT s.token_hash, s.area, s.criada_em, s.ultimo_uso, e.id, e.nome, e.papel, e.senha_hash, e.removido_em"
+    " FROM equipe_sessoes s JOIN equipe e ON e.id = s.equipe_id WHERE s.token_hash = ?"
+)
+
+
+def _sessao_viva(s: dict | None, agora: float) -> bool:
+    return bool(s) and not s["removido_em"] and agora - s["ultimo_uso"] <= OCIOSA_SEGUNDOS and agora - s["criada_em"] <= MAXIMO_SEGUNDOS
+
+
+def reautenticar(banco: Banco, *, token: str, senha: str, codigo: str, ip: str | None, aparelho: str | None,
+                 agora: float | None = None) -> ResultadoReautenticacao:
+    """Senha + código do app de novo, para ações sensíveis. Mesmas três fases e mesmos limites do login. Sucesso, numa só
+    transação: sessão NOVA com o mesmo `criada_em` (as 8 h não se estendem), `reauth_ate = agora + 300`, a antiga apagada e a
+    auditoria `reautenticou`. Erros: 401 `sem_sessao_equipe` (token desconhecido/vencido); 401 `credenciais_invalidas`; 429."""
+    if not isinstance(token, str) or not token:
+        raise _sem_sessao()
+    if not isinstance(codigo, str):
+        raise ErroDeNegocio(422, "entrada_invalida", "Informe o código do app.")
+    _exigir_fora_de_transacao(banco)
+    _chave_totp_ok()
+    agora = time.time() if agora is None else agora
+    lim = _limites()
+    antigo_hash = hash_token(token)
+    atual = banco.um(_SQL_SESSAO, antigo_hash)
+    if not _sessao_viva(atual, agora):
+        raise _sem_sessao()
+    membro = {"id": atual["id"], "nome": atual["nome"], "papel": atual["papel"], "senha_hash": atual["senha_hash"]}
+    # A área vem da LINHA da sessão, nunca do chamador: tentativas e bloqueio valem para a área em que a sessão vive.
+    reserva = _reservar(banco, chave_conta=_sha(f"conta:{membro['id']}:{atual['area']}"), ip=ip, agora=agora, lim=lim)
+    senha_ok, passo = _verificar_credenciais(banco, membro=membro, senha=senha, codigo=codigo, recuperacao=None, agora=agora)
+
+    resultado: ResultadoReautenticacao | None = None
+    sem_sessao = False
+    with transacao(banco) as con:
+        linha = con.execute(_SQL_SESSAO, (antigo_hash,)).fetchone()
+        s = dict(linha) if linha else None
+        if not _sessao_viva(s, agora):
+            sem_sessao = True
+        elif senha_ok and passo is not None and not reserva.conta_bloqueada and totp.registrar_passo(con, membro["id"], passo):
+            _limpar_tentativas_da_conta(con, reserva)
+            novo = secrets.token_urlsafe(32)
+            ate = agora + REAUTH_SEGUNDOS
+            con.execute("DELETE FROM equipe_sessoes WHERE token_hash = ?", (antigo_hash,))
+            inserir_sessao(con, equipe_id=membro["id"], area=s["area"], token=novo, agora=agora, ip=ip, aparelho=aparelho,
+                           criada_em=s["criada_em"], reauth_ate=ate)
+            _auditar(con, membro, "reautenticou", ip, aparelho)
+            resultado = ResultadoReautenticacao(
+                token=novo, reauth_ate=ate, criada_em=s["criada_em"], expira_em=s["criada_em"] + MAXIMO_SEGUNDOS,
+                ociosa_ate=agora + OCIOSA_SEGUNDOS,
+            )
+        else:
+            _registrar_falha(con, reserva, membro, ip, aparelho, agora, lim, atual["area"])
+    if sem_sessao:
+        raise _sem_sessao()
+    if resultado is None:
+        raise _credenciais_invalidas()
+    return resultado
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Logout (RF-15)
+# --------------------------------------------------------------------------------------------------------------------
+
+def sair(banco: Banco, token: str | None, *, area: str | None = None, ip: str | None = None, aparelho: str | None = None,
+         agora: float | None = None) -> bool:
+    """Apaga a sessão e audita `saiu` na mesma transação. Idempotente: token ausente, desconhecido ou vencido não audita (o
+    vencido é só apagado). Com `area`, uma sessão de OUTRA área não é tocada (o token de uma área não derruba a da outra).
+    Devolve True se havia uma sessão viva e ela foi encerrada."""
+    if not isinstance(token, str) or not token:
+        return False
+    agora = time.time() if agora is None else agora
+    h = hash_token(token)
+    previa = banco.um(_SQL_SESSAO, h)
+    if previa is None or (area is not None and previa["area"] != area):
+        return False
+    with transacao(banco) as con:
+        linha = con.execute(_SQL_SESSAO, (h,)).fetchone()
+        if linha is None:
+            return False
+        s = dict(linha)
+        con.execute("DELETE FROM equipe_sessoes WHERE token_hash = ?", (h,))
+        if not _sessao_viva(s, agora):
+            return False
+        _auditar(con, {"id": s["id"], "papel": s["papel"]}, "saiu", ip, aparelho)
+    return True

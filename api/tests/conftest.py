@@ -7,6 +7,10 @@ import os
 # Os testes rodam contra a simulação do Asaas, que fica desligada por padrão (item 17).
 os.environ.setdefault("ASAAS_SIM_ENABLED", "true")
 os.environ.setdefault("ORBITA_ENV", "development")  # ARES-SEC-006: produção é o padrão
+# PLAN-010 F1-T4: chave TOTP FALSA, só dos testes (constante pública em app.config; `problemas_da_equipe` a recusa em produção).
+from app.config import CHAVE_TOTP_TESTE  # noqa: E402
+
+os.environ.setdefault("EQUIPE_CHAVE_TOTP", CHAVE_TOTP_TESTE)
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient
@@ -73,6 +77,55 @@ def equipe_como(tmp_path):
         return http
 
     return fabrica
+
+
+SENHA_EQUIPE_TESTE = "Cavalo-Bateria-Grampo-42"  # fictícia, só dos testes; passa por `validar_senha_nova`
+
+
+class EquipeSemeada:
+    """PLAN-010 F1-T4: banco com a equipe fictícia `a1` (admin), `f1` (financeiro) e `s1` (suporte), todos `@orbita.test`, com a
+    mesma senha (`SENHA_EQUIPE_TESTE`), fator TOTP cadastrado e 10 códigos de recuperação cada. `codigo(id, agora)` dá o TOTP
+    certo para o instante `agora`; `recuperacao[id]` lista os códigos de recuperação (em claro, só no teste)."""
+
+    def __init__(self, banco: Banco):
+        from app import auth, migracoes
+        from app.servicos import totp
+
+        self.banco = banco
+        self.senha = SENHA_EQUIPE_TESTE
+        self.recuperacao: dict[str, list[str]] = {}
+        self._totp = totp
+        with banco.trava:
+            migracoes.aplicar(banco.con)
+        senha_hash = auth.hash_senha(self.senha)
+        for id_, nome, papel in (("a1", "Ana Admin", "admin"), ("f1", "Fabio Financeiro", "financeiro"), ("s1", "Sara Suporte", "suporte")):
+            banco.executar(
+                "INSERT INTO equipe (id, nome, email, papel, senha_hash) VALUES (?, ?, ?, ?, ?)",
+                id_, nome, f"{id_}@orbita.test", papel, senha_hash,
+            )
+            banco.executar(
+                "INSERT INTO equipe_fator (equipe_id, versao, sal, ultimo_passo, ativado_em) VALUES (?, 1, ?, 0, ?)",
+                id_, totp.novo_sal(), 1.0,
+            )
+            codigos = totp.gerar_codigos_recuperacao(10)
+            self.recuperacao[id_] = codigos
+            for c in codigos:
+                banco.executar(
+                    "INSERT INTO equipe_recuperacao (equipe_id, codigo_hash, criado_em) VALUES (?, ?, ?)",
+                    id_, totp.hash_codigo_recuperacao(c), 1.0,
+                )
+
+    def email(self, id_: str) -> str:
+        return f"{id_}@orbita.test"
+
+    def codigo(self, id_: str, agora: float) -> str:
+        sal = self.banco.um("SELECT sal FROM equipe_fator WHERE equipe_id = ?", id_)["sal"]
+        return self._totp.totp(self._totp.derivar_segredo(os.environ["EQUIPE_CHAVE_TOTP"], id_, sal), agora)
+
+
+@pytest.fixture
+def equipe_semeada(tmp_path):
+    return EquipeSemeada(Banco(str(tmp_path / "identidade.db")))
 
 
 def entrar(http, banco, uid: str = "u1", email: str = "teste@exemplo.com") -> None:

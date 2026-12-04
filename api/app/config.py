@@ -52,12 +52,28 @@ class Settings(BaseSettings):
     # PLAN-009 (DN-10, RNF-03): chave secreta do HMAC-SHA-256 que marca "este e-mail já usou o Demo". Só em api/.env,
     # mínimo de 32 caracteres, criada pelo dono; nunca no repositório nem em log. Vazia = o Demo não ativa.
     antiabuso_chave: str = ""
+    # PLAN-010 (DN-02, RNF-04): chave do HMAC que deriva o segredo TOTP de cada pessoa da equipe. Só em api/.env, mínimo
+    # de 32 caracteres, criada pelo dono; nunca no repositório nem em log. Trocar a chave obriga a recadastrar os apps.
+    equipe_chave_totp: str = ""
+    # PLAN-010 (DN-07): faixas de IP (CIDR, separadas por vírgula) que podem entrar na área `admin.`. Vazio = sem filtro
+    # (só no desenvolvimento; em produção é obrigatório).
+    admin_ips: str = ""
+    # PLAN-010 (DN-09, DN-12): limites do login da equipe, guardados no banco.
+    equipe_limite_conta: int = 5  # tentativas por conta na janela; a que chega ao limite bloqueia a conta
+    equipe_limite_ip: int = 20  # tentativas por IP na janela
+    equipe_janela_s: int = 900
+    equipe_bloqueio_s: int = 900
+    equipe_retencao_tentativas_dias: int = 30
 
 
 # Valores de exemplo que estão no repositório: em produção, nenhum deles pode ser usado.
 TOKEN_WEBHOOK_EXEMPLO = "orbita-simulacao-token-do-webhook-0001"
 CHAVE_SIMULACAO = "$aact_hmlg_simulacao_orbita"
 ANTIABUSO_CHAVE_MIN = 32  # PLAN-009: tamanho mínimo da chave do HMAC da marca do Demo
+EQUIPE_CHAVE_TOTP_MIN = 32  # PLAN-010: tamanho mínimo da EQUIPE_CHAVE_TOTP
+# PLAN-010: chave FALSA, só para os testes (tests/conftest.py a põe no ambiente). Fica pública no repositório: por isso
+# `problemas_da_equipe` a recusa em produção.
+CHAVE_TOTP_TESTE = "chave-totp-FALSA-so-para-testes-0123456789-abcdef"
 
 
 def _local(url: str) -> bool:
@@ -117,6 +133,39 @@ def problemas_da_equipe(s: "Settings") -> list[str]:
                 erros.append(f"{k} sem https em produção: o cookie __Host- da equipe exige HTTPS.")
             if host in ("localhost", "127.0.0.1", "::1"):
                 erros.append(f"{k} aponta para localhost em produção.")
+    # PLAN-010 F1-T4 (RNF-04, DN-07). Chave TOTP: se existir, tem de ter 32 caracteres ou mais (em qualquer ambiente);
+    # vazia só vale no desenvolvimento (o login com app autenticador fica indisponível); a chave de teste, que está no
+    # repositório, é recusada em produção.
+    chave = s.equipe_chave_totp
+    if chave and len(chave) < EQUIPE_CHAVE_TOTP_MIN:
+        erros.append(f"EQUIPE_CHAVE_TOTP com menos de {EQUIPE_CHAVE_TOTP_MIN} caracteres: crie uma chave maior.")
+    if s.orbita_env == "production":
+        if not chave:
+            erros.append("EQUIPE_CHAVE_TOTP vazia em produção: sem ela ninguém da equipe consegue entrar.")
+        if chave == CHAVE_TOTP_TESTE:
+            erros.append("EQUIPE_CHAVE_TOTP é a chave de teste do repositório: crie uma chave própria.")
+        if not s.cookie_secure:
+            erros.append("COOKIE_SECURE=false em produção (ORBITA_ENV=production): o cookie da equipe precisa de HTTPS.")
+        if not s.smtp_host:
+            erros.append("SMTP_HOST vazio em produção: os avisos de bloqueio e de código de recuperação não sairiam.")
+        if not s.admin_ips.strip():
+            erros.append("ADMIN_IPS vazio em produção: informe as faixas de IP que podem entrar na administração.")
+    if s.admin_ips.strip():
+        import ipaddress
+
+        for faixa in s.admin_ips.split(","):
+            if not faixa.strip():
+                continue
+            try:
+                ipaddress.ip_network(faixa.strip(), strict=False)
+            except ValueError:
+                erros.append("ADMIN_IPS tem uma faixa inválida (use CIDR, por exemplo 203.0.113.0/24, separadas por vírgula).")
+                break
+    for nome, valor in (("EQUIPE_LIMITE_CONTA", s.equipe_limite_conta), ("EQUIPE_LIMITE_IP", s.equipe_limite_ip),
+                        ("EQUIPE_JANELA_S", s.equipe_janela_s), ("EQUIPE_BLOQUEIO_S", s.equipe_bloqueio_s),
+                        ("EQUIPE_RETENCAO_TENTATIVAS_DIAS", s.equipe_retencao_tentativas_dias)):
+        if valor < 1:
+            erros.append(f"{nome} precisa ser 1 ou mais.")
     return erros
 
 

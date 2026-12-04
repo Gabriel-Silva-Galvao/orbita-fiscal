@@ -15,6 +15,7 @@ import os
 import time
 from typing import Callable
 
+from app.config import get_settings
 from app.db import Banco
 from app.servicos import acesso_plugin, demo, emails
 
@@ -52,8 +53,19 @@ def limpeza(banco: Banco, agora: float) -> dict:
         "plugin": acesso_plugin.limpar(banco, agora),
         "demo_marcas": demo.limpar_marcas(banco, agora),
         "demos": demo.limpar_demos(banco, agora),  # ARES-QA-040: Demo de conta excluída, guarda de 24 meses
+        "equipe_login": limpar_login_equipe(banco, agora),  # PLAN-010 (DN-12)
     }
     return feito
+
+
+def limpar_login_equipe(banco: Banco, agora: float) -> dict:
+    """PLAN-010 (DN-12, RNF-03): apaga as tentativas de login da equipe com mais de EQUIPE_RETENCAO_TENTATIVAS_DIAS (30) e
+    os bloqueios já vencidos (um bloqueio vencido não bloqueia mais; o fato fica na auditoria, que guarda 5 anos)."""
+    dias = get_settings().equipe_retencao_tentativas_dias
+    return {
+        "tentativas": banco.executar("DELETE FROM equipe_tentativas WHERE quando < ?", agora - dias * 86400),
+        "bloqueios": banco.executar("DELETE FROM equipe_bloqueios WHERE ate < ?", agora),
+    }
 
 
 def demos(banco: Banco, agora: float) -> dict:

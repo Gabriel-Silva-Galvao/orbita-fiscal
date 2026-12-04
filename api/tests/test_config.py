@@ -104,3 +104,100 @@ def test_docs_fechados_em_producao(monkeypatch, tmp_path, api):
         assert prod.get("/saude").status_code == 200
     finally:
         get_settings.cache_clear()
+
+
+# --- PLAN-010 F1-T4: configuração do login da equipe (RNF-04, DN-07, DN-09, DN-12) ----------------------------------
+
+def equipe(**k):
+    base = dict(orbita_env="production", suporte_url="https://suporte.orbita.test", admin_url="https://admin.orbita.test",
+                site_url="https://orbita.test", cookie_secure=True, smtp_host="smtp.exemplo.test", admin_ips="203.0.113.0/24",
+                equipe_chave_totp="k" * 40)
+    base.update(k)
+    return Settings(_env_file=None, **base)
+
+
+def test_equipe_em_producao_bem_configurada_sobe():
+    from app.config import problemas_da_equipe
+
+    assert problemas_da_equipe(equipe()) == []
+
+
+@pytest.mark.parametrize("ambiente", ["production", "development"])
+def test_chave_totp_curta_e_recusada_em_qualquer_ambiente(ambiente):
+    from app.config import problemas_da_equipe
+
+    for curta in ("curta", "k" * 31):
+        assert any("EQUIPE_CHAVE_TOTP" in e and "32" in e for e in problemas_da_equipe(equipe(orbita_env=ambiente, equipe_chave_totp=curta)))
+    assert not any("EQUIPE_CHAVE_TOTP" in e for e in problemas_da_equipe(equipe(orbita_env=ambiente, equipe_chave_totp="k" * 32)))
+
+
+def test_chave_totp_de_teste_e_recusada_em_producao():
+    from app.config import CHAVE_TOTP_TESTE, problemas_da_equipe
+
+    assert len(CHAVE_TOTP_TESTE) >= 32  # a chave de teste respeita o mínimo; é recusada por ser pública
+    assert any("chave de teste" in e for e in problemas_da_equipe(equipe(equipe_chave_totp=CHAVE_TOTP_TESTE)))
+    assert not any("EQUIPE_CHAVE_TOTP" in e for e in problemas_da_equipe(equipe(orbita_env="development", equipe_chave_totp=CHAVE_TOTP_TESTE)))
+
+
+def test_chave_totp_vazia_so_vale_no_desenvolvimento():
+    from app.config import problemas_da_equipe
+
+    assert any("EQUIPE_CHAVE_TOTP vazia" in e for e in problemas_da_equipe(equipe(equipe_chave_totp="")))
+    assert problemas_da_equipe(equipe(orbita_env="development", equipe_chave_totp="", cookie_secure=False, smtp_host="", admin_ips="",
+                                      suporte_url="http://localhost:4322", admin_url="http://localhost:4323", site_url="http://localhost:4321")) == []
+
+
+def test_producao_da_equipe_recusa_sem_cookie_secure_smtp_ou_admin_ips():
+    from app.config import problemas_da_equipe
+
+    assert any("COOKIE_SECURE=false" in e for e in problemas_da_equipe(equipe(cookie_secure=False)))
+    assert any("SMTP_HOST vazio" in e for e in problemas_da_equipe(equipe(smtp_host="")))
+    assert any("ADMIN_IPS vazio" in e for e in problemas_da_equipe(equipe(admin_ips="")))
+    assert any("ADMIN_IPS vazio" in e for e in problemas_da_equipe(equipe(admin_ips="  ")))
+
+
+def test_desenvolvimento_da_equipe_sobe_sem_cookie_secure_smtp_nem_admin_ips():
+    from app.config import problemas_da_equipe
+
+    erros = problemas_da_equipe(equipe(orbita_env="development", cookie_secure=False, smtp_host="", admin_ips="",
+                                       suporte_url="http://localhost:4322", admin_url="http://localhost:4323", site_url="http://localhost:4321"))
+    assert erros == []
+
+
+def test_admin_ips_com_faixa_invalida_e_recusado():
+    from app.config import problemas_da_equipe
+
+    for ruim in ("203.0.113.0/24, banana", "999.1.1.1", "203.0.113.0/99"):
+        assert any("ADMIN_IPS tem uma faixa inválida" in e for e in problemas_da_equipe(equipe(orbita_env="development", admin_ips=ruim)))
+    assert problemas_da_equipe(equipe(admin_ips="203.0.113.0/24, 2001:db8::/32, 198.51.100.7")) == []
+
+
+def test_limites_do_login_da_equipe_sao_configuraveis(monkeypatch):
+    from app.config import problemas_da_equipe
+
+    padrao = Settings(_env_file=None)
+    assert (padrao.equipe_limite_conta, padrao.equipe_limite_ip, padrao.equipe_janela_s, padrao.equipe_bloqueio_s,
+            padrao.equipe_retencao_tentativas_dias) == (5, 20, 900, 900, 30)
+    assert padrao.admin_ips == ""
+    for k, v in {"EQUIPE_LIMITE_CONTA": "3", "EQUIPE_LIMITE_IP": "7", "EQUIPE_JANELA_S": "60", "EQUIPE_BLOQUEIO_S": "120",
+                 "EQUIPE_RETENCAO_TENTATIVAS_DIAS": "10", "ADMIN_IPS": "10.0.0.0/8"}.items():
+        monkeypatch.setenv(k, v)
+    s = Settings(_env_file=None)
+    assert (s.equipe_limite_conta, s.equipe_limite_ip, s.equipe_janela_s, s.equipe_bloqueio_s, s.equipe_retencao_tentativas_dias) == (3, 7, 60, 120, 10)
+    assert s.admin_ips == "10.0.0.0/8"
+    # limite inválido é recusado
+    assert any("EQUIPE_LIMITE_CONTA" in e for e in problemas_da_equipe(equipe(equipe_limite_conta=0)))
+
+
+def test_equipe_nao_sobe_com_chave_curta(tmp_path, monkeypatch):
+    from app.db import Banco
+    from app.equipe.main import create_equipe_app
+
+    monkeypatch.setenv("EQUIPE_CHAVE_TOTP", "curta")
+    get_settings.cache_clear()
+    try:
+        with pytest.raises(RuntimeError, match="EQUIPE_CHAVE_TOTP"):
+            create_equipe_app(Banco(str(tmp_path / "e.db")))
+    finally:
+        monkeypatch.undo()
+        get_settings.cache_clear()

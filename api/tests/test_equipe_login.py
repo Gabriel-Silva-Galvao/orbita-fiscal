@@ -1,0 +1,712 @@
+"""PLAN-010 F1-T4 (RF-12 a RF-15, RF-17; RNF-01 a RNF-04): login, reautenticação e logout da equipe (serviço, sem HTTP).
+
+Relógio injetado (`agora`), equipe fictícia `a1` (admin), `f1` (financeiro) e `s1` (suporte) em `@orbita.test` (fixture
+`equipe_semeada`, em conftest.py).
+"""
+from __future__ import annotations
+
+import hashlib
+import logging
+import os
+import statistics
+import time
+from email import message_from_bytes, policy
+
+import pytest
+
+from app.config import Settings
+from app.servicos import identidade_equipe as ide
+from app.servicos import registro, totp
+from app.servicos.base import ErroDeNegocio
+AGORA = 1_900_000_000.0
+IP = "198.51.100.7"
+APARELHO = "Firefox no Windows"
+
+
+def sha(t: str) -> str:
+    return hashlib.sha256(t.encode()).hexdigest()
+
+
+def tempo(k: int) -> float:
+    """Instantes em passos de TOTP diferentes (cada login com TOTP precisa de um passo novo)."""
+    return AGORA + 31 * k
+
+
+def chave() -> str:
+    return os.environ["EQUIPE_CHAVE_TOTP"]  # a que o conftest pôs (a mesma que o fixture usa para gerar os códigos)
+
+
+def texto_do_email(linha: dict) -> str:
+    """Cabeçalhos e corpo já decodificados (o corpo pode vir em quoted-printable)."""
+    msg = message_from_bytes(linha["mensagem"], policy=policy.default)
+    return f"To: {msg['To']}\nSubject: {msg['Subject']}\n\n{msg.get_content()}"
+
+
+def configurar(monkeypatch, **k) -> Settings:
+    s = Settings(_env_file=None, orbita_env="development", equipe_chave_totp=chave(), **k)
+    monkeypatch.setattr(ide, "get_settings", lambda: s)
+    return s
+
+
+def entrar(eq, id_="a1", *, agora=AGORA, area="suporte", senha=None, codigo=None, recuperacao=None, ip=IP, email=None):
+    kw = {}
+    if recuperacao is None:
+        kw["codigo"] = codigo if codigo is not None else eq.codigo(id_, agora)
+    else:
+        kw["recuperacao"] = recuperacao
+    return ide.entrar(
+        eq.banco, email=email or eq.email(id_), senha=senha if senha is not None else eq.senha, area=area, ip=ip,
+        aparelho=APARELHO, agora=agora, **kw,
+    )
+
+
+def erro_de(fn) -> ErroDeNegocio:
+    with pytest.raises(ErroDeNegocio) as e:
+        fn()
+    return e.value
+
+
+def forma(e: ErroDeNegocio) -> tuple:
+    return (e.status, e.codigo, e.mensagem)
+
+
+def codigo_errado(eq, id_, agora) -> str:
+    validos = {eq.codigo(id_, agora + d) for d in (-30, 0, 30)}
+    return next(c for c in (f"{n:06d}" for n in range(111111, 999999, 111111)) if c not in validos)
+
+
+def sessoes(eq) -> list[dict]:
+    return eq.banco.todos("SELECT * FROM equipe_sessoes ORDER BY criada_em")
+
+
+def auditoria(eq, acao=None) -> list[dict]:
+    if acao:
+        return eq.banco.todos("SELECT * FROM auditoria WHERE acao = ? ORDER BY id", acao)
+    return eq.banco.todos("SELECT * FROM auditoria ORDER BY id")
+
+
+def n_tentativas(eq, tipo=None) -> int:
+    if tipo:
+        return eq.banco.um("SELECT COUNT(*) AS n FROM equipe_tentativas WHERE tipo = ?", tipo)["n"]
+    return eq.banco.um("SELECT COUNT(*) AS n FROM equipe_tentativas")["n"]
+
+
+# --- sucesso -----------------------------------------------------------------------------------------------------------
+
+def test_login_com_totp_cria_sessao_com_ip_aparelho_e_audita(equipe_semeada):
+    eq = equipe_semeada
+    r = entrar(eq)
+    assert (r.equipe_id, r.papel, r.area, r.nome) == ("a1", "admin", "suporte", "Ana Admin")
+    assert r.expira_em == AGORA + 8 * 3600 and r.ociosa_ate == AGORA + 30 * 60 and r.codigos_restantes is None
+    [s] = sessoes(eq)
+    assert s["token_hash"] == sha(r.token) and r.token not in s.values()  # só o hash vai ao banco
+    assert (s["equipe_id"], s["area"], s["ip"], s["aparelho"]) == ("a1", "suporte", IP, APARELHO)
+    assert s["criada_em"] == AGORA and s["ultimo_uso"] == AGORA and s["reauth_ate"] is None
+    [a] = auditoria(eq, "entrou")
+    assert (a["equipe_id"], a["papel"], a["ip"], a["aparelho"], a["motivo"]) == ("a1", "admin", IP, APARELHO, None)
+    assert eq.email("a1") not in str(a)
+    assert registro.conferir_auditoria(eq.banco) is None
+    assert eq.banco.um("SELECT ultimo_passo FROM equipe_fator WHERE equipe_id='a1'")["ultimo_passo"] == int(AGORA // 30)
+
+
+def test_email_e_normalizado_na_busca(equipe_semeada):
+    eq = equipe_semeada
+    assert entrar(eq, email="  A1@Orbita.TEST ").equipe_id == "a1"
+
+
+def test_token_novo_a_cada_login(equipe_semeada):
+    eq = equipe_semeada
+    a, b = entrar(eq, agora=tempo(0)), entrar(eq, agora=tempo(1))
+    assert a.token != b.token and len(sessoes(eq)) == 2  # várias sessões são permitidas (DN-13)
+
+
+def test_auditoria_do_login_e_atomica_com_a_sessao(equipe_semeada, monkeypatch):
+    eq = equipe_semeada
+
+    def quebra(*a, **k):
+        raise RuntimeError("falha simulada na auditoria")
+
+    monkeypatch.setattr(registro, "auditar_em", quebra)
+    with pytest.raises(RuntimeError):
+        entrar(eq)
+    assert sessoes(eq) == []  # nenhuma sessão sem auditoria
+    assert eq.banco.um("SELECT ultimo_passo FROM equipe_fator WHERE equipe_id='a1'")["ultimo_passo"] == 0  # passo não queimado
+    assert not eq.banco.con.in_transaction
+
+
+def test_scrypt_roda_fora_de_transacao(equipe_semeada, monkeypatch):
+    eq = equipe_semeada
+    visto = []
+    original = ide.confere_senha
+
+    def espia(*a, **k):
+        visto.append(eq.banco.con.in_transaction)
+        return original(*a, **k)
+
+    monkeypatch.setattr(ide, "confere_senha", espia)
+    entrar(eq)
+    assert visto == [False]
+
+
+def test_recusa_rodar_dentro_de_transacao_aberta(equipe_semeada):
+    eq = equipe_semeada
+    eq.banco.con.execute("BEGIN")
+    try:
+        with pytest.raises(RuntimeError):
+            entrar(eq)
+    finally:
+        eq.banco.con.rollback()
+
+
+def test_entrada_exige_exatamente_um_segundo_fator(equipe_semeada):
+    eq = equipe_semeada
+    for kw in ({}, {"codigo": "123456", "recuperacao": "AAAA-BBBB-CCCC-DDDD"}):
+        e = erro_de(lambda: ide.entrar(eq.banco, email=eq.email("a1"), senha=eq.senha, area="suporte", ip=IP, aparelho=None, agora=AGORA, **kw))
+        assert (e.status, e.codigo) == (422, "entrada_invalida")
+    assert n_tentativas(eq) == 0
+    assert erro_de(lambda: ide.entrar(eq.banco, email="a", senha="b", codigo="123456", area="outra", ip=IP, aparelho=None)).status == 422
+
+
+def test_sem_chave_totp_o_login_fica_indisponivel_sem_contar_tentativa(equipe_semeada, monkeypatch):
+    eq = equipe_semeada
+    s = Settings(_env_file=None, orbita_env="development", equipe_chave_totp="")  # noqa
+    monkeypatch.setattr(ide, "get_settings", lambda: s)
+    e = erro_de(lambda: ide.entrar(eq.banco, email=eq.email("a1"), senha=eq.senha, codigo="123456", area="suporte", ip=IP, aparelho=None, agora=AGORA))
+    assert (e.status, e.codigo) == (503, "login_indisponivel") and n_tentativas(eq) == 0
+
+
+# --- erro idêntico -----------------------------------------------------------------------------------------------------
+
+def test_mesmo_erro_para_email_inexistente_senha_errada_e_codigo_errado(equipe_semeada):
+    eq = equipe_semeada
+    e1 = erro_de(lambda: entrar(eq, email="ninguem@orbita.test"))
+    e2 = erro_de(lambda: entrar(eq, senha="Senha-errada-123456"))
+    e3 = erro_de(lambda: entrar(eq, codigo=codigo_errado(eq, "a1", AGORA)))
+    e4 = erro_de(lambda: entrar(eq, codigo="12ab56"))  # formato inválido
+    e5 = erro_de(lambda: entrar(eq, recuperacao="AAAA-BBBB-CCCC-DDDD"))
+    e6 = erro_de(lambda: entrar(eq, recuperacao="isto não é um código"))
+    assert {forma(e) for e in (e1, e2, e3, e4, e5, e6)} == {(401, "credenciais_invalidas", "E-mail, senha ou código incorretos.")}
+    assert sessoes(eq) == []
+    assert eq.banco.um("SELECT ultimo_passo FROM equipe_fator WHERE equipe_id='a1'")["ultimo_passo"] == 0
+
+
+def test_membro_removido_ou_sem_senha_nao_entra(equipe_semeada):
+    eq = equipe_semeada
+    eq.banco.executar("UPDATE equipe SET removido_em = datetime('now') WHERE id = 's1'")
+    eq.banco.executar("UPDATE equipe SET senha_hash = NULL WHERE id = 'f1'")
+    for id_ in ("s1", "f1"):
+        assert forma(erro_de(lambda: entrar(eq, id_))) == (401, "credenciais_invalidas", "E-mail, senha ou código incorretos.")
+    eq.banco.executar("DELETE FROM equipe_fator WHERE equipe_id = 'a1'")  # sem app cadastrado
+    assert erro_de(lambda: entrar(eq, "a1", codigo="123456")).status == 401
+
+
+def test_senha_certa_com_segundo_fator_errado_nao_queima_nada(equipe_semeada):
+    eq = equipe_semeada
+    codigo = eq.recuperacao["a1"][0]
+    erro_de(lambda: entrar(eq, recuperacao=codigo, senha="Senha-errada-123456"))  # senha errada + código bom
+    assert eq.banco.um("SELECT COUNT(*) AS n FROM equipe_recuperacao WHERE usado_em IS NULL")["n"] == 30
+    assert entrar(eq, recuperacao=codigo).codigos_restantes == 9
+
+
+# --- TOTP não reaproveitável -------------------------------------------------------------------------------------------
+
+def test_totp_nao_pode_ser_reutilizado(equipe_semeada):
+    eq = equipe_semeada
+    codigo = eq.codigo("a1", AGORA)
+    entrar(eq, codigo=codigo)
+    assert erro_de(lambda: entrar(eq, codigo=codigo, agora=AGORA + 1)).status == 401  # mesmo passo
+    antigo = eq.codigo("a1", AGORA - 30)
+    assert erro_de(lambda: entrar(eq, codigo=antigo, agora=AGORA + 2)).status == 401  # passo anterior ao gravado
+    assert entrar(eq, agora=AGORA + 30).equipe_id == "a1"  # o passo seguinte vale
+    assert len(sessoes(eq)) == 2
+
+
+def test_perder_a_corrida_do_passo_e_falha_como_credencial_invalida(equipe_semeada, monkeypatch):
+    eq = equipe_semeada
+    monkeypatch.setattr(ide.totp, "registrar_passo", lambda con, eid, passo: False)
+    assert erro_de(lambda: entrar(eq)).codigo == "credenciais_invalidas"
+    assert sessoes(eq) == [] and auditoria(eq, "entrou") == []
+
+
+# --- bloqueio ----------------------------------------------------------------------------------------------------------
+
+def test_quinta_falha_bloqueia_a_conta_audita_e_avisa_os_admins(equipe_semeada):
+    eq = equipe_semeada
+    for i in range(4):
+        assert erro_de(lambda: entrar(eq, "f1", agora=AGORA + i, senha="Senha-errada-123456")).status == 401
+    assert auditoria(eq, "bloqueou_conta") == []
+    erro_de(lambda: entrar(eq, "f1", agora=AGORA + 4, senha="Senha-errada-123456"))  # a 5ª
+    [b] = eq.banco.todos("SELECT * FROM equipe_bloqueios")
+    assert b["chave_hash"] == sha("conta:f1:suporte") and b["ate"] == AGORA + 4 + 900 and b["avisado_em"] == AGORA + 4
+    [a] = auditoria(eq, "bloqueou_conta")
+    assert (a["equipe_id"], a["papel"], a["ip"], a["aparelho"], a["motivo"]) == ("f1", "financeiro", IP, APARELHO, None)
+    # 6ª, com tudo certo: mesmo erro (o bloqueio não aparece) e nada de sessão
+    e = erro_de(lambda: entrar(eq, "f1", agora=AGORA + 5))
+    assert forma(e) == (401, "credenciais_invalidas", "E-mail, senha ou código incorretos.")
+    assert sessoes(eq) == []
+    # e-mail aos Admins (a1), uma vez, sem o e-mail digitado
+    fila = eq.banco.todos("SELECT * FROM emails_saida WHERE tipo = 'equipe_bloqueio'")
+    assert [f["destino"] for f in fila] == ["a1@orbita.test"] and fila[0]["situacao"] == "pendente"
+    corpo = texto_do_email(fila[0])
+    assert "f1@orbita.test" not in corpo and "Fabio" in corpo and "15 minutos" in corpo
+    assert registro.conferir_auditoria(eq.banco) is None
+
+
+def test_quatro_falhas_e_um_acerto_nao_bloqueiam_e_zeram_a_contagem(equipe_semeada):
+    eq = equipe_semeada
+    for i in range(4):
+        erro_de(lambda: entrar(eq, agora=AGORA + i, senha="Senha-errada-123456"))
+    entrar(eq, agora=AGORA + 10)
+    assert n_tentativas(eq, "conta") == 0 and eq.banco.todos("SELECT * FROM equipe_bloqueios") == []
+    for i in range(4):  # outras 4 falhas: ainda não bloqueia (a contagem recomeçou)
+        erro_de(lambda: entrar(eq, agora=AGORA + 40 + i, senha="Senha-errada-123456"))
+    assert eq.banco.todos("SELECT * FROM equipe_bloqueios") == []
+
+
+def test_desbloqueio_aos_15_minutos_com_relogio_injetado(equipe_semeada):
+    eq = equipe_semeada
+    for i in range(5):
+        erro_de(lambda: entrar(eq, "s1", agora=AGORA + i, senha="Senha-errada-123456"))
+    assert erro_de(lambda: entrar(eq, "s1", agora=AGORA + 4 + 899)).status == 401  # ainda bloqueada
+    r = entrar(eq, "s1", agora=AGORA + 4 + 901)
+    assert r.equipe_id == "s1"
+    # depois do desbloqueio uma falha não bloqueia de novo na hora
+    erro_de(lambda: entrar(eq, "s1", agora=AGORA + 2000, senha="Senha-errada-123456"))
+    assert erro_de(lambda: entrar(eq, "s1", agora=AGORA + 2001, senha="Senha-errada-123456")).status == 401
+    assert entrar(eq, "s1", agora=AGORA + 2100).equipe_id == "s1"
+
+
+def test_tentativas_durante_o_bloqueio_nao_empurram_o_desbloqueio(equipe_semeada):
+    eq = equipe_semeada
+    for i in range(5):
+        erro_de(lambda: entrar(eq, "s1", agora=AGORA + i, senha="Senha-errada-123456"))
+    for i in range(10):
+        erro_de(lambda: entrar(eq, "s1", agora=AGORA + 100 + i, senha="Senha-errada-123456"))
+    assert n_tentativas(eq, "conta") == 0
+    assert entrar(eq, "s1", agora=AGORA + 4 + 901).equipe_id == "s1"
+
+
+def test_email_inexistente_tambem_e_contado_e_bloqueado_sem_aviso(equipe_semeada):
+    eq = equipe_semeada
+    for i in range(5):
+        assert erro_de(lambda: entrar(eq, email="fantasma@orbita.test", agora=AGORA + i)).status == 401
+    [b] = eq.banco.todos("SELECT * FROM equipe_bloqueios")
+    assert b["chave_hash"] == sha("email:fantasma@orbita.test:suporte") and b["avisado_em"] is None
+    assert auditoria(eq) == [] and eq.banco.todos("SELECT * FROM emails_saida") == []
+    # o e-mail digitado nunca é gravado em claro
+    for t in eq.banco.todos("SELECT * FROM equipe_tentativas") + [b]:
+        assert "fantasma" not in str(t)
+    assert all(len(t["chave_hash"]) == 64 for t in eq.banco.todos("SELECT chave_hash FROM equipe_tentativas"))
+
+
+def test_limite_por_ip_da_429_generico_e_nao_grava_mais(equipe_semeada):
+    eq = equipe_semeada
+    for i in range(20):  # e-mails diferentes: nenhuma conta chega ao limite
+        assert erro_de(lambda: entrar(eq, email=f"x{i}@orbita.test")).status == 401
+    e = erro_de(lambda: entrar(eq, "a1"))  # até com tudo certo
+    assert (e.status, e.codigo) == (429, "muitas_tentativas")
+    assert not any(ch.isdigit() for ch in e.mensagem) and "minut" not in e.mensagem.lower()  # não diz o tempo (DN-09)
+    assert n_tentativas(eq, "ip") == 20 and sessoes(eq) == []
+    assert entrar(eq, "a1", ip="198.51.100.99").equipe_id == "a1"  # outro IP não é afetado
+    assert entrar(eq, "s1", agora=AGORA + 901).equipe_id == "s1"  # janela de 15 min passou
+
+
+def test_limites_vem_da_configuracao(equipe_semeada, monkeypatch):
+    eq = equipe_semeada
+    configurar(monkeypatch, equipe_limite_conta=2, equipe_limite_ip=3, equipe_bloqueio_s=60)
+    erro_de(lambda: entrar(eq, "s1", agora=AGORA, senha="Senha-errada-123456"))
+    erro_de(lambda: entrar(eq, "s1", agora=AGORA + 1, senha="Senha-errada-123456"))  # a 2ª bloqueia
+    [b] = eq.banco.todos("SELECT * FROM equipe_bloqueios")
+    assert b["ate"] == AGORA + 1 + 60
+    assert erro_de(lambda: entrar(eq, "f1", agora=AGORA + 2, senha="Senha-errada-123456")).status == 401
+    assert erro_de(lambda: entrar(eq, "f1", agora=AGORA + 3)).status == 429  # 4º do IP
+
+
+def test_tentativas_em_voo_nao_passam_do_limite_da_conta(equipe_semeada):
+    """Reserva antes de verificar: com 5 tentativas já reservadas (ainda sem resultado) a 6ª não consegue entrar."""
+    eq = equipe_semeada
+    for i in range(5):
+        eq.banco.executar("INSERT INTO equipe_tentativas (chave_hash, tipo, quando) VALUES (?, 'conta', ?)", sha("conta:a1:suporte"), AGORA + i)
+    assert erro_de(lambda: entrar(eq, "a1", agora=AGORA + 10)).codigo == "credenciais_invalidas"
+    assert sessoes(eq) == []
+    assert [b["chave_hash"] for b in eq.banco.todos("SELECT * FROM equipe_bloqueios")] == [sha("conta:a1:suporte")]
+
+
+# --- recuperação -------------------------------------------------------------------------------------------------------
+
+def test_codigo_de_recuperacao_vale_uma_vez(equipe_semeada):
+    eq = equipe_semeada
+    c = eq.recuperacao["s1"][0]
+    r = entrar(eq, "s1", recuperacao=c.lower().replace("-", " "))  # formato livre
+    assert r.codigos_restantes == 9 and r.equipe_id == "s1"
+    assert [a["acao"] for a in auditoria(eq)] == ["entrou", "usou_recuperacao"]
+    assert erro_de(lambda: entrar(eq, "s1", recuperacao=c, agora=AGORA + 1)).codigo == "credenciais_invalidas"
+    assert len(sessoes(eq)) == 1
+    assert entrar(eq, "s1", recuperacao=eq.recuperacao["s1"][1], agora=AGORA + 2).codigos_restantes == 8
+
+
+def test_codigo_de_recuperacao_de_outra_pessoa_nao_vale(equipe_semeada):
+    eq = equipe_semeada
+    assert erro_de(lambda: entrar(eq, "s1", recuperacao=eq.recuperacao["a1"][0])).status == 401
+    assert eq.banco.um("SELECT COUNT(*) AS n FROM equipe_recuperacao WHERE usado_em IS NOT NULL")["n"] == 0
+
+
+def test_uso_de_recuperacao_enfileira_email_aos_admins_sem_dados_sensiveis(equipe_semeada):
+    eq = equipe_semeada
+    c = eq.recuperacao["s1"][0]
+    entrar(eq, "s1", recuperacao=c)
+    [f] = eq.banco.todos("SELECT * FROM emails_saida WHERE tipo = 'equipe_recuperacao'")
+    assert f["destino"] == "a1@orbita.test"
+    corpo = texto_do_email(f)
+    assert "Sara" in corpo and "Restam 9" in corpo
+    assert c not in corpo and c.replace("-", "") not in corpo and "s1@orbita.test" not in corpo
+
+
+def test_email_so_vai_para_admin_ativo(equipe_semeada):
+    eq = equipe_semeada
+    eq.banco.executar("UPDATE equipe SET removido_em = datetime('now') WHERE id = 'a1'")
+    entrar(eq, "s1", recuperacao=eq.recuperacao["s1"][0])
+    assert eq.banco.todos("SELECT * FROM emails_saida") == []
+
+
+# --- área admin --------------------------------------------------------------------------------------------------------
+
+def test_area_admin_recusa_papel_que_nao_e_admin_antes_da_senha(equipe_semeada):
+    eq = equipe_semeada
+    for id_ in ("f1", "s1"):
+        e = erro_de(lambda: entrar(eq, id_, area="admin"))
+        assert (e.status, e.codigo) == (403, "papel")
+    # mesmo com a senha errada o resultado é o mesmo 403, e nada foi contado nem consumido
+    assert erro_de(lambda: entrar(eq, "f1", area="admin", senha="Senha-errada-123456")).codigo == "papel"
+    assert n_tentativas(eq) == 0 and sessoes(eq) == []
+    assert eq.banco.um("SELECT ultimo_passo FROM equipe_fator WHERE equipe_id='f1'")["ultimo_passo"] == 0
+    assert entrar(eq, "a1", area="admin").area == "admin"
+    assert entrar(eq, "a1", area="suporte", agora=AGORA + 31).area == "suporte"  # o Admin entra nas duas, um login em cada (D-01)
+
+
+def test_area_admin_recusa_ip_fora_de_admin_ips_antes_da_senha(equipe_semeada, monkeypatch):
+    eq = equipe_semeada
+    configurar(monkeypatch, admin_ips="203.0.113.0/24, 2001:db8::/32")
+    for ip in ("198.51.100.7", "?", "", None, "not-an-ip"):
+        e = erro_de(lambda: entrar(eq, "a1", area="admin", ip=ip, senha="Senha-errada-123456"))
+        assert (e.status, e.codigo) == (403, "ip_recusado")
+    assert n_tentativas(eq) == 0  # nenhuma tentativa de senha foi contada
+    assert entrar(eq, "a1", area="admin", ip="203.0.113.50").area == "admin"
+    assert entrar(eq, "a1", area="admin", ip="2001:db8::5", agora=AGORA + 31).area == "admin"
+    assert entrar(eq, "a1", area="admin", ip="::ffff:203.0.113.9", agora=AGORA + 62).area == "admin"  # IPv4 mapeado
+    # a área do suporte não depende de ADMIN_IPS
+    assert entrar(eq, "s1", area="suporte", ip="198.51.100.7").area == "suporte"
+
+
+def test_admin_ips_vazio_nao_filtra_no_desenvolvimento(equipe_semeada, monkeypatch):
+    eq = equipe_semeada
+    configurar(monkeypatch, admin_ips="")
+    assert entrar(eq, "a1", area="admin", ip="198.51.100.7").area == "admin"
+
+
+# --- reautenticação ----------------------------------------------------------------------------------------------------
+
+def reauth(eq, token, *, agora, id_="a1", senha=None, codigo=None, ip=IP):
+    return ide.reautenticar(
+        eq.banco, token=token, senha=senha if senha is not None else eq.senha,
+        codigo=codigo if codigo is not None else eq.codigo(id_, agora), ip=ip, aparelho="Chrome no Windows", agora=agora,
+    )
+
+
+def test_reautenticar_troca_o_token_mantem_criada_em_e_grava_reauth_ate(equipe_semeada):
+    eq = equipe_semeada
+    r = entrar(eq, agora=AGORA)
+    novo = reauth(eq, r.token, agora=AGORA + 600)
+    assert novo.token != r.token
+    assert novo.criada_em == AGORA and novo.expira_em == AGORA + 8 * 3600  # não estende as 8 h
+    assert novo.reauth_ate == AGORA + 600 + 300
+    [s] = sessoes(eq)  # a antiga foi apagada
+    assert s["token_hash"] == sha(novo.token) and s["token_hash"] != sha(r.token)
+    assert (s["criada_em"], s["ultimo_uso"], s["reauth_ate"], s["area"], s["equipe_id"]) == (AGORA, AGORA + 600, AGORA + 900, "suporte", "a1")
+    assert (s["ip"], s["aparelho"]) == (IP, "Chrome no Windows")
+    [a] = auditoria(eq, "reautenticou")
+    assert (a["equipe_id"], a["motivo"], a["ip"]) == ("a1", None, IP)
+    # o token antigo já não serve para uma nova reautenticação
+    assert erro_de(lambda: reauth(eq, r.token, agora=AGORA + 700)).codigo == "sem_sessao_equipe"
+
+
+def test_reautenticar_exige_senha_e_codigo_novos(equipe_semeada):
+    eq = equipe_semeada
+    r = entrar(eq, agora=AGORA)
+    assert erro_de(lambda: reauth(eq, r.token, agora=AGORA + 40, senha="Senha-errada-123456")).codigo == "credenciais_invalidas"
+    assert erro_de(lambda: reauth(eq, r.token, agora=AGORA + 40, codigo=codigo_errado(eq, "a1", AGORA + 40))).codigo == "credenciais_invalidas"
+    assert erro_de(lambda: reauth(eq, r.token, agora=AGORA + 5, codigo=eq.codigo("a1", AGORA))).codigo == "credenciais_invalidas"  # código do login
+    [s] = sessoes(eq)
+    assert s["token_hash"] == sha(r.token) and s["reauth_ate"] is None  # a sessão ficou como estava
+    assert auditoria(eq, "reautenticou") == []
+
+
+def test_reautenticar_com_sessao_vencida_ou_desconhecida(equipe_semeada):
+    eq = equipe_semeada
+    r = entrar(eq, agora=AGORA)
+    assert erro_de(lambda: reauth(eq, "token-que-nao-existe", agora=AGORA + 40)).codigo == "sem_sessao_equipe"
+    assert erro_de(lambda: reauth(eq, "", agora=AGORA + 40)).codigo == "sem_sessao_equipe"
+    assert erro_de(lambda: reauth(eq, r.token, agora=AGORA + 31 * 60)).codigo == "sem_sessao_equipe"  # 30 min ociosa
+    assert erro_de(lambda: reauth(eq, r.token, agora=AGORA + 9 * 3600)).codigo == "sem_sessao_equipe"  # 8 h
+    assert n_tentativas(eq) == 1  # só a do login
+
+
+def test_reautenticar_conta_nas_mesmas_tentativas_e_bloqueia(equipe_semeada):
+    eq = equipe_semeada
+    r = entrar(eq, agora=AGORA)
+    for i in range(5):
+        erro_de(lambda: reauth(eq, r.token, agora=AGORA + 10 + i, senha="Senha-errada-123456"))
+    assert [a["acao"] for a in auditoria(eq, "bloqueou_conta")] == ["bloqueou_conta"]
+    assert erro_de(lambda: reauth(eq, r.token, agora=AGORA + 40)).codigo == "credenciais_invalidas"  # tudo certo e bloqueada
+    assert erro_de(lambda: entrar(eq, agora=AGORA + 100)).codigo == "credenciais_invalidas"
+
+
+def test_reautenticar_de_membro_removido_perde_a_sessao(equipe_semeada):
+    eq = equipe_semeada
+    r = entrar(eq, agora=AGORA)
+    eq.banco.executar("UPDATE equipe SET removido_em = datetime('now') WHERE id = 'a1'")
+    assert erro_de(lambda: reauth(eq, r.token, agora=AGORA + 40)).codigo == "sem_sessao_equipe"
+
+
+# --- logout ------------------------------------------------------------------------------------------------------------
+
+def test_sair_apaga_a_sessao_e_e_idempotente(equipe_semeada):
+    eq = equipe_semeada
+    r = entrar(eq, agora=AGORA)
+    outra = entrar(eq, agora=tempo(1))
+    assert ide.sair(eq.banco, r.token, ip=IP, aparelho=APARELHO, agora=AGORA + 100) is True
+    assert [s["token_hash"] for s in sessoes(eq)] == [sha(outra.token)]  # só a própria
+    [a] = auditoria(eq, "saiu")
+    assert (a["equipe_id"], a["papel"], a["ip"], a["aparelho"], a["motivo"]) == ("a1", "admin", IP, APARELHO, None)
+    assert ide.sair(eq.banco, r.token, ip=IP, aparelho=APARELHO) is False  # de novo: nada
+    assert ide.sair(eq.banco, "desconhecido") is False and ide.sair(eq.banco, None) is False and ide.sair(eq.banco, "") is False
+    assert len(auditoria(eq, "saiu")) == 1
+
+
+def test_sair_com_sessao_vencida_nao_audita(equipe_semeada):
+    eq = equipe_semeada
+    r = entrar(eq, agora=AGORA)
+    assert ide.sair(eq.banco, r.token, agora=AGORA + 9 * 3600) is False
+    assert auditoria(eq, "saiu") == [] and sessoes(eq) == []  # a vencida só é limpa
+
+
+def test_sair_nao_toca_sessao_de_outra_area(equipe_semeada):
+    eq = equipe_semeada
+    r = entrar(eq, area="suporte")
+    assert ide.sair(eq.banco, r.token, area="admin") is False
+    assert len(sessoes(eq)) == 1 and auditoria(eq, "saiu") == []
+    assert ide.sair(eq.banco, r.token, area="suporte") is True
+
+
+def test_sair_e_auditoria_na_mesma_transacao(equipe_semeada, monkeypatch):
+    eq = equipe_semeada
+    r = entrar(eq)
+
+    def quebra(*a, **k):
+        raise RuntimeError("falha simulada")
+
+    monkeypatch.setattr(registro, "auditar_em", quebra)
+    with pytest.raises(RuntimeError):
+        ide.sair(eq.banco, r.token)
+    assert len(sessoes(eq)) == 1  # nada apagado sem auditoria
+
+
+# --- logs e dados ------------------------------------------------------------------------------------------------------
+
+def test_logs_nao_tem_segredo(equipe_semeada, caplog):
+    eq = equipe_semeada
+    caplog.set_level(logging.DEBUG)
+    usados = [eq.email("a1"), eq.email("f1"), "fantasma@orbita.test", eq.senha, "Senha-errada-123456", chave(), "otpauth"]
+    r = entrar(eq, "a1", agora=AGORA)
+    usados += [r.token, eq.codigo("a1", AGORA)]
+    c = eq.recuperacao["s1"][0]
+    usados += [c, c.replace("-", "")]
+    entrar(eq, "s1", recuperacao=c, agora=AGORA + 1)
+    for i in range(5):
+        erro_de(lambda: entrar(eq, "f1", agora=AGORA + 2 + i, senha="Senha-errada-123456"))  # bloqueio
+        erro_de(lambda: entrar(eq, email="fantasma@orbita.test", agora=AGORA + 2 + i))
+    novo = reauth(eq, r.token, agora=AGORA + 100)
+    usados += [novo.token, eq.codigo("a1", AGORA + 100)]
+    ide.sair(eq.banco, novo.token)
+    for i in range(21):  # estoura o IP
+        try:
+            entrar(eq, email=f"y{i}@orbita.test", agora=AGORA + 200, ip="198.51.100.200")
+        except ErroDeNegocio:
+            pass
+    texto = caplog.text + "\n".join(str(r.args) for r in caplog.records)
+    assert texto  # houve log (o bloqueio e o limite por IP), então a checagem abaixo vale
+    for segredo in usados:
+        assert segredo not in texto, segredo
+    assert "@orbita.test" not in texto
+
+
+def test_nenhum_segredo_na_auditoria_nem_na_fila(equipe_semeada):
+    eq = equipe_semeada
+    r = entrar(eq, "s1", recuperacao=eq.recuperacao["s1"][0])
+    tudo = str(auditoria(eq)) + "".join(texto_do_email(f) for f in eq.banco.todos("SELECT * FROM emails_saida"))
+    assert "equipe_recuperacao" in str(eq.banco.todos("SELECT tipo FROM emails_saida"))
+    for segredo in (r.token, eq.senha, chave(), eq.recuperacao["s1"][0], eq.recuperacao["s1"][0].replace("-", ""), "otpauth", eq.email("s1")):
+        assert segredo not in tudo, segredo
+
+
+def test_entradas_com_controle_nao_quebram_a_cadeia_da_auditoria(equipe_semeada):
+    eq = equipe_semeada
+    entrar(eq, ip="198.51.100.7\x1f", )
+    ide.sair(eq.banco, entrar(eq, agora=tempo(1)).token, ip="1.2.3.4\x1fX\n", aparelho="Fire\x1ffox" + "x" * 500)
+    assert registro.conferir_auditoria(eq.banco) is None
+    assert all("\x1f" not in (a["ip"] or "") + (a["aparelho"] or "") for a in auditoria(eq))
+    assert max(len(a["aparelho"] or "") for a in auditoria(eq)) <= 120
+
+
+def test_auditar_em_sem_motivo_mantem_o_hash(equipe_semeada):
+    """D-05: motivo None grava NULL e a cadeia continua conferindo junto de linhas com motivo."""
+    eq = equipe_semeada
+    from app.db import transacao
+    from app.servicos.base import Ator
+
+    entrar(eq)
+    registro.auditar(eq.banco, Ator("equipe", "a1", papel="admin", motivo="Conferência de teste"), "ver_ficha", "conta", "u1")
+    with transacao(eq.banco) as con:
+        registro.auditar_em(con, equipe_id="a1", papel="admin", acao="buscou", alvo_tipo=None, alvo_id=None, motivo=None, ip=None, aparelho=None)
+    assert [a["motivo"] for a in auditoria(eq)] == [None, "Conferência de teste", None]
+    assert registro.conferir_auditoria(eq.banco) is None
+
+
+# --- correções da revisão de segurança (C01, C02, C10) -----------------------------------------------------------------
+
+def test_motivo_e_obrigatorio_em_auditar_em(equipe_semeada):
+    """C10: sem `motivo=` explícito (None para D-05) a chamada é um erro, para não esquecer o motivo numa escrita futura."""
+    from app.db import transacao
+
+    eq = equipe_semeada
+    with pytest.raises(TypeError):
+        with transacao(eq.banco) as con:
+            registro.auditar_em(con, equipe_id="a1", papel="admin", acao="x", alvo_tipo=None, alvo_id=None, ip=None, aparelho=None)
+    assert auditoria(eq) == []
+
+
+def test_bloqueio_de_uma_area_nao_tranca_a_outra(equipe_semeada):
+    """C01 / R6: errar 5 vezes pelo `suporte.` não pode trancar o Admin no `admin.` (e vice-versa)."""
+    eq = equipe_semeada
+    for i in range(5):
+        erro_de(lambda: entrar(eq, "a1", area="suporte", agora=AGORA + i, senha="Senha-errada-123456"))
+    assert [b["chave_hash"] for b in eq.banco.todos("SELECT * FROM equipe_bloqueios")] == [sha("conta:a1:suporte")]
+    assert erro_de(lambda: entrar(eq, "a1", area="suporte", agora=AGORA + 10)).codigo == "credenciais_invalidas"
+    assert entrar(eq, "a1", area="admin", agora=AGORA + 11).area == "admin"  # o admin. segue livre
+    # e o contrário
+    for i in range(5):
+        erro_de(lambda: entrar(eq, "a1", area="admin", agora=AGORA + 2000 + i, senha="Senha-errada-123456"))
+    assert erro_de(lambda: entrar(eq, "a1", area="admin", agora=AGORA + 2010)).codigo == "credenciais_invalidas"
+    assert sha("conta:a1:admin") in [b["chave_hash"] for b in eq.banco.todos("SELECT * FROM equipe_bloqueios")]
+    assert entrar(eq, "a1", area="suporte", agora=AGORA + 4 + 901).area == "suporte"  # suporte. já desbloqueou, de qualquer modo
+
+
+def test_bloqueio_do_admin_no_admin_nao_afeta_o_suporte(equipe_semeada):
+    eq = equipe_semeada
+    for i in range(5):
+        erro_de(lambda: entrar(eq, "a1", area="admin", agora=AGORA + i, senha="Senha-errada-123456"))
+    assert erro_de(lambda: entrar(eq, "a1", area="admin", agora=AGORA + 10)).codigo == "credenciais_invalidas"
+    assert entrar(eq, "a1", area="suporte", agora=AGORA + 11).area == "suporte"
+
+
+def test_email_inexistente_tambem_e_contado_por_area(equipe_semeada):
+    eq = equipe_semeada
+    for i in range(5):
+        erro_de(lambda: entrar(eq, email="fantasma@orbita.test", area="suporte", agora=AGORA + i))
+    assert [b["chave_hash"] for b in eq.banco.todos("SELECT * FROM equipe_bloqueios")] == [sha("email:fantasma@orbita.test:suporte")]
+
+
+def test_reautenticar_usa_a_area_da_sessao_para_tentativas_e_bloqueio(equipe_semeada):
+    eq = equipe_semeada
+    r = entrar(eq, "a1", area="admin", agora=AGORA)
+    for i in range(5):
+        erro_de(lambda: reauth(eq, r.token, agora=AGORA + 10 + i, senha="Senha-errada-123456"))
+    assert [b["chave_hash"] for b in eq.banco.todos("SELECT * FROM equipe_bloqueios")] == [sha("conta:a1:admin")]
+    assert entrar(eq, "a1", area="suporte", agora=AGORA + 40).area == "suporte"
+    assert erro_de(lambda: entrar(eq, "a1", area="admin", agora=AGORA + 80)).codigo == "credenciais_invalidas"
+
+
+def test_login_nao_tropeca_em_transacao_de_outra_thread_no_mesmo_banco(equipe_semeada):
+    """C02: a checagem 'não estou dentro de transação' é feita sob a trava do banco. Outra thread segurando uma transação
+    faz o login ESPERAR; nunca levanta RuntimeError."""
+    import threading
+
+    from app.db import transacao
+
+    eq = equipe_semeada
+    codigo = eq.codigo("a1", AGORA)  # calculado antes: o helper `entrar` leria o banco (e esperaria a trava) por conta própria
+    aberta, soltar, resultado = threading.Event(), threading.Event(), {}
+
+    def segura():
+        with transacao(eq.banco):
+            aberta.set()
+            soltar.wait(10)
+
+    def loga():
+        try:
+            resultado["r"] = ide.entrar(eq.banco, email=eq.email("a1"), senha=eq.senha, codigo=codigo, area="suporte", ip=IP,
+                                        aparelho=APARELHO, agora=AGORA)
+        except BaseException as e:  # noqa: BLE001
+            resultado["e"] = e
+
+    a = threading.Thread(target=segura)
+    a.start()
+    assert aberta.wait(5)
+    b = threading.Thread(target=loga)
+    b.start()
+    time.sleep(0.5)
+    assert b.is_alive() and not resultado  # esperando a trava
+    soltar.set()
+    a.join(10)
+    b.join(20)
+    assert "e" not in resultado, repr(resultado.get("e"))
+    assert resultado["r"].equipe_id == "a1"
+
+
+# --- retenção (rotinas.limpeza, DN-12) ---------------------------------------------------------------------------------
+
+def test_limpeza_apaga_tentativas_antigas_e_bloqueios_vencidos(equipe_semeada, monkeypatch):
+    from app import rotinas
+
+    eq = equipe_semeada
+    dia = 86400
+    for chave, tipo, quando in (("a", "conta", AGORA - 31 * dia), ("b", "ip", AGORA - 40 * dia), ("c", "conta", AGORA - 29 * dia),
+                                ("d", "ip", AGORA - 60)):
+        eq.banco.executar("INSERT INTO equipe_tentativas (chave_hash, tipo, quando) VALUES (?,?,?)", chave, tipo, quando)
+    for chave, ate in (("vencido1", AGORA - 1), ("vencido2", AGORA - 90 * dia), ("ativo", AGORA + 600)):
+        eq.banco.executar("INSERT INTO equipe_bloqueios (chave_hash, ate, avisado_em) VALUES (?,?,NULL)", chave, ate)
+    feito = rotinas.limpeza(eq.banco, AGORA)
+    assert feito["equipe_login"] == {"tentativas": 2, "bloqueios": 2}
+    assert [t["chave_hash"] for t in eq.banco.todos("SELECT chave_hash FROM equipe_tentativas ORDER BY chave_hash")] == ["c", "d"]
+    assert [b["chave_hash"] for b in eq.banco.todos("SELECT chave_hash FROM equipe_bloqueios")] == ["ativo"]
+    # repetir não apaga mais nada (idempotente)
+    assert rotinas.limpeza(eq.banco, AGORA)["equipe_login"] == {"tentativas": 0, "bloqueios": 0}
+
+
+def test_retencao_das_tentativas_e_configuravel(equipe_semeada, monkeypatch):
+    from app import rotinas
+
+    eq = equipe_semeada
+    monkeypatch.setattr(rotinas, "get_settings", lambda: Settings(_env_file=None, equipe_retencao_tentativas_dias=2))
+    eq.banco.executar("INSERT INTO equipe_tentativas (chave_hash, tipo, quando) VALUES ('velha','ip',?)", AGORA - 3 * 86400)
+    eq.banco.executar("INSERT INTO equipe_tentativas (chave_hash, tipo, quando) VALUES ('nova','ip',?)", AGORA - 1 * 86400)
+    assert rotinas.limpar_login_equipe(eq.banco, AGORA)["tentativas"] == 1
+
+
+# --- tempo -------------------------------------------------------------------------------------------------------------
+
+@pytest.mark.desempenho
+def test_tempo_parecido_para_email_inexistente_e_senha_errada(equipe_semeada):
+    """Não bloqueante (marca `desempenho`): o scrypt roda nos dois casos. Compara medianas com folga grande."""
+    eq = equipe_semeada
+
+    def mede(fn) -> float:
+        t = time.perf_counter()
+        erro_de(fn)
+        return time.perf_counter() - t
+
+    entrar_ok = lambda i: entrar(eq, "a1", agora=AGORA + i, senha="Senha-errada-123456")  # noqa: E731
+    desconhecido = [mede(lambda i=i: entrar(eq, email=f"nao{i}@orbita.test", agora=AGORA + i)) for i in range(4)]
+    errada = [mede(lambda i=i: entrar_ok(i)) for i in range(4)]
+    a, b = statistics.median(desconhecido), statistics.median(errada)
+    assert 0.33 < a / b < 3.0, (a, b)

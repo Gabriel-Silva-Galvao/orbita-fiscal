@@ -138,7 +138,9 @@ def test_reautenticacao_vale_5_minutos():
 
 def test_configuracao_de_producao_da_equipe():
     ok = Settings(orbita_env="production", suporte_url="https://suporte.orbita.test", admin_url="https://admin.orbita.test",
-                  site_url="https://orbita.test")
+                  site_url="https://orbita.test",
+                  # PLAN-010 F1-T4 (decisão do dono, 03/12/2026): produção completa também exige estes quatro.
+                  cookie_secure=True, smtp_host="smtp.exemplo.test", admin_ips="203.0.113.0/24", equipe_chave_totp="k" * 40)
     assert problemas_da_equipe(ok) == []
     ruim = Settings(orbita_env="production", suporte_url="http://localhost:4322", admin_url="http://localhost:4322")
     erros = " ".join(problemas_da_equipe(ruim))

@@ -43,17 +43,23 @@ def _recusar_transacao_aberta(banco: Banco, quem: str) -> None:
 
 
 def auditar_em(con: sqlite3.Connection, *, equipe_id: str | None, papel: str | None, acao: str, alvo_tipo: str | None,
-               alvo_id: str | None, motivo: str, ip: str | None, aparelho: str | None) -> None:
+               alvo_id: str | None, motivo: str | None, ip: str | None, aparelho: str | None) -> None:
     """Grava uma linha da auditoria NA transação aberta de `con` (de `app.db.transacao`, com `BEGIN IMMEDIATE`): a leitura do
     hash anterior e o INSERT ficam sob o mesmo bloqueio de escrita, então duas auditorias ao mesmo tempo (threads ou processos)
-    nunca partem do mesmo `hash_anterior`. Não confirma nem desfaz: quem abriu a transação decide, junto com a ação (RF-02)."""
+    nunca partem do mesmo `hash_anterior`. Não confirma nem desfaz: quem abriu a transação decide, junto com a ação (RF-02).
+
+    `motivo` é OBRIGATÓRIO como argumento (sem padrão, C10): quem audita um evento sem motivo digitado passa `motivo=None`
+    de propósito (D-05): eventos de identidade (entrou, saiu, bloqueou_conta...) e leituras não têm motivo digitado; a coluna
+    guarda NULL e o hash o trata como texto vazio (o formato do hash não muda). Quem audita ESCRITA da equipe continua
+    passando por `auditar`/`registrar`, que exigem o motivo."""
     if not con.in_transaction:
         raise RuntimeError("auditar_em exige uma transação aberta (app.db.transacao).")
+    motivo = motivo or None
     ultima = con.execute("SELECT hash FROM auditoria ORDER BY id DESC LIMIT 1").fetchone()
     anterior = ultima[0] if ultima else ""
     quando = con.execute("SELECT datetime('now')").fetchone()[0]
     linha = {"quando": quando, "equipe_id": equipe_id, "papel": papel, "acao": acao, "alvo_tipo": alvo_tipo,
-             "alvo_id": alvo_id, "motivo": motivo[:300], "ip": ip, "aparelho": aparelho}
+             "alvo_id": alvo_id, "motivo": motivo[:300] if motivo else None, "ip": ip, "aparelho": aparelho}
     con.execute(
         "INSERT INTO auditoria (quando, equipe_id, papel, acao, alvo_tipo, alvo_id, motivo, ip, aparelho, hash_anterior, hash) "
         "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
