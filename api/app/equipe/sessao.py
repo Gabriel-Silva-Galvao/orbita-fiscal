@@ -2,6 +2,8 @@
 
 - A área vem do `Origin` do pedido: `SUPORTE_URL` é o suporte, `ADMIN_URL` é a administração. Sem `Origin`
   conhecido, nada passa (as telas da equipe só falam com esta API pelo navegador).
+- Na área `admin`, o IP da conexão é conferido contra `ADMIN_IPS` a CADA pedido (403 `ip_recusado`, antes do cookie e do banco;
+  ARES-QA-071). Lista vazia (só em desenvolvimento) não filtra; o suporte não é afetado.
 - Cada área tem o seu cookie `__Host-` e a sua sessão: a sessão do suporte não vale no admin e vice-versa.
 - Sessão cai com 30 minutos sem uso ou 8 horas depois de criada; conta removida perde a sessão. `ultimo_uso` só é regravado
   depois de 60 s (RNF-02): a ociosidade vale pelo valor gravado, então a sessão pode cair até 60 s antes de "30 min do
@@ -21,9 +23,10 @@ from typing import Callable
 
 from fastapi import Depends, HTTPException, Request
 
+from app.auth import ip_do_cliente
 from app.config import get_settings
 from app.db import Banco
-from app.servicos import permissoes
+from app.servicos import permissoes, rede
 from app.servicos.base import Ator
 
 AREAS = ("suporte", "admin")
@@ -67,8 +70,14 @@ def _erro_sessao() -> HTTPException:
 
 def sessao_da_area(req: Request) -> dict:
     """Lê o cookie da área de onde veio o pedido e devolve a sessão válida (com a pessoa), ou 401. Deixa a sessão em
-    `req.state.sessao_equipe` para as dependências que vêm depois."""
+    `req.state.sessao_equipe` para as dependências que vêm depois.
+
+    Ordem: área → (só `admin`) IP em `ADMIN_IPS`, 403 `ip_recusado` → cookie → banco. O IP é conferido a CADA pedido, antes de
+    ler o cookie (ARES-QA-071, decisão do dono 03/12/2026) e vale para toda rota que dependa desta função. Só recusa: não
+    apaga a sessão (o mesmo cookie volta a valer dentro da lista). É o IP da conexão (`ip_do_cliente`), como no login."""
     area = area_do_pedido(req)
+    if area == "admin" and not rede.ip_permitido(ip_do_cliente(req), get_settings().admin_ips):
+        raise HTTPException(403, {"codigo": "ip_recusado", "mensagem": "Este endereço não pode entrar na administração."})
     token = req.cookies.get(COOKIE[area])
     if not token:
         raise _erro_sessao()
