@@ -7,8 +7,9 @@ existem a base (API da equipe em processo separado, auditoria só de inserção)
 senha mais código do app autenticador (TOTP), sessão e cookie por área, tabela de permissões, bloqueios, comandos
 `primeiro-admin` e `resetar-fator` e a tela de entrar ligada à API quando `PUBLIC_EQUIPE_API_URL` existe. **Ainda não
 existem** as telas de trabalho (clientes, reembolsos, auditoria, equipe), o convite por link e a troca de senha: são as
-Fases 2 e 3. O que foi construído **não foi testado num navegador nem com a API ao vivo**, e a revisão de segurança da
-execução está pendente. As decisões de 03/12/2026 estão em [decisoes-admin-suporte.md](decisoes-admin-suporte.md).
+Fases 2 e 3. O que foi construído **não foi testado num navegador nem com a API ao vivo**, e a revisão de segurança do
+ciclo 1 da remediação (REVIEW-017) verificou as 6 correções, com 3 concordâncias cada; SEC-047, QA-080 e QA-082 foram
+corrigidas no ciclo 2 e a verificação do REVIEW-018 está pendente. As decisões de 03/12/2026 estão em [decisoes-admin-suporte.md](decisoes-admin-suporte.md).
 
 ---
 

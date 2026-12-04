@@ -480,7 +480,17 @@ Os pedidos da rodada, com diagnóstico, decisões e testes, estão em [docs/roda
 - [x] **Registro de segurança:** 158 fichas. Novas: SEC-046 e QA-069 a QA-079 (QA-072 a 075 e 078 como `futura`/`observacao`, QA-079 precisa de validação) e a OBS-010, de processo (edição por shell no security_review e `record-tests` antes da documentação commitada).
 - [x] **Documentos:** `docs/decisoes-admin-suporte.md` (DN-09, D-07 e DN-10 reescritas), `docs/admin.md`, `docs/ciberseguranca.md` (5.1, décima rodada) e o guia.
 - Testes (04/12/2026, depois de todas as correções): API 1532 (1531 passaram e 1 xfail esperado), corridas 41, site 128, servidor 31 (por `npm start`).
-- Falta: a verificação do REVIEW-017 (revisão de segurança e final do ciclo 1); o teste manual do dono (`primeiro-admin`, `desbloquear` e as portas 4322 e 4323); republicar o guia e o painel; depois a Fase 2. Nenhum risco foi aceito pelo dono neste ciclo.
+- Verificação: o REVIEW-017 verificou as 6 corrigidas do ciclo 1, com 3 concordâncias cada, e achou três pontos novos (SEC-047, QA-080 e QA-082), tratados no ciclo 2. Nenhum risco foi aceito pelo dono neste ciclo.
+
+## 04/12/2026: PLAN-010, remediação (ciclo 2)
+
+- [x] **SEC-047 (média):** com a senha certa, o limite de chutes do segundo fator valia por rede; agora há um contador por conta e área, em todas as redes (`EQUIPE_LIMITE_FATOR`, padrão 10 em 15 min), com bloqueio de 900 s, auditoria `bloqueou_conta_fator` e e-mail só aos Admins. Commit `b1a7af5`.
+- [x] **QA-080:** `ADMIN_IPS` só com separadores (por exemplo `","`) passava na partida em produção; agora é recusado. Commit `63d08ad`.
+- [x] **QA-082:** o preflight CORS da API do cliente sai com os cabeçalhos de segurança, como na API da equipe. Commit `1f3a176`.
+- [x] **Registro de segurança:** 163 fichas. Novas: QA-080 a QA-083; a QA-081 (resíduos pequenos, observação) e a QA-083 (`futura`: troca de senha da equipe antes do uso real, resíduo Q1 da SEC-047).
+- [x] **Documentos:** `docs/decisoes-admin-suporte.md` (3.2), `docs/admin.md`, `docs/ciberseguranca.md` (5.1, décima primeira rodada) e o guia.
+- Testes (04/12/2026, depois de todas as correções): API 1569 (1568 passaram e 1 xfail esperado), corridas 42, site 128, servidor 31 (por `npm start`).
+- Falta: a verificação do REVIEW-018 e a revisão final do ciclo 2; o teste manual do dono (`primeiro-admin`, `desbloquear` e as portas 4322 e 4323); republicar o guia e o painel; decidir se a troca de senha da equipe vem antes (Q1, QA-083); depois a Fase 2. Nenhum risco foi aceito pelo dono neste ciclo.
 
 ## Onde está cada coisa
 
