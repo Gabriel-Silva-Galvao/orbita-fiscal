@@ -1,0 +1,189 @@
+---
+/**
+ * Cartão do cliente (PLAN-011, tela 6): UM cartão interativo com tudo do cliente PARA A VISÃO que abriu a tela. Parte da
+ * `FichaCliente` (mesmas classes e scripts: copiar, abas, seções que abrem) e acrescenta Aparelhos, Chamados, Faturas, o
+ * documento (mascarado; inteiro só no Admin, depois de motivo e reautenticação) e a lista de ações com a ajuda de cada uma.
+ * O que a visão não vê NÃO vem nos dados (`assinatura`, `uso` e `documentoInteiro` só existem nos JSON de quem vê): aqui só
+ * se desenha o que chegou. Valores entram só por `{}` (escapado); links passam por `hrefSeguro`. Sem QR nem linha digitável.
+ */
+import Abas from './Abas.astro';
+import Pilula from './Pilula.astro';
+import TabelaDados from './TabelaDados.astro';
+import { hrefSeguro } from '../../scripts/equipe/href-seguro';
+import type { BlocoFicha, ClienteFicha, PilulaFicha } from '../../scripts/equipe/clientes';
+
+interface Props {
+  grupo: string;
+  cliente: ClienteFicha;
+  pilulas: Record<string, PilulaFicha>;
+  /** Endereço da tela de Chamados já com a visão (`/equipe/chamados?como=...`). */
+  hrefChamados: string;
+}
+const { grupo, cliente: c, pilulas, hrefChamados } = Astro.props;
+const abas = [
+  { id: 'conta', rotulo: 'Conta' },
+  ...(c.assinatura ? [{ id: 'assinatura', rotulo: 'Assinatura' }] : []),
+  { id: 'plugin', rotulo: 'Plugin' },
+  { id: 'aparelhos', rotulo: 'Aparelhos' },
+  { id: 'chamados', rotulo: 'Chamados' },
+  { id: 'historico', rotulo: 'Histórico' },
+];
+const blocos: Record<string, BlocoFicha | undefined> = { conta: c.conta, assinatura: c.assinatura, plugin: c.plugin };
+const destinoChamados = hrefSeguro(hrefChamados);
+const linhasChamados = c.chamados.map((x) => ({ href: destinoChamados ?? undefined, id: x.id, assunto: x.assunto, situacao: x.situacao, quando: x.quando }));
+const colunasChamados = [
+  { chave: 'id', rotulo: 'Nº', link: true },
+  { chave: 'assunto', rotulo: 'Assunto', livre: true },
+  { chave: 'situacao', rotulo: 'Situação', pilula: true },
+  { chave: 'quando', rotulo: 'Aberto em' },
+];
+const colunasFaturas = [
+  { chave: 'data', rotulo: 'Vencimento' },
+  { chave: 'valor', rotulo: 'Valor' },
+  { chave: 'forma', rotulo: 'Forma' },
+  { chave: 'situacao', rotulo: 'Situação', pilula: true },
+];
+const doc = c.conta.documento;
+---
+
+<article class="eq-ficha-cliente" data-eq-ficha-cliente data-eq-cliente-id={c.id} aria-labelledby={`${grupo}-nome`}>
+  <header class="eq-fc-cab">
+    <div class="eq-fc-quem">
+      <h3 id={`${grupo}-nome`} class="eq-t-h2">{c.nome}</h3>
+      <p class="eq-lista-h">
+        <span class="eq-fc-plano">Plano {c.plano}</span>
+        <Pilula rotulo={c.situacao.rotulo} tom={c.situacao.tom} forma={c.situacao.forma} />
+      </p>
+    </div>
+    <dl class="eq-fc-ids">
+      <div>
+        <dt>E-mail</dt>
+        <dd>
+          <span class="eq-mono eq-livre" id={`${grupo}-email`}>{c.email}</span>
+          <button type="button" class="eq-bt" data-eq-copiar={`${grupo}-email`} data-eq-copiar-rotulo="E-mail" aria-label={`Copiar o e-mail de ${c.nome}`}>Copiar</button>
+        </dd>
+      </div>
+      <div>
+        <dt>Id</dt>
+        <dd>
+          <span class="eq-mono" id={`${grupo}-id`}>{c.id}</span>
+          <button type="button" class="eq-bt" data-eq-copiar={`${grupo}-id`} data-eq-copiar-rotulo="Id" aria-label={`Copiar o id de ${c.nome}`}>Copiar</button>
+        </dd>
+      </div>
+    </dl>
+    <div class="eq-fc-reserva">
+      <label class="sr-only" for={`${grupo}-reserva`}>Valor para copiar com Ctrl+C</label>
+      <input id={`${grupo}-reserva`} class="eq-fc-reserva-campo" type="text" readonly hidden data-eq-copiar-reserva />
+    </div>
+  </header>
+
+  <Abas grupo={grupo} rotulo={`Dados de ${c.nome}`} abas={abas}>
+    {(['conta', 'assinatura', 'plugin'] as const).map((id) => {
+      const b = blocos[id];
+      return b ? (
+        <div role="tabpanel" id={`${grupo}-p-${id}`} aria-labelledby={`${grupo}-a-${id}`} hidden={id !== 'conta'} tabindex="0" class="eq-fc-painel">
+          {id === 'assinatura' && <h4 class="eq-fc-sub">Assinatura e faturas</h4>}
+          <dl class="eq-ficha">
+            {id === 'conta' && (
+              <>
+                <dt>{doc.tipo}</dt>
+                <dd>
+                  <span
+                    class="eq-documento"
+                    data-eq-documento
+                    data-eq-documento-mascara={doc.mascarado}
+                    data-eq-documento-valor={doc.documentoInteiro}
+                  >
+                    <span class="eq-mono" data-eq-documento-texto>{doc.mascarado}</span>
+                    {doc.documentoInteiro && <button type="button" class="eq-bt" data-eq-documento-ocultar hidden>Ocultar agora</button>}
+                    {doc.documentoInteiro && <span class="eq-nota" role="status" aria-live="polite" data-eq-documento-aviso></span>}
+                  </span>
+                </dd>
+              </>
+            )}
+            {b.principais.map((f) => (
+              <>
+                <dt>{f.rotulo}</dt>
+                <dd><span class="eq-livre">{f.valor}</span></dd>
+              </>
+            ))}
+            {id === 'plugin' && c.plugin.uso && (
+              <>
+                <dt>Perguntas feitas</dt>
+                <dd><span class="eq-livre">{c.plugin.uso.perguntas}</span></dd>
+                <dt>Dias de uso</dt>
+                <dd><span class="eq-livre">{c.plugin.uso.diasDeUso}</span></dd>
+              </>
+            )}
+          </dl>
+          {b.secoes.map((s) => (
+            <details class="eq-fc-secao" data-eq-secao>
+              <summary>{s.titulo}</summary>
+              <dl class="eq-ficha">
+                {s.campos.map((f) => (
+                  <>
+                    <dt>{f.rotulo}</dt>
+                    <dd><span class="eq-livre">{f.valor}</span></dd>
+                  </>
+                ))}
+              </dl>
+            </details>
+          ))}
+          {id === 'assinatura' && c.assinatura && (
+            <TabelaDados id={`${grupo}-tab-faturas`} legenda={`Faturas de ${c.nome}`} colunas={colunasFaturas} linhas={c.assinatura.faturas} pilulas={pilulas} />
+          )}
+          {id === 'conta' && <button type="button" class="eq-bt" data-eq-expandir>Expandir tudo</button>}
+        </div>
+      ) : null;
+    })}
+    <div role="tabpanel" id={`${grupo}-p-aparelhos`} aria-labelledby={`${grupo}-a-aparelhos`} hidden tabindex="0" class="eq-fc-painel">
+      {c.aparelhos.length === 0 ? (
+        <p class="eq-nota">Nenhum aparelho conectado.</p>
+      ) : (
+        <ul class="eq-fc-lista">
+          {c.aparelhos.map((a) => (
+            <li><span class="eq-livre">{a.nome}</span> <span class="eq-nota">· último acesso {a.ultimo}</span></li>
+          ))}
+        </ul>
+      )}
+    </div>
+    <div role="tabpanel" id={`${grupo}-p-chamados`} aria-labelledby={`${grupo}-a-chamados`} hidden tabindex="0" class="eq-fc-painel">
+      {c.chamados.length === 0 ? (
+        <p class="eq-nota">Nenhum chamado deste cliente.</p>
+      ) : (
+        <TabelaDados id={`${grupo}-tab-chamados`} legenda={`Chamados de ${c.nome}`} colunas={colunasChamados} linhas={linhasChamados} pilulas={pilulas} />
+      )}
+    </div>
+    <div role="tabpanel" id={`${grupo}-p-historico`} aria-labelledby={`${grupo}-a-historico`} hidden tabindex="0" class="eq-fc-painel">
+      <ol class="eq-linha-tempo">
+        {c.historico.map((h) => (
+          <li>
+            <span class="eq-pil-m" data-forma={h.forma} aria-hidden="true"></span>
+            <time class="eq-mono">{h.quando}</time>
+            <span class="eq-livre">{h.texto}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  </Abas>
+
+  <footer class="eq-fc-acoes">
+    <p class="eq-rotulo">Ações (exemplo: nada é feito de verdade)</p>
+    <ul class="eq-fc-acoes-lista">
+      {c.acoes.map((a) => (
+        <li>
+          <button
+            type="button"
+            class:list={['eq-bt', { perigo: a.perigo }]}
+            aria-describedby={`${grupo}-aj-${a.id}`}
+            data-eq-acao={a.id}
+            data-eq-toast={a.tipo === 'toast' ? 'ok' : undefined}
+            data-eq-toast-texto={a.tipo === 'toast' ? a.resultado : undefined}
+            data-eq-abrir={a.tipo === 'toast' ? undefined : `cl-dlg-${a.id}`}
+          >{a.rotulo}</button>
+          <span class="eq-nota" id={`${grupo}-aj-${a.id}`}>{a.ajuda}</span>
+        </li>
+      ))}
+    </ul>
+  </footer>
+</article>

@@ -150,3 +150,17 @@ dashboard coloque o padrão do orbita nessas páginas mas tente deixar mais intu
    como pessoa de exemplo na atribuição.
 7. **Para a tela 6 (revisão do passo A, VA-SEC-C9):** `TabelaDados` e `CartaoKpi` aceitam `href` sem conferir; hoje só recebem
    `#…` de JSON de exemplo. Antes de receberem links de dado, aceitar só `#…` ou `/caminho` (nunca `//` nem `javascript:`), com teste.
+   Feito no passo B (`hrefSeguro`); os links de dado da tela 6 também passam por ele.
+8. **Tela 6 (Clientes) aprovada pelo dono em 05/12/2026** ("Aprovo a tela 6"), com os padrões do plano: o Suporte faz sozinho só
+   reenviar verificação e encerrar sessões; suspender não cancela a cobrança; o cliente é avisado por e-mail quando a equipe encerra
+   as sessões; do plugin, o Suporte vê ativo, quando baixou, última conexão e IAs (perguntas e dias de uso só na área Admin).
+   Busca só por e-mail completo ou id, com a mesma resposta para qualquer texto sem resultado; um cartão (`CartaoCliente`) com abas,
+   copiar e ações; documento inteiro (inválido, de exemplo) só na área Admin, depois de motivo e reautenticação, por 60 s.
+   Revisão de segurança (P6-SEC-C6): "Mostrar documento" exige a reautenticação mesmo que o JSON perca `reauth: true`.
+   **Para o PLAN-012:** a ficha só traz o documento mascarado; o inteiro vem de um POST próprio do Admin (papel, reautenticação no
+   servidor, motivo, linha de auditoria antes de devolver, limite de uso, `no-store`, nada na URL), escrito por `textContent` e
+   esquecido ao ocultar; o prazo de 60 s vira horário-limite e esconde também em `pagehide`; apagar confere id, motivo e
+   reautenticação no servidor; a busca vai no corpo (não em `?q=`), com limite e auditoria.
+   **Em aberto com o dono (não alterado):** (a) o teste antigo de `equipe-dev.test.ts` que exige "Suspender conta" e "Mostrar
+   inteiro" para o Admin na área Suporte está verde por um aviso com link para a área Admin; proposta: apontá-lo para
+   `/equipe/admin/clientes`; (b) `clientes.astro` segue nas listas `LEGADO` de `equipe-estatico.test.ts`; proposta: tirá-lo.

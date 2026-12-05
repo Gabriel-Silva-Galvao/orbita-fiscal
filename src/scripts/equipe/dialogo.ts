@@ -51,7 +51,8 @@ export function avaliarReauth(senha: string, codigo: string, esperado: string): 
 
 const abridor = new WeakMap<HTMLDialogElement, HTMLElement>();
 
-function abrir(dialogo: HTMLDialogElement, origem: HTMLElement): void {
+/** Abre um diálogo e guarda quem abriu, para o foco voltar a ele ao fechar. Também serve a quem encadeia diálogos (tela 6). */
+export function abrirDialogo(dialogo: HTMLDialogElement, origem: HTMLElement): void {
   if (dialogo.open) return;
   abridor.set(dialogo, origem);
   dialogo.scrollTop = 0;
@@ -84,6 +85,11 @@ function anunciarResultado(tom: 'ok' | 'erro', texto: string): void {
   no.scrollIntoView({ block: 'nearest' });
 }
 
+/** Quem precisa agir depois que o motivo (e, se houver, a reautenticação) foi aceito escuta este evento. Só carrega o id do diálogo. */
+function avisarAutorizado(id: string): void {
+  document.dispatchEvent(new CustomEvent('eq-autorizado', { detail: { id } }));
+}
+
 function enviarMotivo(form: HTMLFormElement): void {
   const campo = form.querySelector<HTMLTextAreaElement>('textarea');
   if (!campo) return;
@@ -98,10 +104,18 @@ function enviarMotivo(form: HTMLFormElement): void {
   const botao = form.querySelector<HTMLElement>('button[type="submit"]');
   if (seguinte instanceof HTMLDialogElement && botao) {
     // Reautenticação por cima do diálogo de motivo: o motivo digitado fica onde está.
-    abrir(seguinte, botao);
+    abrirDialogo(seguinte, botao);
     return;
   }
-  if (dialogo) fechar(dialogo);
+  if (dialogo) {
+    // Sem reautenticação depois: a ação de exemplo termina aqui (resultado na página e aviso para quem escuta).
+    const area = dialogo.querySelector<HTMLTextAreaElement>('textarea');
+    if (area) area.value = '';
+    dialogo.querySelector<HTMLElement>('[data-eq-contador]')?.replaceChildren(document.createTextNode(textoDoContador('')));
+    fechar(dialogo);
+    if (dialogo.dataset.eqResultadoOk) anunciarResultado('ok', dialogo.dataset.eqResultadoOk);
+    avisarAutorizado(dialogo.id);
+  }
 }
 
 function enviarReauth(form: HTMLFormElement): void {
@@ -132,6 +146,7 @@ function enviarReauth(form: HTMLFormElement): void {
     motivo.querySelector<HTMLElement>('[data-eq-contador]')?.replaceChildren(document.createTextNode(textoDoContador('')));
     fechar(motivo);
     anunciarResultado('ok', motivo.dataset.eqResultadoOk ?? '');
+    avisarAutorizado(motivo.id);
   } else {
     anunciarResultado('ok', form.dataset.eqResultadoReauth ?? '');
   }
@@ -150,7 +165,7 @@ export function iniciarDialogos(): void {
     const gatilho = alvo.closest<HTMLElement>('[data-eq-abrir]');
     if (gatilho) {
       const d = document.getElementById(gatilho.dataset.eqAbrir ?? '');
-      if (d instanceof HTMLDialogElement) abrir(d, gatilho);
+      if (d instanceof HTMLDialogElement) abrirDialogo(d, gatilho);
       return;
     }
     if (alvo.closest('[data-eq-fechar]')) {

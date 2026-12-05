@@ -276,6 +276,8 @@ Estrutura de página de aplicação: menu lateral de 248 a 264 px com itens de 4
 rodapé curto. No celular, o Portal usa barra inferior de 5 itens (60 px, "Mais" abre folha de baixo); a equipe usa só
 consultas rápidas.
 
+Cartão do cliente (tela 6 do PLAN-011, `CartaoCliente.astro`, sobre a `FichaCliente`): um só cartão com tudo do cliente para a visão (abas Conta, Assinatura só para Financeiro e Admin, Plugin, Aparelhos, Chamados e Histórico), copiar e-mail e id, seções que abrem e uma lista de ações com a ajuda escrita de cada uma. Situação sempre com forma e texto. Documento inteiro só na área Admin, depois de motivo e reautenticação, por 60 segundos e sem ir para a URL. Apagar pede o id digitado. Busca só por e-mail completo ou id, e a resposta sem resultado é igual para qualquer texto.
+
 ## 15. Telas de admin e suporte (contexto que já está decidido)
 
 Fontes: `docs/design-equipe.md`, `docs/admin.md`, `docs/suporte.md`.

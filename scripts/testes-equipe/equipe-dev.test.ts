@@ -199,6 +199,7 @@ const SENTINELAS_ADMIN = [
   ['/equipe/admin/auditoria', ['aprovar_reembolso', 'mudar_papel']],
   ['/equipe/admin/seguranca', ['Tentativas de login', 'IP novo']],
   ['/equipe/admin/painel', ['receita do mês', 'Quem está online']],
+  ['/equipe/admin/clientes', ['123.456.789-00', 'Perguntas feitas']],
 ] as const;
 
 test('página de admin com visão sem acesso: "Seu papel não abre esta tela" e nenhum dado da página no HTML', async () => {
@@ -852,4 +853,166 @@ test('passo B: com sessão real o Início e os Chamados seguem sem nada do Admin
   for (const marca of MARCAS_ADMIN_INICIO) assert.ok(!m.includes(marca), marca);
   const ch = mainDe(await htmlL('/equipe/chamados?como=lixo'));
   for (const marca of MARCAS_ADMIN_CHAMADOS) assert.ok(!ch.includes(marca), marca);
+});
+
+// ---- Tela 6: Clientes (PLAN-011) ---------------------------------------------------------------------------------------------
+
+const ACAO_BOTOES = (h: string) => [...h.matchAll(/data-eq-acao="([a-z]+)"/g)].map((m) => m[1]);
+const NADA = 'Nada encontrado para esse e-mail';
+const CASO_SUSPENSA = 'caso=cli_7b20c9';
+const PROIBIDOS_CLIENTES = [/trocar (de )?plano/i, /mudar (de )?plano/i, /entrar como/i, /linha digit/i, /qr ?code/i, /copia e cola/i];
+
+test('clientes: a área Suporte traz busca role="search", um cartão com abas e ações; nenhuma visão tem "trocar plano" nem "entrar como"', async () => {
+  for (const v of ['suporte', 'financeiro', 'admin']) {
+    const h = mainDe(await htmlL(`/equipe/clientes?como=${v}`));
+    assert.match(h, /<form class="eq-cl-busca" role="search"[^>]*aria-label="Buscar cliente nesta tela"[^>]*action="\/equipe\/clientes"/, v);
+    assert.equal((h.match(/data-eq-ficha-cliente/g) ?? []).length, 1, `${v}: um só cartão`);
+    assert.match(h, /data-eq-copiar="cl-email"/);
+    assert.match(h, /<ol class="eq-linha-tempo">/);
+    for (const re of PROIBIDOS_CLIENTES) assert.doesNotMatch(h, re, `${v}: ${re}`);
+  }
+});
+
+test('clientes: Suporte vê só as abas Conta, Plugin, Aparelhos, Chamados e Histórico, sem "perguntas", sem faturas e sem documento inteiro', async () => {
+  const todo = await htmlL('/equipe/clientes?como=suporte');
+  const h = mainDe(todo);
+  const abas = [...h.matchAll(/role="tab"[^>]*>([^<]+)</g)].map((m) => m[1]);
+  assert.deepEqual(abas, ['Conta', 'Plugin', 'Aparelhos', 'Chamados', 'Histórico']);
+  // Só o conteúdo e a moldura da tela: o CSS global embutido no dev tem um comentário com "pergunta" que não é desta tela.
+  assert.doesNotMatch(todo.replace(/<style[\s\S]*?<\/style>/g, ''), /pergunta/i);
+  for (const s of ['Assinatura e faturas', 'Forma de pagamento', 'Faturas de', 'Dias de uso', 'Suspender conta', 'Apagar conta', 'Mostrar inteiro', 'Mostrar documento', '123.456.789-00', 'data-eq-documento-valor']) assert.ok(!h.includes(s), `suporte vê ${s}`);
+  assert.deepEqual(ACAO_BOTOES(h), ['reenviar', 'sessoes']);
+  assert.match(h, /Sai de todos os aparelhos\. O cliente recebe um e-mail avisando que a equipe encerrou as sessões\./);
+  // Encerrar sessões pede só o motivo (sem reautenticação).
+  assert.match(h, /id="cl-dlg-sessoes"/);
+  assert.doesNotMatch(h, /id="cl-reauth"|data-eq-seguinte="cl-reauth"/);
+});
+
+test('clientes: Financeiro e Admin (área Suporte) veem assinatura e faturas (sem QR nem linha digitável), "trocar forma", e nada de ações do Admin', async () => {
+  for (const v of ['financeiro', 'admin']) {
+    const todo = await htmlL(`/equipe/clientes?como=${v}`);
+    const h = mainDe(todo);
+    const abas = [...h.matchAll(/role="tab"[^>]*>([^<]+)</g)].map((m) => m[1]);
+    assert.deepEqual(abas, ['Conta', 'Assinatura', 'Plugin', 'Aparelhos', 'Chamados', 'Histórico'], v);
+    assert.ok(h.includes('Assinatura e faturas') && h.includes('Faturas de Helena Barros'), v);
+    assert.match(h, /<caption>Faturas de Helena Barros<\/caption>/);
+    assert.deepEqual(ACAO_BOTOES(h), ['reenviar', 'sessoes', 'forma'], v);
+    assert.doesNotMatch(todo.replace(/<style[\s\S]*?<\/style>/g, ''), /pergunta/i, `${v}: perguntas na área Suporte`);
+    for (const s of ['Dias de uso', '123.456.789-00', 'data-eq-documento-valor', 'cl-dlg-apagar', 'cl-dlg-suspender']) assert.ok(!h.includes(s), `${v} vê ${s}`);
+    for (const re of PROIBIDOS_CLIENTES) assert.doesNotMatch(h, re, `${v}: ${re}`);
+  }
+});
+
+test('clientes: o Admin na área Suporte recebe só o aviso de que mostrar o documento e suspender ficam na área Admin (com link)', async () => {
+  const h = mainDe(await htmlL('/equipe/clientes?como=admin'));
+  assert.match(h, /data-eq-fora-da-area>Mostrar inteiro o documento e Suspender conta ficam na área Admin[^<]*<a href="\/equipe\/admin\/clientes\?como=admin">Abrir a área Admin<\/a>/);
+  for (const v of ['suporte', 'financeiro']) assert.ok(!mainDe(await htmlL(`/equipe/clientes?como=${v}`)).includes('data-eq-fora-da-area'), v);
+});
+
+test('clientes: busca sem resultado diz "Nada encontrado para esse e-mail" igual para e-mail inexistente, parcial e lixo, sem ecoar e sem cartão', async () => {
+  const consultas = ['nobody@exemplo.com.br', 'helena', 'helena.barros', 'cli_000000', '%25', '%3Cscript%3Ealert(1)%3C%2Fscript%3E'];
+  const saidas: string[] = [];
+  for (const q of consultas) {
+    const h = mainDe(await htmlL(`/equipe/clientes?como=suporte&q=${q}`));
+    assert.ok(h.includes(NADA), q);
+    assert.ok(!h.includes('data-eq-ficha-cliente') && !h.includes('Helena Barros'), `${q}: cartão na busca sem resultado`);
+    assert.ok(!h.includes('alert(1)') && !h.includes('nobody@') && !h.includes('cli_000000'), `${q}: eco da busca`);
+    saidas.push(h);
+  }
+  assert.equal(new Set(saidas).size, 1, 'a resposta muda conforme o texto buscado: revela algo');
+});
+
+test('clientes: busca pelo e-mail completo ou pelo id abre o cartão certo (sem diferenciar maiúsculas); o texto buscado não é repetido', async () => {
+  for (const q of ['helena.barros@exemplo.com.br', 'HELENA.BARROS%40EXEMPLO.COM.BR', 'cli_4d81a2']) {
+    const h = mainDe(await htmlL(`/equipe/clientes?como=suporte&q=${q}`));
+    assert.ok(h.includes('Cliente encontrado') && h.includes('Helena Barros'), q);
+    assert.ok(!h.includes(NADA), q);
+    assert.ok(!/<input[^>]*name="q"[^>]*value=/.test(h), 'o campo não repete o que foi buscado');
+  }
+  const outro = mainDe(await htmlL('/equipe/clientes?como=suporte&q=priscila.nogueira@exemplo.com.br'));
+  assert.ok(outro.includes('Priscila Nogueira') && !outro.includes('Helena Barros'));
+});
+
+test('clientes: ?caso= escolhe o cliente de exemplo por lista fechada; lixo = o primeiro e nada é ecoado', async () => {
+  const sus = mainDe(await htmlL(`/equipe/clientes?como=suporte&${CASO_SUSPENSA}`));
+  assert.ok(sus.includes('Marcelo Teixeira') && sus.includes('Suspensa'));
+  for (const c of ['lixo', '%3Cscript%3E', '../../x', '']) {
+    const h = mainDe(await htmlL(`/equipe/clientes?como=suporte&caso=${c}`));
+    assert.ok(h.includes('Helena Barros'), c);
+    assert.ok(!h.includes('../../x') && !h.includes('lixo'), `${c}: eco`);
+  }
+});
+
+test('clientes: situação sempre com forma e texto; o texto hostil dos dados aparece escapado e nunca como marcação', async () => {
+  const h = mainDe(await htmlL(`/equipe/clientes?como=suporte&${CASO_SUSPENSA}`));
+  assert.match(h, /<span class="eq-pil" data-tom="danger"><span class="eq-pil-m" data-forma="losango" aria-hidden="true"><\/span>Suspensa<\/span>/);
+  assert.ok(h.includes('&lt;script&gt;alert(1)&lt;/script&gt; (notebook)'));
+  assert.ok(!h.includes('<script>alert(1)'));
+  const novo = mainDe(await htmlL('/equipe/clientes?como=suporte&caso=cli_a91f03'));
+  assert.ok(novo.includes('Não recebo o código &lt;b&gt;x&lt;/b&gt; no e-mail'));
+  assert.ok(!novo.includes('<b>x</b>'));
+  assert.match(novo, /data-forma="triangulo"[^>]*><\/span>E-mail por verificar/);
+});
+
+test('clientes: o link do chamado do cliente é só um caminho do site com a visão', async () => {
+  const h = mainDe(await htmlL('/equipe/clientes?como=financeiro'));
+  const l = links(h.slice(h.indexOf('Chamados de Helena Barros')));
+  assert.ok(l.includes('/equipe/chamados?como=financeiro'));
+  for (const x of links(h)) assert.ok(x.startsWith('/') || x.startsWith('#'), x);
+});
+
+test('clientes (área Admin): só a visão admin abre; as outras veem "Seu papel não abre esta tela" sem nenhum dado do cliente', async () => {
+  const aberta = await htmlL('/equipe/admin/clientes?como=admin');
+  for (const s of ['Helena Barros', '123.456.789-00', 'Dias de uso']) assert.ok(aberta.includes(s), `controle: ${s}`);
+  for (const como of ['suporte', 'financeiro', 'lixo', '']) {
+    const r = await pegar(`/equipe/admin/clientes?como=${como}&q=helena.barros@exemplo.com.br`);
+    const h = await r.text();
+    assert.equal(r.status, 200);
+    assert.ok(h.includes('Seu papel não abre esta tela'), como);
+    for (const s of ['Helena Barros', 'helena.barros', '123.456.789-00', 'Dias de uso', 'cl-dlg-', 'data-eq-documento']) assert.ok(!h.includes(s), `${como} vazou ${s}`);
+  }
+});
+
+test('clientes (área Admin): ficha completa com todas as ações, perguntas e dias de uso, documento mascarado + inteiro inválido só no Admin', async () => {
+  const h = mainDe(await htmlL('/equipe/admin/clientes?como=admin'));
+  assert.match(h, /action="\/equipe\/admin\/clientes"/);
+  assert.deepEqual(ACAO_BOTOES(h), ['reenviar', 'sessoes', 'forma', 'documento', 'suspender', 'apagar']);
+  assert.ok(h.includes('Perguntas feitas') && h.includes('Dias de uso') && h.includes('Assinatura e faturas'));
+  assert.match(h, /data-eq-documento data-eq-documento-mascara="\*\*\*\.456\.\*\*\*-\*\*" data-eq-documento-valor="123\.456\.789-00"/);
+  assert.match(h, /<span class="eq-mono" data-eq-documento-texto>\*\*\*\.456\.\*\*\*-\*\*<\/span>/);
+  assert.ok(h.includes('data-eq-documento-ocultar') && h.includes('Documento visível') === false, 'o aviso de 60 s só nasce depois da autorização');
+  assert.match(h, /Pausa o acesso, mas a cobrança continua\./);
+  for (const re of PROIBIDOS_CLIENTES) assert.doesNotMatch(h, re);
+  const sus = mainDe(await htmlL(`/equipe/admin/clientes?como=admin&${CASO_SUSPENSA}`));
+  assert.deepEqual(ACAO_BOTOES(sus), ['reenviar', 'sessoes', 'forma', 'documento', 'reativar', 'apagar']);
+  assert.ok(h.includes('Ver os pedidos de reembolso na área Suporte') && h.includes('href="/equipe/reembolsos?como=admin"'));
+});
+
+test('clientes (área Admin): mostrar documento abre motivo e depois reautenticação; apagar pede o id digitado, o motivo e a reautenticação', async () => {
+  const h = mainDe(await htmlL('/equipe/admin/clientes?como=admin'));
+  assert.match(h, /<dialog id="cl-dlg-documento"[^>]*data-eq-motivo-dlg[^>]*>/);
+  assert.match(h, /data-eq-motivo data-eq-seguinte="cl-reauth"/);
+  // P6-SEC-C6: a reautenticação tem que estar DENTRO do diálogo do documento (não basta outro diálogo pedir).
+  const dlgDoc = h.match(/<dialog id="cl-dlg-documento"[\s\S]*?<\/dialog>/)?.[0] ?? '';
+  assert.match(dlgDoc, /data-eq-motivo data-eq-seguinte="cl-reauth"/);
+  assert.match(h, /<dialog id="cl-reauth"/);
+  assert.match(h, /data-eq-abrir="cl-dlg-documento"/);
+  // Apagar: confirmação com o id -> motivo -> reautenticação. O botão nasce desligado.
+  assert.match(h, /<dialog id="cl-dlg-apagar"[^>]*>/);
+  assert.match(h, /data-eq-apagar data-eq-apagar-esperado="cli_4d81a2" data-eq-apagar-proximo="cl-dlg-apagar-motivo"/);
+  assert.match(h, /<button type="submit" class="eq-bt perigo" disabled>Continuar<\/button>/);
+  assert.match(h, /<dialog id="cl-dlg-apagar-motivo"/);
+  assert.match(h, /id="cl-dlg-suspender"[^>]*data-eq-resultado-ok="Exemplo: conta suspensa; a cobrança continua\./);
+  // Todos os diálogos têm título e os campos têm rótulo.
+  for (const d of h.match(/<dialog [^>]*>/g) ?? []) assert.match(d, /aria-labelledby=/);
+});
+
+test('clientes: o HTML das duas áreas não tem script inline nosso nem rede; a busca da barra de cima também leva a Clientes', async () => {
+  for (const c of ['/equipe/clientes?como=suporte', '/equipe/admin/clientes?como=admin']) {
+    const h = await html(c);
+    const inline = [...h.matchAll(/<script(?![^>]*\bsrc=)(?![^>]*type="module")[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    for (const s of inline) assert.ok(!/eq-|cliente|documento/.test(s), `${c}: script inline nosso`);
+    assert.ok(!/\/equipe\/v1\//.test(h), c);
+    assert.equal((h.match(/role="search"/g) ?? []).length, 2, 'a barra e a tela têm uma busca cada');
+  }
 });

@@ -1,0 +1,649 @@
+{
+  "aviso": "Dados fictícios para a revisão visual. Nomes, e-mails (@exemplo.com.br) e ids não pertencem a ninguém. O texto do cliente aparece só como texto. O que a visão não vê nem existe neste arquivo.",
+  "textos": {
+    "busca": {
+      "rotulo": "E-mail completo ou id do cliente",
+      "dica": "Só vale o e-mail inteiro ou o id (cli_…). Não busca por parte do nome.",
+      "nada": {
+        "titulo": "Nada encontrado para esse e-mail",
+        "texto": "Confira se digitou o e-mail completo ou o id do cliente. A busca não aceita parte do nome."
+      }
+    },
+    "casos": {
+      "titulo": "Só nesta maquete: abrir um cliente de exemplo",
+      "texto": "Na tela real não há lista de clientes: a busca é só por e-mail completo ou id."
+    },
+    "leitura": "Abrir esta ficha gera a linha \"ver_ficha\" na auditoria, sem pedir motivo.",
+    "naoAparece": "Não aparece para ninguém: senha, códigos de acesso, temas de alerta e IP do cliente."
+  },
+  "clientes": [
+    {
+      "id": "cli_4d81a2",
+      "nome": "Helena Barros",
+      "email": "helena.barros@exemplo.com.br",
+      "plano": "Ouro",
+      "caso": "Cliente ativa, plugin em uso",
+      "situacao": {
+        "rotulo": "Ativa",
+        "tom": "brand",
+        "forma": "circulo"
+      },
+      "conta": {
+        "principais": [
+          {
+            "rotulo": "Cliente desde",
+            "valor": "12/03/2026"
+          },
+          {
+            "rotulo": "Último acesso",
+            "valor": "05/12/2026 09:14"
+          },
+          {
+            "rotulo": "E-mail verificado",
+            "valor": "Sim, em 12/03/2026"
+          }
+        ],
+        "documento": {
+          "tipo": "CPF",
+          "mascarado": "***.456.***-**"
+        },
+        "secoes": [
+          {
+            "titulo": "Cadastro",
+            "campos": [
+              {
+                "rotulo": "Como entrou",
+                "valor": "Pelo site"
+              },
+              {
+                "rotulo": "Idioma",
+                "valor": "Português (Brasil)"
+              }
+            ]
+          },
+          {
+            "titulo": "Sessões",
+            "campos": [
+              {
+                "rotulo": "Aparelhos conectados agora",
+                "valor": "2"
+              }
+            ]
+          }
+        ]
+      },
+      "plugin": {
+        "principais": [
+          {
+            "rotulo": "Plugin",
+            "valor": "Ativo"
+          },
+          {
+            "rotulo": "Baixou",
+            "valor": "14/03/2026"
+          },
+          {
+            "rotulo": "Última conexão",
+            "valor": "05/12/2026 08:52"
+          },
+          {
+            "rotulo": "IAs usadas",
+            "valor": "Claude, ChatGPT"
+          }
+        ],
+        "secoes": []
+      },
+      "aparelhos": [
+        {
+          "nome": "Notebook Windows (Chrome)",
+          "ultimo": "05/12/2026 09:14"
+        },
+        {
+          "nome": "Celular Android (Chrome)",
+          "ultimo": "04/12/2026 21:40"
+        }
+      ],
+      "historico": [
+        {
+          "quando": "05/12/2026 09:14",
+          "texto": "Entrou na conta pelo navegador.",
+          "forma": "circulo"
+        },
+        {
+          "quando": "21/11/2026 16:02",
+          "texto": "Conectou um novo aparelho ao plugin.",
+          "forma": "circulo"
+        },
+        {
+          "quando": "10/11/2026 04:10",
+          "texto": "Pagamento confirmado.",
+          "forma": "circulo"
+        },
+        {
+          "quando": "02/10/2026 11:30",
+          "texto": "Trocou a senha.",
+          "forma": "circulo"
+        },
+        {
+          "quando": "18/08/2026 15:44",
+          "texto": "Plano mudou de Prata para Ouro.",
+          "forma": "vazado"
+        },
+        {
+          "quando": "12/03/2026 10:05",
+          "texto": "Conta criada e e-mail verificado.",
+          "forma": "circulo"
+        }
+      ],
+      "chamados": [
+        {
+          "id": "1042",
+          "assunto": "Dúvida sobre a conexão com o ChatGPT",
+          "situacao": "resolvido",
+          "quando": "28/11/2026"
+        },
+        {
+          "id": "1051",
+          "assunto": "Como mudar o e-mail da conta",
+          "situacao": "aguardando",
+          "quando": "03/12/2026"
+        }
+      ],
+      "acoes": [
+        {
+          "id": "reenviar",
+          "rotulo": "Reenviar verificação do e-mail",
+          "ajuda": "Envia de novo o código para o e-mail da conta.",
+          "tipo": "toast",
+          "resultado": "Exemplo: verificação reenviada para helena.barros@exemplo.com.br. Fica na auditoria.",
+          "perigo": false
+        },
+        {
+          "id": "sessoes",
+          "rotulo": "Encerrar sessões",
+          "ajuda": "Sai de todos os aparelhos. O cliente recebe um e-mail avisando que a equipe encerrou as sessões.",
+          "tipo": "motivo",
+          "titulo": "Encerrar as sessões de Helena Barros",
+          "verbo": "Encerrar sessões",
+          "resultado": "Exemplo: sessões encerradas e o cliente foi avisado por e-mail. Fica na auditoria.",
+          "reauth": false,
+          "perigo": false
+        },
+        {
+          "id": "forma",
+          "rotulo": "Trocar forma de pagamento a pedido",
+          "ajuda": "Só a forma (Pix, boleto ou cartão). O plano não muda por aqui.",
+          "tipo": "toast",
+          "resultado": "Exemplo: a forma de pagamento de Helena Barros seria trocada a pedido. Fica na auditoria.",
+          "perigo": false
+        }
+      ],
+      "assinatura": {
+        "principais": [
+          {
+            "rotulo": "Plano",
+            "valor": "Ouro"
+          },
+          {
+            "rotulo": "Valor",
+            "valor": "R$ 149,00 por mês"
+          },
+          {
+            "rotulo": "Forma de pagamento",
+            "valor": "Cartão de crédito final 4242 (exemplo)"
+          },
+          {
+            "rotulo": "Próxima cobrança",
+            "valor": "10/12/2026"
+          },
+          {
+            "rotulo": "Situação da cobrança",
+            "valor": "Em dia"
+          }
+        ],
+        "secoes": [
+          {
+            "titulo": "Dados da nota fiscal",
+            "campos": [
+              {
+                "rotulo": "Nome na nota",
+                "valor": "Helena Barros"
+              },
+              {
+                "rotulo": "Documento na nota",
+                "valor": "CPF ***.456.***-**"
+              }
+            ]
+          },
+          {
+            "titulo": "Histórico de planos",
+            "campos": [
+              {
+                "rotulo": "03/2026",
+                "valor": "Prata"
+              },
+              {
+                "rotulo": "08/2026",
+                "valor": "Ouro"
+              }
+            ]
+          }
+        ],
+        "faturas": [
+          {
+            "data": "10/11/2026",
+            "valor": "R$ 149,00",
+            "forma": "Cartão",
+            "situacao": "paga"
+          },
+          {
+            "data": "10/10/2026",
+            "valor": "R$ 149,00",
+            "forma": "Cartão",
+            "situacao": "paga"
+          },
+          {
+            "data": "10/09/2026",
+            "valor": "R$ 149,00",
+            "forma": "Cartão",
+            "situacao": "paga"
+          },
+          {
+            "data": "10/08/2026",
+            "valor": "R$ 149,00",
+            "forma": "Cartão",
+            "situacao": "paga"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cli_7b20c9",
+      "nome": "Marcelo Teixeira",
+      "email": "marcelo.teixeira@exemplo.com.br",
+      "plano": "Prata",
+      "caso": "Conta suspensa",
+      "situacao": {
+        "rotulo": "Suspensa",
+        "tom": "danger",
+        "forma": "losango"
+      },
+      "conta": {
+        "principais": [
+          {
+            "rotulo": "Cliente desde",
+            "valor": "29/05/2026"
+          },
+          {
+            "rotulo": "Último acesso",
+            "valor": "01/12/2026 18:20"
+          },
+          {
+            "rotulo": "E-mail verificado",
+            "valor": "Sim, em 29/05/2026"
+          }
+        ],
+        "documento": {
+          "tipo": "CNPJ",
+          "mascarado": "**.345.***/0001-**"
+        },
+        "secoes": [
+          {
+            "titulo": "Cadastro",
+            "campos": [
+              {
+                "rotulo": "Como entrou",
+                "valor": "Pelo site"
+              },
+              {
+                "rotulo": "Idioma",
+                "valor": "Português (Brasil)"
+              }
+            ]
+          },
+          {
+            "titulo": "Sessões",
+            "campos": [
+              {
+                "rotulo": "Aparelhos conectados agora",
+                "valor": "1"
+              }
+            ]
+          }
+        ]
+      },
+      "plugin": {
+        "principais": [
+          {
+            "rotulo": "Plugin",
+            "valor": "Inativo"
+          },
+          {
+            "rotulo": "Baixou",
+            "valor": "30/05/2026"
+          },
+          {
+            "rotulo": "Última conexão",
+            "valor": "01/12/2026 18:01"
+          },
+          {
+            "rotulo": "IAs usadas",
+            "valor": "Copilot"
+          }
+        ],
+        "secoes": []
+      },
+      "aparelhos": [
+        {
+          "nome": "<script>alert(1)</script> (notebook)",
+          "ultimo": "01/12/2026 18:20"
+        }
+      ],
+      "historico": [
+        {
+          "quando": "02/12/2026 10:00",
+          "texto": "Conta suspensa pela equipe (motivo na auditoria).",
+          "forma": "losango"
+        },
+        {
+          "quando": "01/12/2026 18:20",
+          "texto": "Entrou na conta pelo navegador.",
+          "forma": "circulo"
+        },
+        {
+          "quando": "10/11/2026 04:10",
+          "texto": "Boleto vencido sem pagamento.",
+          "forma": "triangulo"
+        },
+        {
+          "quando": "29/05/2026 14:12",
+          "texto": "Conta criada e e-mail verificado.",
+          "forma": "circulo"
+        }
+      ],
+      "chamados": [
+        {
+          "id": "1049",
+          "assunto": "Acesso pausado, quero entender o motivo",
+          "situacao": "aberto",
+          "quando": "02/12/2026"
+        }
+      ],
+      "acoes": [
+        {
+          "id": "reenviar",
+          "rotulo": "Reenviar verificação do e-mail",
+          "ajuda": "Envia de novo o código para o e-mail da conta.",
+          "tipo": "toast",
+          "resultado": "Exemplo: verificação reenviada para marcelo.teixeira@exemplo.com.br. Fica na auditoria.",
+          "perigo": false
+        },
+        {
+          "id": "sessoes",
+          "rotulo": "Encerrar sessões",
+          "ajuda": "Sai de todos os aparelhos. O cliente recebe um e-mail avisando que a equipe encerrou as sessões.",
+          "tipo": "motivo",
+          "titulo": "Encerrar as sessões de Marcelo Teixeira",
+          "verbo": "Encerrar sessões",
+          "resultado": "Exemplo: sessões encerradas e o cliente foi avisado por e-mail. Fica na auditoria.",
+          "reauth": false,
+          "perigo": false
+        },
+        {
+          "id": "forma",
+          "rotulo": "Trocar forma de pagamento a pedido",
+          "ajuda": "Só a forma (Pix, boleto ou cartão). O plano não muda por aqui.",
+          "tipo": "toast",
+          "resultado": "Exemplo: a forma de pagamento de Marcelo Teixeira seria trocada a pedido. Fica na auditoria.",
+          "perigo": false
+        }
+      ],
+      "assinatura": {
+        "principais": [
+          {
+            "rotulo": "Plano",
+            "valor": "Prata"
+          },
+          {
+            "rotulo": "Valor",
+            "valor": "R$ 79,00 por mês"
+          },
+          {
+            "rotulo": "Forma de pagamento",
+            "valor": "Boleto"
+          },
+          {
+            "rotulo": "Próxima cobrança",
+            "valor": "10/12/2026"
+          },
+          {
+            "rotulo": "Situação da cobrança",
+            "valor": "A cobrança continua enquanto a conta está suspensa"
+          }
+        ],
+        "secoes": [
+          {
+            "titulo": "Dados da nota fiscal",
+            "campos": [
+              {
+                "rotulo": "Nome na nota",
+                "valor": "Teixeira Consultoria Exemplo Ltda"
+              },
+              {
+                "rotulo": "Documento na nota",
+                "valor": "CNPJ **.345.***/0001-**"
+              }
+            ]
+          },
+          {
+            "titulo": "Histórico de planos",
+            "campos": [
+              {
+                "rotulo": "05/2026",
+                "valor": "Prata"
+              }
+            ]
+          }
+        ],
+        "faturas": [
+          {
+            "data": "10/11/2026",
+            "valor": "R$ 79,00",
+            "forma": "Boleto",
+            "situacao": "atrasada"
+          },
+          {
+            "data": "10/10/2026",
+            "valor": "R$ 79,00",
+            "forma": "Boleto",
+            "situacao": "paga"
+          },
+          {
+            "data": "10/09/2026",
+            "valor": "R$ 79,00",
+            "forma": "Boleto",
+            "situacao": "paga"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cli_a91f03",
+      "nome": "Priscila Nogueira",
+      "email": "priscila.nogueira@exemplo.com.br",
+      "plano": "Bronze",
+      "caso": "E-mail ainda por verificar",
+      "situacao": {
+        "rotulo": "E-mail por verificar",
+        "tom": "warn",
+        "forma": "triangulo"
+      },
+      "conta": {
+        "principais": [
+          {
+            "rotulo": "Cliente desde",
+            "valor": "04/12/2026"
+          },
+          {
+            "rotulo": "Último acesso",
+            "valor": "04/12/2026 22:03"
+          },
+          {
+            "rotulo": "E-mail verificado",
+            "valor": "Não, o código enviado ainda não foi usado"
+          }
+        ],
+        "documento": {
+          "tipo": "CPF",
+          "mascarado": "***.654.***-**"
+        },
+        "secoes": [
+          {
+            "titulo": "Cadastro",
+            "campos": [
+              {
+                "rotulo": "Como entrou",
+                "valor": "Pelo site"
+              },
+              {
+                "rotulo": "Idioma",
+                "valor": "Português (Brasil)"
+              }
+            ]
+          },
+          {
+            "titulo": "Sessões",
+            "campos": [
+              {
+                "rotulo": "Aparelhos conectados agora",
+                "valor": "0"
+              }
+            ]
+          }
+        ]
+      },
+      "plugin": {
+        "principais": [
+          {
+            "rotulo": "Plugin",
+            "valor": "Inativo"
+          },
+          {
+            "rotulo": "Baixou",
+            "valor": "Ainda não"
+          },
+          {
+            "rotulo": "Última conexão",
+            "valor": "Nunca conectou"
+          },
+          {
+            "rotulo": "IAs usadas",
+            "valor": "Nenhuma"
+          }
+        ],
+        "secoes": []
+      },
+      "aparelhos": [],
+      "historico": [
+        {
+          "quando": "04/12/2026 22:03",
+          "texto": "Conta criada. O e-mail ainda não foi verificado.",
+          "forma": "triangulo"
+        }
+      ],
+      "chamados": [
+        {
+          "id": "1055",
+          "assunto": "Não recebo o código <b>x</b> no e-mail",
+          "situacao": "aberto",
+          "quando": "05/12/2026"
+        }
+      ],
+      "acoes": [
+        {
+          "id": "reenviar",
+          "rotulo": "Reenviar verificação do e-mail",
+          "ajuda": "Envia de novo o código para o e-mail da conta.",
+          "tipo": "toast",
+          "resultado": "Exemplo: verificação reenviada para priscila.nogueira@exemplo.com.br. Fica na auditoria.",
+          "perigo": false
+        },
+        {
+          "id": "sessoes",
+          "rotulo": "Encerrar sessões",
+          "ajuda": "Sai de todos os aparelhos. O cliente recebe um e-mail avisando que a equipe encerrou as sessões.",
+          "tipo": "motivo",
+          "titulo": "Encerrar as sessões de Priscila Nogueira",
+          "verbo": "Encerrar sessões",
+          "resultado": "Exemplo: sessões encerradas e o cliente foi avisado por e-mail. Fica na auditoria.",
+          "reauth": false,
+          "perigo": false
+        },
+        {
+          "id": "forma",
+          "rotulo": "Trocar forma de pagamento a pedido",
+          "ajuda": "Só a forma (Pix, boleto ou cartão). O plano não muda por aqui.",
+          "tipo": "toast",
+          "resultado": "Exemplo: a forma de pagamento de Priscila Nogueira seria trocada a pedido. Fica na auditoria.",
+          "perigo": false
+        }
+      ],
+      "assinatura": {
+        "principais": [
+          {
+            "rotulo": "Plano",
+            "valor": "Bronze"
+          },
+          {
+            "rotulo": "Valor",
+            "valor": "R$ 49,00 por mês"
+          },
+          {
+            "rotulo": "Forma de pagamento",
+            "valor": "Pix"
+          },
+          {
+            "rotulo": "Próxima cobrança",
+            "valor": "04/01/2027"
+          },
+          {
+            "rotulo": "Situação da cobrança",
+            "valor": "Primeiro pagamento pendente"
+          }
+        ],
+        "secoes": [
+          {
+            "titulo": "Dados da nota fiscal",
+            "campos": [
+              {
+                "rotulo": "Nome na nota",
+                "valor": "Priscila Nogueira"
+              },
+              {
+                "rotulo": "Documento na nota",
+                "valor": "CPF ***.654.***-**"
+              }
+            ]
+          },
+          {
+            "titulo": "Histórico de planos",
+            "campos": [
+              {
+                "rotulo": "12/2026",
+                "valor": "Bronze"
+              }
+            ]
+          }
+        ],
+        "faturas": [
+          {
+            "data": "04/12/2026",
+            "valor": "R$ 49,00",
+            "forma": "Pix",
+            "situacao": "pendente"
+          }
+        ]
+      }
+    }
+  ]
+}

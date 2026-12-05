@@ -116,6 +116,9 @@ const MARCADORES = [
   // Passo B: interação do Admin em Início e Chamados (dados, textos e controles de exemplo) não vai para o dist/.
   'Atalhos do admin', 'Responsável pelo chamado', 'Selecionar todos os chamados visíveis', 'data-eq-lote', 'data-eq-sel', 'data-eq-linha-resp',
   'Marina Lopes', 'Período do gráfico de chamados', 'eq-cartao-link', 'Nada foi alterado de verdade',
+  // Tela 6 (Clientes): página, cartão, dados por visão e o documento de exemplo (inválido) não vão para o dist/.
+  'Helena Barros', 'cli_4d81a2', 'Nada encontrado para esse e-mail', 'eq-cl-busca', 'data-eq-documento', 'documentoInteiro', '123.456.789-00',
+  'Teixeira Consultoria', 'Apagar a conta de', 'Mostrar documento inteiro', 'area-admin', 'eq-autorizado', 'Perguntas feitas',
 ];
 
 function arquivosDe(dir: string): string[] {

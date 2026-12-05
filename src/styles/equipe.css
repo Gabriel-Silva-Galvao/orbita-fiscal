@@ -1907,3 +1907,64 @@
 .eq .eq-kpi-rotulo::first-letter {
   text-transform: uppercase;
 }
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * Tela 6 (PLAN-011): Clientes. Só tokens (nenhuma cor nova).
+ * ---------------------------------------------------------------------------------------------------------------- */
+.eq .eq-cl-busca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.eq .eq-cl-busca .eq-campo {
+  flex: 1 1 280px;
+  max-width: 560px;
+}
+.eq .eq-cl-casos {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.eq .eq-cl-casos a[aria-current='true'] {
+  border-color: var(--brand);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.eq .eq-fc-sub {
+  margin: 0;
+  font: 600 0.9375rem/1.33 var(--font-body);
+}
+.eq .eq-fc-lista {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 1.1em;
+}
+.eq .eq-fc-acoes-lista {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.eq .eq-fc-acoes-lista li {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 4px;
+}
+.eq .eq-documento {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.eq .eq-documento[data-eq-visivel] .eq-mono {
+  padding: 2px 8px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-sm);
+}

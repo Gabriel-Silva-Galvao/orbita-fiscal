@@ -1,15 +1,25 @@
 ---
 /**
- * Clientes na área Admin (Q-P2): destino da busca na área Admin. A ficha completa (documento inteiro com motivo e
- * reautenticação) é desenhada na tela 6 do PLAN-011; aqui só existe a rota dentro da moldura, sem nenhum dado de cliente.
+ * Clientes, área Admin (PLAN-011, tela 6): a mesma busca e o mesmo cartão, com a ficha completa. Só no `astro dev`.
+ *
+ * - Só a visão `admin` abre; para as outras o layout mostra "Seu papel não abre esta tela" e NENHUM dado daqui é carregado
+ *   (o conteúdo da tela nem é renderizado, e o `ClientesTela` só lê o JSON da área Admin para a visão `admin`).
+ * - Além da área Suporte: documento inteiro (INVÁLIDO, de exemplo) só depois de motivo + reautenticação, visível por 60 s e sem ir
+ *   para URL; perguntas e dias de uso do plugin; suspender ou reativar (a cobrança continua); apagar com a digitação do id.
+ * - Não existe "trocar plano" (P8) nem "entrar como o cliente" (F-11).
  */
 import Equipe from '../../../layouts/Equipe.astro';
+import ClientesTela from '../../../components/equipe/ClientesTela.astro';
 export const prerender = false;
 ---
 
-<Equipe titulo="Clientes (ficha completa)" decidir={['A ficha completa do cliente é desenhada na tela 6.']}>
-  <section class="cx" aria-labelledby="ac-t">
-    <h2 id="ac-t">Ficha completa</h2>
-    <p class="nota">Esta tela ainda não foi desenhada. Busque por e-mail completo ou id; o resultado entra aqui na tela 6.</p>
-  </section>
+<Equipe
+  titulo="Clientes (ficha completa)"
+  decidir={[
+    'O documento inteiro fica visível por quanto tempo? Padrão: 60 segundos, depois de motivo e reautenticação, sem ir para a URL.',
+    'Suspender a conta cancela a cobrança? Padrão: não, a cobrança continua.',
+    'Apagar a conta pede o id digitado, o motivo e a reautenticação. Falta alguma trava?',
+  ]}
+>
+  <ClientesTela area="admin" caminho="/equipe/admin/clientes" q={Astro.url.searchParams.get('q')} caso={Astro.url.searchParams.get('caso')} />
 </Equipe>

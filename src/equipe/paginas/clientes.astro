@@ -1,80 +1,28 @@
 ---
-/** Clientes (itens 51 e 52): busca e ficha. O Suporte vê a ficha resumida; Financeiro e Admin veem mais. Dados de exemplo. */
+/**
+ * Clientes, área Suporte (PLAN-011, tela 6): busca por e-mail completo ou id e UM cartão interativo com tudo do cliente PARA A
+ * VISÃO. Só no `astro dev`, dados de exemplo.
+ *
+ * - O JSON da visão é o ÚNICO carregado, e só dentro do `ClientesTela` (que lê a visão da moldura, `Astro.locals.visaoEquipe`):
+ *   `area-suporte/<visao>/clientes.json`. O de Suporte não tem assinatura, faturas
+ *   nem as perguntas do plugin; nenhum dos três traz o documento inteiro (isso é só da área Admin, `/equipe/admin/clientes`).
+ * - Ações do Suporte sozinho (padrão do plano): reenviar verificação e encerrar sessões (o cliente é avisado por e-mail).
+ *   Financeiro e Admin acrescentam "trocar forma". Suspender, reativar, apagar e mostrar documento ficam na área Admin.
+ * - Não existe "trocar plano" (P8) nem "entrar como o cliente" (F-11). Tudo o que é ação só mostra um resultado de exemplo.
+ */
 import Equipe from '../../layouts/Equipe.astro';
-import SoPara from '../../components/equipe/SoPara.astro';
-import { cliente as c } from '../../data/equipe-exemplo';
+import ClientesTela from '../../components/equipe/ClientesTela.astro';
 export const prerender = false;
 ---
 
 <Equipe
   titulo="Clientes"
   decidir={[
-    'O Suporte precisa ver as datas do plugin e as perguntas por IA, ou só ativo e inativo?',
-    'Haverá "entrar como o cliente"? Se sim: só Admin, com aviso ao cliente (risco F-11).',
-    'Quais ações o Suporte faz sozinho: reenviar verificação, encerrar sessões… mais alguma?',
+    'Quais ações o Suporte faz sozinho? Padrão: reenviar verificação do e-mail e encerrar sessões. Financeiro e Admin acrescentam trocar a forma de pagamento.',
+    'Suspender a conta cancela a cobrança? Padrão: não, a cobrança continua (cancelar é outra ação, só do Admin).',
+    'O cliente é avisado quando a equipe encerra as sessões dele? Padrão: sim, por e-mail.',
+    'O Suporte vê as datas do plugin? Padrão: vê ativo, quando baixou, última conexão e as IAs; o uso detalhado do plugin fica só com o Admin.',
   ]}
 >
-  <form class="busca" method="post" data-demo>
-    <label class="sr-only" for="busca-c">E-mail completo ou id</label>
-    <input id="busca-c" value={c.email} autocomplete="off" />
-    <button class="bt principal" type="submit" disabled>Buscar</button>
-  </form>
-  <div class="grade">
-    <section class="cx" aria-labelledby="ficha-t">
-      <h2 id="ficha-t">{c.nome}</h2>
-      <dl class="kv">
-        <dt>E-mail</dt><dd>{c.email}</dd>
-        <dt>Id</dt><dd>{c.id}</dd>
-        <dt>Cliente desde</dt><dd>{c.desde}</dd>
-        <dt>Plano</dt><dd>{c.plano} · <span class="pilula">{c.situacao}</span></dd>
-        <dt>CPF/CNPJ</dt>
-        <dd>
-          {c.docMascarado}
-          <SoPara para="admin"><span> · <button class="bt" type="button" disabled>Mostrar inteiro (pede motivo)</button></span></SoPara>
-        </dd>
-      </dl>
-    </section>
-    <section class="cx" aria-labelledby="plugin-t">
-      <h2 id="plugin-t">Plugin</h2>
-      <dl class="kv">
-        <dt>Status</dt><dd><span class="pilula neutra">{c.plugin.status}</span></dd>
-        <dt>Baixou</dt><dd>{c.plugin.baixou}</dd>
-        <dt>Última conexão</dt><dd>{c.plugin.ultima}</dd>
-        {/* PLAN-011 §7: "perguntas" do plugin fica fora da área Suporte em todas as visões (só em Reembolsos e na área Admin). */}
-      </dl>
-    </section>
-    <section class="cx" aria-labelledby="ap-t">
-      <h2 id="ap-t">Aparelhos conectados</h2>
-      <ul class="lista-s">
-        {c.aparelhos.map((a) => <li>{a.nome} <span class="nota">· último acesso {a.ultimo}</span></li>)}
-      </ul>
-      <div class="acoes"><button class="bt" type="button" disabled>Encerrar sessões (a pedido do cliente)</button></div>
-    </section>
-    <SoPara para="financeiro admin">
-    <section class="cx" aria-labelledby="fat-t">
-      <h2 id="fat-t">Assinatura e faturas</h2>
-      <p>Forma de pagamento: {c.forma}</p>
-      <div class="tabela">
-        <table>
-          <thead><tr><th>Data</th><th>Valor</th><th>Situação</th></tr></thead>
-          <tbody>{c.faturas.map((f) => <tr><td>{f.data}</td><td>{f.valor}</td><td>{f.situacao}</td></tr>)}</tbody>
-        </table>
-      </div>
-      <div class="acoes">
-        <button class="bt" type="button" disabled>Trocar forma a pedido</button>
-        <SoPara para="admin"><button class="bt" type="button" disabled>Suspender conta</button></SoPara>
-      </div>
-    </section>
-    </SoPara>
-  </div>
-  <p class="nota">Não aparece para ninguém: senha, códigos, temas de alerta e o texto das perguntas feitas ao plugin. Abrir esta ficha gera a linha "ver_ficha" na auditoria.</p>
+  <ClientesTela area="suporte" caminho="/equipe/clientes" q={Astro.url.searchParams.get('q')} caso={Astro.url.searchParams.get('caso')} />
 </Equipe>
-
-<style>
-  .lista-s {
-    margin: 0;
-    padding-left: 1.1em;
-    display: grid;
-    gap: 4px;
-  }
-</style>

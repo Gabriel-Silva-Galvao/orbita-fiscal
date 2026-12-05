@@ -1,0 +1,172 @@
+---
+/**
+ * Corpo da tela de Clientes (PLAN-011, tela 6), igual nas duas áreas: `/equipe/clientes` (Suporte, resumo por papel) e
+ * `/equipe/admin/clientes` (Admin, ficha completa).
+ *
+ * - A visão vem da moldura (`Astro.locals.visaoEquipe`, como o `SoPara`); o componente carrega SÓ o JSON dela. Se a visão não abre a tela,
+ *   a moldura nem renderiza este conteúdo.
+ * - Busca `role="search"` (GET, sem eco do texto): só e-mail completo ou id. Sem resultado, a mensagem é a mesma para qualquer
+ *   texto que não ache um cliente ("Nada encontrado para esse e-mail"), sem dizer se a conta existe.
+ * - Sem busca, a tela abre um cliente de exemplo (`?caso=`, lista fechada). Os "casos" só existem na maquete: na tela real não
+ *   há lista de clientes.
+ * - O cartão (`CartaoCliente`) traz tudo do cliente; os diálogos de cada ação ficam aqui. "Trocar plano" e "entrar como o
+ *   cliente" não existem (P8, F-11). Sem QR nem linha digitável. O resultado das ações fica na página (`data-eq-resultados`).
+ */
+import CartaoCliente from './CartaoCliente.astro';
+import DialogoMotivo from './DialogoMotivo.astro';
+import DialogoReauth from './DialogoReauth.astro';
+import DialogoApagar from './DialogoApagar.astro';
+import Estado from './Estado.astro';
+import SoPara from './SoPara.astro';
+import { hrefSeguro } from '../../scripts/equipe/href-seguro';
+import { comVisao, visaoDe } from '../../scripts/equipe/visao';
+import { localizarCliente, normalizarBusca, type ClienteFicha, type PilulaFicha } from '../../scripts/equipe/clientes';
+import vocabulario from '../../equipe/dados/componentes.json';
+
+interface Dados {
+  textos: {
+    busca: { rotulo: string; dica: string; nada: { titulo: string; texto: string } };
+    casos: { titulo: string; texto: string };
+    leitura: string;
+    naoAparece: string;
+  };
+  clientes: ClienteFicha[];
+  /** Só no JSON do Admin na área Suporte. */
+  foraDaArea?: { texto: string; rotulo: string; href: string };
+  /** Só no JSON do Admin na área Admin. */
+  ligacoes?: { rotulo: string; href: string }[];
+}
+interface Props {
+  area: 'suporte' | 'admin';
+  /** Caminho da própria tela, sem parâmetros. */
+  caminho: string;
+  /** Valor bruto de `?q=` (nunca escrito de volta na página). */
+  q: string | null;
+  /** Valor bruto de `?caso=` (lista fechada: só o id de um cliente do arquivo). */
+  caso: string | null;
+}
+const { area, caminho, q, caso } = Astro.props;
+const visao = visaoDe((Astro.locals as Record<string, unknown>).visaoEquipe);
+
+// Só o arquivo da visão é carregado (os outros nem entram no módulo). A área Admin só lê o seu para a visão `admin`.
+const arquivosSuporte = import.meta.glob('../../equipe/dados/area-suporte/*/clientes.json', { import: 'default' });
+const arquivosAdmin = import.meta.glob('../../equipe/dados/area-admin/admin/clientes.json', { import: 'default' });
+const carregar = area === 'admin'
+  ? (visao === 'admin' ? arquivosAdmin['../../equipe/dados/area-admin/admin/clientes.json'] : undefined)
+  : arquivosSuporte[`../../equipe/dados/area-suporte/${visao}/clientes.json`];
+if (!carregar) throw new Error('Sem dados de clientes para esta visão.');
+const dados = (await (carregar as () => Promise<Dados>)()) as Dados;
+
+const pilulas: Record<string, PilulaFicha> = {
+  ...Object.fromEntries(vocabulario.vocabulario.flatMap((v) => v.itens).map((i) => [i.chave, i])),
+  paga: { rotulo: 'Paga', tom: 'brand', forma: 'circulo' },
+  pendente: { rotulo: 'Pendente', tom: 'warn', forma: 'triangulo' },
+  atrasada: { rotulo: 'Atrasada', tom: 'danger', forma: 'losango' },
+};
+const motivo = vocabulario.motivo;
+
+const buscou = normalizarBusca(q) !== '';
+const achado = buscou ? localizarCliente(q, dados.clientes) : null;
+const escolhido = !buscou ? (dados.clientes.find((c) => c.id === caso) ?? dados.clientes[0] ?? null) : achado;
+const hrefChamados = comVisao('/equipe/chamados', visao);
+const acoesComDialogo = escolhido ? escolhido.acoes.filter((a) => a.tipo !== 'toast') : [];
+const destinoFora = dados.foraDaArea ? hrefSeguro(dados.foraDaArea.href) : null;
+---
+
+<section class="eq-bloco" aria-labelledby="cl-busca-t">
+  <h2 id="cl-busca-t">Buscar cliente</h2>
+  <form class="eq-cl-busca" role="search" aria-label="Buscar cliente nesta tela" method="get" action={caminho}>
+    <div class="eq-campo">
+      <label for="cl-busca">{dados.textos.busca.rotulo}</label>
+      <input id="cl-busca" name="q" type="search" autocomplete="off" maxlength="254" placeholder="nome.sobrenome@exemplo.com.br ou cli_…" aria-describedby="cl-busca-dica" />
+    </div>
+    <input type="hidden" name="como" value={visao} />
+    <button type="submit" class="eq-bt principal">Buscar</button>
+  </form>
+  <p class="eq-nota" id="cl-busca-dica">{dados.textos.busca.dica}</p>
+  <div class="eq-cl-casos">
+    <p class="eq-rotulo" id="cl-casos-t">{dados.textos.casos.titulo}</p>
+    <ul class="eq-lista-h" aria-labelledby="cl-casos-t">
+      {dados.clientes.map((c) => (
+        <li>
+          <a class="eq-bt" href={`${caminho}?como=${visao}&caso=${c.id}`} aria-current={!buscou && escolhido?.id === c.id ? 'true' : undefined}>{c.caso}</a>
+        </li>
+      ))}
+    </ul>
+    <p class="eq-nota">{dados.textos.casos.texto}</p>
+  </div>
+</section>
+
+{buscou && !achado ? (
+  <Estado id="cl-nada" tipo="vazio" titulo={dados.textos.busca.nada.titulo} texto={dados.textos.busca.nada.texto} anunciar />
+) : escolhido ? (
+  <section class="eq-bloco eq-cl-resultado" aria-labelledby="cl-res-t" data-eq-cliente-tela>
+    <h2 id="cl-res-t">{buscou ? 'Cliente encontrado' : 'Cliente de exemplo aberto'}</h2>
+    <CartaoCliente grupo="cl" cliente={escolhido} pilulas={pilulas} hrefChamados={hrefChamados} />
+    <SoPara para="admin">
+      {destinoFora && dados.foraDaArea && (
+        <p class="eq-nota" data-eq-fora-da-area>{dados.foraDaArea.texto} <a href={comVisao(destinoFora, visao)}>{dados.foraDaArea.rotulo}</a></p>
+      )}
+      {dados.ligacoes && dados.ligacoes.length > 0 && (
+        <ul class="eq-lista-h">
+          {dados.ligacoes.map((l) => {
+            const d = hrefSeguro(l.href);
+            return d ? <li><a class="eq-bt" href={comVisao(d, visao)}>{l.rotulo}</a></li> : null;
+          })}
+        </ul>
+      )}
+    </SoPara>
+    <p class="eq-nota">{dados.textos.leitura}</p>
+    <p class="eq-nota">{dados.textos.naoAparece}</p>
+    <div class="eq-resultados" aria-live="polite" data-eq-resultados></div>
+    <template data-eq-modelo-resultado>
+      <div class="eq-resultado" data-tom="ok">
+        <p data-eq-resultado-texto></p>
+        <button type="button" class="eq-bt" data-eq-dispensar>Dispensar</button>
+      </div>
+    </template>
+  </section>
+) : null}
+
+{escolhido && acoesComDialogo.map((a) => (
+  a.tipo === 'apagar' ? (
+    <>
+      <DialogoApagar id="cl-dlg-apagar" titulo={`Apagar a conta de ${escolhido.nome}`} idCliente={escolhido.id} nomeCliente={escolhido.nome} proximo="cl-dlg-apagar-motivo" />
+      <DialogoMotivo
+        id="cl-dlg-apagar-motivo"
+        titulo={a.titulo ?? a.rotulo}
+        verbo={a.verbo ?? a.rotulo}
+        chips={['Pedido do cliente', 'Conta duplicada', 'Fraude confirmada']}
+        aviso={motivo.aviso}
+        min={motivo.min}
+        max={motivo.max}
+        seguinte="cl-reauth"
+        resultadoOk={a.resultado}
+        perigo
+      />
+    </>
+  ) : (
+    <DialogoMotivo
+      id={`cl-dlg-${a.id}`}
+      titulo={a.titulo ?? a.rotulo}
+      verbo={a.verbo ?? a.rotulo}
+      chips={motivo.chips}
+      aviso={motivo.aviso}
+      min={motivo.min}
+      max={motivo.max}
+      seguinte={a.reauth || a.id === 'documento' ? 'cl-reauth' : undefined}
+      resultadoOk={a.resultado}
+      perigo={a.perigo}
+    />
+  )
+))}
+{escolhido && acoesComDialogo.some((a) => a.reauth || a.id === 'documento') && (
+  <DialogoReauth id="cl-reauth" titulo="Confirme que é você" validade="Vale 5 min" codigoDeExemplo="123456" resultadoSolto="Reautenticado por 5 min (exemplo). Fica na auditoria." />
+)}
+
+<script>
+  import { iniciarDialogos } from '../../scripts/equipe/dialogo';
+  import { iniciarClienteAcoes } from '../../scripts/equipe/cliente-acoes';
+  iniciarDialogos();
+  iniciarClienteAcoes();
+</script>

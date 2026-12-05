@@ -10,7 +10,7 @@ const dados = (v: string) => JSON.parse(ler(`src/equipe/dados/area-suporte/${v}/
 test('tela 4: há um inicio.json por visão e só esses', () => {
   // Lista fechada de TODOS os arquivos da pasta: cada tela que acrescentar dados por visão entra aqui (tela 5: chamados.json).
   // Um JSON a mais sem teste dele falha aqui.
-  const POR_VISAO = ['chamados.json', 'inicio.json'];
+  const POR_VISAO = ['chamados.json', 'clientes.json', 'inicio.json'];
   assert.deepEqual(
     listar('src/equipe/dados/area-suporte'),
     VISOES.flatMap((v) => POR_VISAO.map((a) => `src/equipe/dados/area-suporte/${v}/${a}`)).sort(),

@@ -1,0 +1,35 @@
+---
+/**
+ * Confirmação de "Apagar conta" (PLAN-011, tela 6): a pessoa digita o id do cliente; o botão só liga quando é igual
+ * (`clientes.ts#confirmaId`, ligado por `cliente-acoes.ts`). Depois abre o diálogo de motivo `proximo`. EXEMPLO: nada é enviado.
+ */
+interface Props {
+  id: string;
+  titulo: string;
+  idCliente: string;
+  nomeCliente: string;
+  proximo: string;
+}
+const { id, titulo, idCliente, nomeCliente, proximo } = Astro.props;
+---
+
+<dialog id={id} class="eq-dlg" aria-labelledby={`${id}-t`} data-eq-dialogo data-lenis-prevent>
+  <div class="eq-dlg-corpo">
+    <div class="eq-dlg-topo">
+      <h2 id={`${id}-t`}>{titulo}</h2>
+      <button type="button" class="eq-dlg-x" data-eq-fechar aria-label="Fechar">×</button>
+    </div>
+    <form novalidate data-eq-demo data-eq-apagar data-eq-apagar-esperado={idCliente} data-eq-apagar-proximo={proximo}>
+      <p>Apagar a conta de {nomeCliente} não dá para desfazer. Para continuar, digite o id do cliente: <span class="eq-mono">{idCliente}</span>.</p>
+      <div class="eq-campo">
+        <label for={`${id}-i`}>Id do cliente</label>
+        <input id={`${id}-i`} name="id" type="text" autocomplete="off" maxlength="32" spellcheck="false" data-eq-apagar-id aria-describedby={`${id}-e`} />
+        <p class="eq-msg" id={`${id}-e`} data-eq-msg aria-live="polite"></p>
+      </div>
+      <div class="eq-acoes fim">
+        <button type="button" class="eq-bt" data-eq-fechar>Cancelar</button>
+        <button type="submit" class="eq-bt perigo" disabled>Continuar</button>
+      </div>
+    </form>
+  </div>
+</dialog>
