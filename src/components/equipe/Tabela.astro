@@ -82,11 +82,11 @@ const uid = 'tab-' + filtro.nome;
           const p = pilulas[l.situacao];
           return (
             <tr>
-              <td data-valor={l.id}><a class="eq-id" href={`#chamado-${l.id}`}>{l.id}</a></td>
-              <td data-valor={l.cliente}>{l.cliente}</td>
-              <td class="eq-livre">{l.assunto}</td>
-              <td data-valor={p?.rotulo ?? l.situacao}>{p ? <Pilula rotulo={p.rotulo} tom={p.tom} forma={p.forma} /> : l.situacao}</td>
-              <td data-valor={String(l.esperaMin)}>{l.espera}</td>
+              <td data-rotulo="Nº" data-valor={l.id}><a class="eq-id" href={`#chamado-${l.id}`}>{l.id}</a></td>
+              <td data-rotulo="Cliente" data-valor={l.cliente}>{l.cliente}</td>
+              <td class="eq-livre" data-rotulo="Assunto">{l.assunto}</td>
+              <td data-rotulo="Situação" data-valor={p?.rotulo ?? l.situacao}>{p ? <Pilula rotulo={p.rotulo} tom={p.tom} forma={p.forma} /> : l.situacao}</td>
+              <td data-rotulo="Espera" data-valor={String(l.esperaMin)}>{l.espera}</td>
             </tr>
           );
         })}

@@ -1274,3 +1274,123 @@ test('tela 10: auditoria e segurança (admin) sem id repetido no HTML', async ()
     assert.deepEqual([...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))], [], rota);
   }
 });
+
+// ---- Tela 11 (Celular): barra inferior, "Use o computador", rótulos das células e ids ---------------------------------------------------
+const BARRA_ESPERADA: Record<string, { barra: string[]; mais: string[] }> = {
+  suporte: { barra: ['/equipe', '/equipe/chamados', '/equipe/clientes'], mais: [] },
+  financeiro: { barra: ['/equipe', '/equipe/reembolsos', '/equipe/clientes'], mais: ['/equipe/chamados'] },
+  admin: {
+    barra: ['/equipe', '/equipe/chamados', '/equipe/reembolsos'],
+    mais: ['/equipe/clientes', '/equipe/admin/painel', '/equipe/admin/clientes', '/equipe/admin/equipe', '/equipe/admin/auditoria', '/equipe/admin/seguranca'],
+  },
+};
+const barraDe = (h: string) => {
+  const i = h.indexOf('data-eq-barra-inf');
+  return h.slice(i, h.indexOf('</nav>', i));
+};
+const caminhosDe = (trecho: string, marca: string) => [...trecho.matchAll(new RegExp(`<a [^>]*href="([^"?]+)\\?como=([a-z]+)"[^>]*${marca}`, 'g'))].map((m) => `${m[1]}|${m[2]}`);
+
+test('celular (tela 11): por visão, a barra inferior tem os 3 itens esperados e "Mais" só lista telas que a visão abre, com ?como=', async () => {
+  for (const [visao, esperado] of Object.entries(BARRA_ESPERADA)) {
+    const h = await htmlL(`/equipe/chamados?como=${visao}`);
+    assert.equal((h.match(/data-eq-barra-inf/g) ?? []).length, 1, `${visao}: uma barra só`);
+    const b = barraDe(h);
+    assert.deepEqual(caminhosDe(b, 'data-eq-bi-item'), esperado.barra.map((c) => `${c}|${visao}`), `${visao}: itens da barra`);
+    assert.deepEqual(caminhosDe(b, 'data-eq-bi-mais'), esperado.mais.map((c) => `${c}|${visao}`), `${visao}: itens de Mais`);
+    assert.equal((b.match(/<summary/g) ?? []).length, 1);
+    assert.match(b, /<span>Mais<\/span>/);
+    // Toda rota listada é uma que a visão abre (o que ela não abre nem entra no HTML).
+    for (const rota of ROTAS_EQUIPE) {
+      const aberta = (rota.papeis as readonly string[]).includes(visao) && rota.menu;
+      if (!aberta) assert.ok(!b.includes(`href="${rota.padrao}?`), `${visao}: link para ${rota.padrao} na barra`);
+    }
+  }
+});
+
+test('celular (tela 11): a barra marca a tela atual com aria-current="page"', async () => {
+  const h = barraDe(await htmlL('/equipe/reembolsos?como=financeiro'));
+  assert.match(h, /href="\/equipe\/reembolsos\?como=financeiro" aria-current="page"/);
+  assert.equal((h.match(/aria-current="page"/g) ?? []).length, 1);
+});
+
+test('celular (tela 11): a barra não traz a palavra do estorno para o suporte (o HTML do Início do suporte não a tem)', async () => {
+  const h = await htmlL('/equipe?como=suporte');
+  assert.ok(!/reembolso/i.test(barraDe(h)), 'barra do suporte cita estorno');
+});
+
+const ADMIN_PAGINAS = ['painel', 'clientes', 'equipe', 'auditoria', 'seguranca'];
+test('celular (tela 11): telas Admin mostram "Use o computador" para a visão admin e NÃO para suporte e financeiro', async () => {
+  for (const p of ADMIN_PAGINAS) {
+    const a = await htmlL(`/equipe/admin/${p}?como=admin`);
+    assert.match(a, /data-eq-so-computador/, p);
+    assert.match(a, /<h2 id="so-pc-t">Use o computador<\/h2>/, p);
+    assert.match(a, /data-so-pc/, p);
+    for (const como of ['suporte', 'financeiro']) {
+      const n = await html(`/equipe/admin/${p}?como=${como}`);
+      assert.ok(n.includes('Seu papel não abre esta tela'), `${como} ${p}`);
+      assert.ok(!n.includes('Use o computador') && !n.includes('data-eq-so-computador') && !/<div[^>]*class="eq eq-moldura[^>]*data-so-pc/.test(n), `${como} ${p}: aviso vazou`);
+    }
+  }
+  // Fora da área Admin nenhuma tela leva o aviso.
+  for (const rota of ['/equipe?como=admin', '/equipe/chamados?como=admin', '/equipe/clientes?como=admin', '/equipe/reembolsos?como=admin']) {
+    assert.ok(!(await html(rota)).includes('data-eq-so-computador'), rota);
+  }
+});
+
+test('celular (tela 11): as células das tabelas das telas 4 a 7 trazem data-rotulo (rótulo da coluna); só a célula do id fica sem, e vira o título do cartão', async () => {
+  for (const v of ['suporte', 'financeiro', 'admin']) {
+    for (const rota of ['/equipe', '/equipe/chamados']) {
+      const h = mainDe(await htmlL(`${rota}?como=${v}`));
+      const tabelas = [...h.matchAll(/<table class="eq-tab"[\s\S]*?<\/table>/g)].map((m) => m[0]).filter((x) => x.includes('data-rotulo'));
+      assert.ok(tabelas.length >= 1, `${v} ${rota}: sem tabela com rótulos`);
+      for (const x of tabelas) {
+        const corpo = x.slice(x.indexOf('<tbody'));
+        const tds = [...corpo.matchAll(/<td[^>]*>[\s\S]*?<\/td>/g)].map((m) => m[0]);
+        assert.ok(tds.length > 0);
+        for (const td of tds) {
+          if (/^<td[^>]*data-rotulo="[^"]+"/.test(td)) continue;
+          assert.ok(td.includes('class="eq-id"'), `${v} ${rota}: célula sem data-rotulo que não é a do id: ${td.slice(0, 80)}`);
+        }
+      }
+    }
+  }
+  const cli = mainDe(await htmlL('/equipe/clientes?como=admin'));
+  assert.match(cli.slice(cli.indexOf('<table')), /<td[^>]*data-rotulo="Situação"/);
+  const rb = mainDe(await htmlL('/equipe/reembolsos?como=financeiro'));
+  assert.match(rb, /<td[^>]*data-rotulo="Valor"/);
+});
+
+test('celular (tela 11): o texto de recusar só no computador é o definitivo e a faixa de rede existe (escondida) na moldura', async () => {
+  const h = mainDe(await htmlL('/equipe/reembolsos?como=financeiro'));
+  assert.ok(h.includes('Para recusar, use o computador.'));
+  assert.ok(!h.includes('a confirmar'));
+  const tudo = await htmlL('/equipe/chamados?como=suporte');
+  assert.match(tudo, /<p class="eq-rede" role="status" data-eq-rede hidden>/);
+});
+
+test('celular (tela 11): sem id repetido nas telas 4 a 7, nas três visões', async () => {
+  for (const v of ['suporte', 'financeiro', 'admin']) {
+    for (const rota of ['/equipe', '/equipe/chamados', '/equipe/clientes', '/equipe/reembolsos']) {
+      const h = await html(`${rota}?como=${v}`);
+      const ids = [...h.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+      assert.deepEqual([...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))], [], `${v} ${rota}`);
+    }
+  }
+});
+
+// Revisão de segurança da tela 11 (AUDIT-PLAN011-P11-security.json, C1), reforço do orquestrador.
+test('P11-SEC-C1: visão inválida ganha a barra do suporte; a página de recusa também traz só a barra da visão', async () => {
+  for (const como of ['ADMIN', 'lixo', '%22%3E%3Cx']) {
+    const b = barraDe(await htmlL(`/equipe/chamados?como=${como}`));
+    assert.deepEqual(caminhosDe(b, 'data-eq-bi-item'), BARRA_ESPERADA.suporte.barra.map((c) => `${c}|suporte`), como);
+    assert.deepEqual(caminhosDe(b, 'data-eq-bi-mais'), [], como);
+    assert.ok(!/admin\/|reembolsos|"><x/.test(b), como);
+  }
+  for (const [rota, visao] of [['/equipe/reembolsos', 'suporte'], ['/equipe/admin/painel', 'financeiro'], ['/equipe/admin/auditoria', 'suporte']] as const) {
+    const h = await htmlL(`${rota}?como=${visao}`);
+    assert.match(h, /Seu papel não abre esta tela/);
+    const b = barraDe(h);
+    assert.deepEqual(caminhosDe(b, 'data-eq-bi-item'), BARRA_ESPERADA[visao].barra.map((c) => `${c}|${visao}`), `${rota} ${visao}`);
+    assert.deepEqual(caminhosDe(b, 'data-eq-bi-mais'), BARRA_ESPERADA[visao].mais.map((c) => `${c}|${visao}`), `${rota} ${visao}`);
+  }
+});

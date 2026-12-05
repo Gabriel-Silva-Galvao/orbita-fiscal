@@ -7,6 +7,8 @@
  * `textContent`; o resultado de uma ação é clonado de um `<template>` que já está na página. Nenhum HTML é escrito.
  */
 
+import { MSG_SEM_REDE, semConexao } from './sem-rede.ts';
+
 export const MOTIVO_MIN = 3;
 export const MOTIVO_MAX = 300;
 /** Um erro só para senha e código: não diz qual dos dois falhou. */
@@ -115,6 +117,11 @@ function enviarMotivo(form: HTMLFormElement): void {
     mostrarMensagem(form, campo, 'Não foi possível pedir a confirmação. Recarregue a página.');
     return;
   }
+  if (semConexao()) {
+    // Tela 11: sem rede nada conclui; o motivo digitado fica no campo e nada é guardado para depois.
+    mostrarMensagem(form, null, MSG_SEM_REDE);
+    return;
+  }
   if (dialogo) {
     // Sem reautenticação depois: a ação de exemplo termina aqui (resultado na página e aviso para quem escuta).
     const area = dialogo.querySelector<HTMLTextAreaElement>(MOTIVO);
@@ -130,6 +137,11 @@ function enviarReauth(form: HTMLFormElement): void {
   const senha = form.querySelector<HTMLInputElement>('input[type="password"]');
   const codigo = form.querySelector<HTMLInputElement>('input[data-eq-codigo]');
   if (!senha || !codigo) return;
+  if (semConexao()) {
+    // Tela 11: sem rede nada conclui; senha e código ficam como estão (o motivo, por baixo, também).
+    mostrarMensagem(form, null, MSG_SEM_REDE);
+    return;
+  }
   const r = avaliarReauth(senha.value, codigo.value, form.dataset.eqCodigoExemplo ?? '');
   if (!r.ok) {
     codigo.value = '';

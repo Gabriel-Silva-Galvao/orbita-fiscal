@@ -132,6 +132,9 @@ const MARCADORES = [
   'aud-dlg-csv', 'sg-dlg-sessoes', 'data-eq-aud-cadeia', 'data-eq-sg-tentativas', 'Cadeia quebrada na linha', 'Tentativas de login da equipe',
   // Só no JSON (pegam o arquivo de dados num pacote, não só o HTML).
   'quebradaNaLinha', 'periodosCsv', 'avisosConfig', 'estadosBloqueio', 'Conta que não existe', 'Relatório mensal, últimos 31 dias',
+  // Tela 11 (Celular): barra inferior, aviso das telas Admin e texto de sem rede não vão para o dist/.
+  'data-eq-barra-inf', 'eq-barra-inf', 'data-eq-so-computador', 'Use o computador', 'Para recusar, use o computador', 'Não enviado: sem conexão', 'data-rotulo', 'data-eq-mais',
+  'A conexão voltou. Tente enviar de novo.',
 ];
 
 function arquivosDe(dir: string): string[] {

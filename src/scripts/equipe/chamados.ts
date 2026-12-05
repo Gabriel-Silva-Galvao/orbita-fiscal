@@ -7,6 +7,8 @@
  *   Nenhum HTML é escrito.
  */
 
+import { MSG_SEM_REDE, semConexao } from './sem-rede.ts';
+
 /** Limite da mensagem (docs/suporte.md, seção 3): 5.000 caracteres. */
 export const RESPOSTA_MAX = 5000;
 export const MSG_VAZIA = 'Escreva a mensagem antes de enviar.';
@@ -115,6 +117,11 @@ export function iniciarChamados(): void {
     aviso(r.mensagem);
     if (!r.ok) {
       campo.focus();
+      return;
+    }
+    if (semConexao()) {
+      // Tela 11: sem rede nada conclui; a mensagem digitada fica no campo e nada é guardado para depois.
+      if (msg) msg.textContent = MSG_SEM_REDE;
       return;
     }
     if (acao !== 'resolver') {

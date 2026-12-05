@@ -2214,3 +2214,288 @@
 .eq .eq-sg-avisos p {
   margin: 0;
 }
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * Tela 11 (PLAN-011): celular, abaixo de 768 px. Só tokens, sem animação. Barra inferior com 3 itens e "Mais", cartões no lugar
+ * de tabelas, ações de leitura no cartão do cliente, recusa e seleção em lote só no computador, aviso nas telas Admin, campos
+ * de 16 px e alvos de 44 px. As regras abaixo vêm por último de propósito: vencem as anteriores com a mesma força.
+ * ---------------------------------------------------------------------------------------------------------------- */
+.eq .eq-barra-inf,
+.eq .eq-so-pc {
+  display: none;
+}
+/* Faixa de rede (sem conexão): vale em qualquer largura; começa escondida. */
+.eq .eq-rede {
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-left-width: 4px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+@media (max-width: 767.98px) {
+  /* Menu lateral some; ficam o logo e o Sair na faixa de cima. */
+  .eq .eq-lado-bt,
+  .eq #eq-menu-lateral {
+    display: none;
+  }
+  .eq .eq-lado {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px var(--eq-pad, 16px);
+  }
+
+  /* Barra inferior: 3 itens + Mais, com a área segura do aparelho. */
+  .eq .eq-barra-inf {
+    display: block;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    border-top: 1px solid var(--line-strong);
+    background: var(--surface);
+  }
+  .eq .eq-barra-inf > ul {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .eq .eq-barra-inf a,
+  .eq .eq-barra-inf summary {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 44px;
+    min-height: 56px;
+    padding: 6px 4px;
+    border-top: 3px solid transparent;
+    color: var(--ink);
+    font: 600 0.75rem/1.2 var(--font-body);
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+    list-style: none;
+  }
+  .eq .eq-barra-inf summary::-webkit-details-marker {
+    display: none;
+  }
+  .eq .eq-barra-inf a[aria-current='page'],
+  .eq .eq-barra-inf summary[data-ativo],
+  .eq .eq-barra-inf details[open] > summary {
+    border-top-color: var(--brand);
+    color: var(--brand);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .eq .eq-barra-inf a:focus-visible,
+  .eq .eq-barra-inf summary:focus-visible {
+    outline: 3px solid var(--brand);
+    outline-offset: -3px;
+  }
+  .eq .eq-bi-mais {
+    position: relative;
+  }
+  .eq .eq-bi-painel {
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    display: grid;
+    gap: 2px;
+    width: min(16rem, 100vw);
+    max-height: 60vh;
+    margin: 0;
+    padding: 8px;
+    overflow: auto;
+    list-style: none;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    background: var(--surface);
+  }
+  .eq .eq-bi-painel a {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 10px;
+    min-height: 44px;
+    padding: 6px 10px;
+    border-top: 0;
+    border-radius: var(--radius-sm);
+    font-size: 0.875rem;
+    text-align: left;
+  }
+  .eq .eq-bi-vazio {
+    padding: 10px;
+    color: var(--mute);
+    font-size: 0.8125rem;
+  }
+  /* O conteúdo não fica atrás da barra. */
+  .eq .eq-corpo {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+  .eq .eq-toasts {
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Tabelas viram cartões: cada célula mostra o nome da sua coluna (atributo data-rotulo, feito no servidor). */
+  .eq .eq-tab-wrap {
+    max-height: none;
+    overflow: visible;
+    border: 0;
+    background: transparent;
+  }
+  .eq .eq-tab:has(td[data-rotulo]),
+  .eq .eq-tab:has(td[data-rotulo]) caption,
+  .eq .eq-tab:has(td[data-rotulo]) tbody {
+    display: block;
+  }
+  .eq .eq-tab:has(td[data-rotulo]) thead {
+    display: none;
+  }
+  .eq .eq-tab:has(td[data-rotulo]) tbody {
+    display: grid;
+    gap: 12px;
+  }
+  .eq .eq-tab:has(td[data-rotulo]) tbody tr:not([hidden]) {
+    display: block;
+    padding: 4px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+  }
+  .eq .eq-tab:has(td[data-rotulo]) tbody tr:not([hidden]) td {
+    display: grid;
+    grid-template-columns: minmax(5.5rem, 34%) minmax(0, 1fr);
+    align-items: center;
+    gap: 4px 12px;
+    height: auto;
+    min-height: 44px;
+    min-width: 0;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--line);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .eq .eq-tab:has(td[data-rotulo]) tbody tr:not([hidden]) td:last-child {
+    border-bottom: 0;
+  }
+  .eq .eq-tab:has(td[data-rotulo]) tbody tr:not([hidden]) td::before {
+    content: attr(data-rotulo);
+    color: var(--mute);
+    font: var(--text-label);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .eq .eq-tab:has(td[data-rotulo]) tbody tr:not([hidden]) td:not([data-rotulo]) {
+    display: block;
+    min-height: 44px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--line);
+    font-weight: 600;
+  }
+  .eq .eq-tab:has(td[data-rotulo]) td.eq-livre {
+    min-width: 0;
+  }
+  .eq .eq-tab:has(td[data-rotulo]) a.eq-id {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  /* Chamados: sem seleção em lote no celular (a coluna e a barra de ações somem). */
+  .eq [data-eq-lote],
+  .eq th:has([data-eq-sel-todos]),
+  .eq td:has([data-eq-sel]),
+  .eq .eq-tab:has(td[data-rotulo]) tbody tr:not([hidden]) td:has([data-eq-sel]) {
+    display: none;
+  }
+
+  /* Clientes: o cartão é só leitura; fica "Encerrar sessões" entre as ações (cópia e abas continuam). */
+  .eq .eq-fc-acoes-lista > li:not(:has([data-eq-acao='sessoes'])) {
+    display: none;
+  }
+
+  /* Pedidos de estorno: a recusa é só no computador (vence o bloco antigo de 700 px, que vem antes). */
+  .eq .eq-rb-recusar {
+    display: none;
+  }
+  .eq .eq-rb-so-pc {
+    display: block;
+  }
+
+  /* Área Admin: aqui só o aviso; o conteúdo da tela não aparece. */
+  .eq[data-so-pc] .eq-so-pc {
+    display: grid;
+    gap: 8px;
+    padding: 16px;
+    border: 1px solid var(--line-strong);
+    border-left-width: 4px;
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+  }
+  .eq[data-so-pc] .eq-main > :not(.eq-so-pc) {
+    display: none;
+  }
+
+  /* Campos de 16 px (o navegador não aproxima a tela) e alvos de 44 px. */
+  .eq :is(input:not([type='checkbox'], [type='radio'], [type='hidden']), select, textarea),
+  .eq .eq-campo :is(input:not([type='checkbox'], [type='radio'], [type='hidden']), select, textarea),
+  .eq .eq-tab select,
+  .eq .eq-busca input[type='search'],
+  .eq .eq-filtro-rapido input {
+    min-height: 44px;
+    font-size: 1rem;
+  }
+  .eq button,
+  .eq .eq-bt,
+  .eq .eq-chip,
+  .eq summary,
+  .eq .eq-ordem,
+  .eq .eq-sair {
+    min-height: 44px;
+  }
+  .eq .eq-dlg-x,
+  .eq .eq-toast-x,
+  .eq .eq-bt {
+    min-width: 44px;
+  }
+  .eq .eq-caminho a {
+    min-width: 44px;
+  }
+  .eq .eq-caminho a,
+  .eq .eq-chips a,
+  .eq .eq-num {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .eq .eq-rb-motivo {
+    min-height: 44px;
+  }
+  .eq input[type='checkbox'],
+  .eq input[type='radio'] {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+/* Início perto de 800 px: a marca "Passou de 1 dia útil" aparece inteira e a página não rola de lado (as células quebram linha). */
+@media (min-width: 768px) and (max-width: 860px) {
+  .eq .eq-tab-wrap .eq-tab th,
+  .eq .eq-tab-wrap .eq-tab td {
+    padding-inline: 8px;
+    white-space: normal;
+  }
+  .eq .eq-tab-wrap .eq-tab td.eq-livre {
+    min-width: 0;
+  }
+  .eq .eq-tab-wrap .eq-tab .eq-pil {
+    white-space: normal;
+  }
+}

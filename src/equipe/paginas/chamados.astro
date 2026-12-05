@@ -256,14 +256,14 @@ const fichaDe = (c: Chamado) => [
                     return (
                       <tr>
                         <SoPara para="admin">
-                          <td><input type="checkbox" data-eq-sel value={c.id} aria-label={`Selecionar o chamado ${c.id}`} /></td>
+                          <td data-rotulo="Selecionar"><input type="checkbox" data-eq-sel value={c.id} aria-label={`Selecionar o chamado ${c.id}`} /></td>
                         </SoPara>
                         <td><a class="eq-id" href={hrefDe({ id: c.id })} aria-label={`Abrir o chamado ${c.id}`} aria-current={atual && c.id === atual.id ? 'true' : undefined}>{c.id}</a></td>
-                        <td>{c.cliente}</td>
-                        <td class="eq-livre">{c.assunto}</td>
-                        <td>{p ? <Pilula rotulo={p.rotulo} tom={p.tom} forma={p.forma} /> : c.situacao}</td>
-                        <td>{rotuloDe(dados.filtros.ia, c.ia)}</td>
-                        <td>
+                        <td data-rotulo="Cliente">{c.cliente}</td>
+                        <td class="eq-livre" data-rotulo="Assunto">{c.assunto}</td>
+                        <td data-rotulo="Situação">{p ? <Pilula rotulo={p.rotulo} tom={p.tom} forma={p.forma} /> : c.situacao}</td>
+                        <td data-rotulo="IA">{rotuloDe(dados.filtros.ia, c.ia)}</td>
+                        <td data-rotulo="Responsável">
                           {!ehAdmin && rotuloDe(dados.filtros.resp, c.responsavel)}
                           <SoPara para="admin">
                             <select data-eq-linha-resp data-eq-chamado-id={c.id} aria-label={`Responsável pelo chamado ${c.id}`}>
@@ -272,7 +272,7 @@ const fichaDe = (c: Chamado) => [
                             </select>
                           </SoPara>
                         </td>
-                        <td>{c.espera}</td>
+                        <td data-rotulo="Espera">{c.espera}</td>
                       </tr>
                     );
                   })}

@@ -222,3 +222,23 @@ dashboard coloque o padrão do orbita nessas páginas mas tente deixar mais intu
     de cliente; motivo com e-mail ou CPF/CNPJ recusado ou mascarado no servidor.
     **Em aberto com o dono (não alterado):** com auditoria e segurança refeitas, as entradas de LEGADO e a exceção do link claude.ai
     em `equipe-estatico.test.ts` podem sair (lista só encolhe); depende da decisão do dono.
+13. **Tela 11 (Celular) aprovada pelo dono em 05/12/2026** ("Aprovo a tela 11"), com os padrões do plano: sem push; sem rede o
+    texto é "não enviado" e nada fica na fila. Abaixo de 768 px: barra inferior com 3 itens + "Mais" por visão (mapa fechado
+    `BARRA_INFERIOR` em `visao.ts`; suporte Início/Chamados/Clientes, financeiro Início/Reembolsos/Clientes, admin
+    Início/Chamados/Reembolsos; "Mais" só com o que a visão abre); tabelas das telas 4 a 7 em cartões (`data-rotulo` com o nome
+    da coluna; ordenação some no celular); ficha do cliente só leitura com "Encerrar sessões"; Reembolsos só com "Aprovar" e
+    "Para recusar, use o computador." (D-10 agora abaixo de 768 px, não mais 700 px); Chamados sem seleção em lote (o seletor de
+    responsável por linha fica); telas Admin com "Use o computador"; campos 16 px e alvos 44 px. Sem rede (`navigator.onLine
+    === false`), resposta, motivo, reautenticação e lote mostram "Não enviado…" e mantêm o que foi digitado; faixa `role="status"`
+    quando a conexão cai e volta. Resolvida também a largura perto de 800 px da tela 4 (item 7 da tela 4). Tudo isso é UX: o
+    esconder por CSS (recusar, ações da ficha, telas Admin) não é controle de acesso.
+    Revisão de segurança (`AUDIT-PLAN011-P11-security.json`): 12 candidatos, 0 confirmados, 1 a validar no PLAN-012..016
+    (P11-SEC-C11: falha de rede ambígua não pode virar "não enviado, tente de novo" num estorno ou num encerrar sessões).
+    Aplicados testes de visão inválida e da página de recusa na barra (C1), da ordem das checagens em `enviarMotivo` e o marcador
+    "A conexão voltou" no `dist/`.
+    **Para o PLAN-012..016:** Idempotency-Key por diálogo aberto; atualização condicional (`WHERE situacao='para_decidir'`);
+    estorno idempotente no Asaas; depois de falha ambígua o cliente diz "não confirmado, confira antes de repetir" (só
+    `navigator.onLine === false` é "não enviado"); nunca repetir sozinho um pedido que não é GET; barra e "Mais" pelo papel da
+    sessão e toda rota 403 para quem não abre; nenhuma autorização por largura de tela, User-Agent ou client hints (D-10 é só
+    UX); lote com teto, checado e auditado por id; sem Service Worker, Background Sync, push nem armazenamento no cliente;
+    `Cache-Control: no-store`; sair e "Encerrar sessões" invalidam no servidor na hora.

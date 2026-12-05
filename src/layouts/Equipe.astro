@@ -20,11 +20,12 @@ import Icon from '../components/Icon.astro';
 import MenuLateral from '../components/equipe/MenuLateral.astro';
 import BarraTopo from '../components/equipe/BarraTopo.astro';
 import VerComo from '../components/equipe/VerComo.astro';
+import BarraInferior from '../components/equipe/BarraInferior.astro';
 import AvisoSessao from '../components/equipe/AvisoSessao.astro';
 import Toasts from '../components/equipe/Toasts.astro';
 import { modoReal } from '../scripts/equipe-api';
 import { ROTAS_EQUIPE, rotaDe } from '../equipe/rotas.mjs';
-import { visaoDaRequisicao, itensDoMenu, podeAbrir, comVisao, type Area } from '../scripts/equipe/visao';
+import { visaoDaRequisicao, itensDoMenu, itensDaBarra, podeAbrir, comVisao, type Area } from '../scripts/equipe/visao';
 
 interface Props {
   titulo: string;
@@ -80,11 +81,15 @@ const outraArea =
       ? { rotulo: 'Ir para a área Suporte', href: inicioHref }
       : { rotulo: 'Ir para a área Admin', href: comVisao('/equipe/admin/painel', visao) }
     : undefined;
+// Tela 11: barra inferior do celular (3 itens + "Mais"), por visão, só com rotas que a visão abre.
+const { barra, mais } = itensDaBarra(ROTAS_EQUIPE, visao);
+// Abaixo de 768 px as telas Admin mostram só "Use o computador" (CSS); a tela que a visão não abre segue como está.
+const soComputador = area === 'admin' && pode;
 const avisoAdminNoSuporte = visao === 'admin' && area === 'suporte' && !!rota;
 ---
 
 <Base title={`${titulo} · Equipe Órbita`} description="Área da equipe (estrutura para discussão)." noindex>
-  <div class="eq eq-moldura" data-eq-lateral-raiz data-equipe data-visao={visao} data-area={area} data-real={real ? '' : undefined}>
+  <div class="eq eq-moldura" data-eq-lateral-raiz data-equipe data-visao={visao} data-area={area} data-real={real ? '' : undefined} data-so-pc={soComputador ? '' : undefined}>
     <aside class="eq-lado" aria-label="Área da equipe">
       <button type="button" class="eq-lado-bt" data-eq-lateral-alternar aria-expanded="true" aria-controls="eq-menu-lateral">
         <span class="eq-lado-seta" aria-hidden="true"></span><span class="sr-only">Menu lateral</span>
@@ -121,6 +126,7 @@ const avisoAdminNoSuporte = visao === 'admin' && area === 'suporte' && !!rota;
           </div>
         )}
       </div>
+      <p class="eq-rede" role="status" data-eq-rede hidden></p>
       {real && <p class="eq-erro" role="alert" data-erro-sessao hidden></p>}
       {avisoAdminNoSuporte && (
         <p class="eq-aviso-adm" role="note">
@@ -141,7 +147,15 @@ const avisoAdminNoSuporte = visao === 'admin' && area === 'suporte' && !!rota;
       </header>
       <main id="conteudo" class="eq-main" tabindex="-1" data-conteudo hidden={real}>
         {pode ? (
-          <slot />
+          <>
+            {soComputador && (
+              <section class="eq-so-pc" data-eq-so-computador aria-labelledby="so-pc-t">
+                <h2 id="so-pc-t">Use o computador</h2>
+                <p>Estas telas são densas e só abrem no computador. Abra esta página numa tela maior.</p>
+              </section>
+            )}
+            <slot />
+          </>
         ) : (
           <div class="eq-bloqueado" data-bloqueado>
             <h2>Seu papel não abre esta tela</h2>
@@ -157,6 +171,7 @@ const avisoAdminNoSuporte = visao === 'admin' && area === 'suporte' && !!rota;
         </section>
       )}
     </div>
+    <BarraInferior barra={barra} mais={mais} atual={rota?.menu?.id ?? ''} />
     <AvisoSessao />
     <Toasts />
   </div>
@@ -174,6 +189,8 @@ const avisoAdminNoSuporte = visao === 'admin' && area === 'suporte' && !!rota;
   import { iniciarFiltrosRapidos } from '../scripts/equipe/filtro-rapido';
   import { iniciarFichasCliente } from '../scripts/equipe/ficha-cliente';
   import { iniciarTabelas } from '../scripts/equipe/tabela';
+  import { iniciarBarraInferior } from '../scripts/equipe/barra-inferior';
+  import { iniciarAvisoDeRede } from '../scripts/equipe/sem-rede';
 
   const NOMES: Record<string, string> = { suporte: 'Suporte', financeiro: 'Financeiro', admin: 'Admin' };
   const root = document.querySelector<HTMLElement>('[data-equipe]')!;
@@ -221,6 +238,8 @@ const avisoAdminNoSuporte = visao === 'admin' && area === 'suporte' && !!rota;
   iniciarFiltrosRapidos();
   iniciarFichasCliente();
   iniciarTabelas();
+  iniciarBarraInferior();
+  iniciarAvisoDeRede();
   // Formulários de demonstração: nunca enviam.
   document.querySelectorAll('form[data-demo]').forEach((f) => f.addEventListener('submit', (e) => e.preventDefault()));
 </script>

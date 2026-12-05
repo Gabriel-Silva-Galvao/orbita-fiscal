@@ -4,6 +4,8 @@
  * entra só por `textContent`. Os botões de exemplo usam `data-eq-toast` (tom) e `data-eq-toast-texto`.
  */
 
+import { MSG_SEM_REDE, semConexao } from './sem-rede.ts';
+
 export type TomToast = 'ok' | 'erro' | 'info';
 export const MAX_TOASTS = 4;
 const TEXTO_MAX = 240;
@@ -60,6 +62,13 @@ export function mostrarToast(textoBruto: unknown, tomBruto: unknown, origem?: El
 
 export function iniciarToasts(): void {
   document.querySelectorAll<HTMLElement>('[data-eq-toast]').forEach((b) => {
-    b.addEventListener('click', () => mostrarToast(b.getAttribute('data-eq-toast-texto'), b.getAttribute('data-eq-toast'), b));
+    b.addEventListener('click', () => {
+      // Tela 11: uma ação da ficha (`data-eq-acao`) é um envio de exemplo; sem rede ela não conclui.
+      if (b.hasAttribute('data-eq-acao') && semConexao()) {
+        mostrarToast(MSG_SEM_REDE, 'erro', b);
+        return;
+      }
+      mostrarToast(b.getAttribute('data-eq-toast-texto'), b.getAttribute('data-eq-toast'), b);
+    });
   });
 }

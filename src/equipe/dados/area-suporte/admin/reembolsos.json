@@ -7,7 +7,7 @@
     "escalonamento": "Prazo de análise vencido. Avise o Admin agora; o pedido não será aprovado sozinho.",
     "aValidar": "Textos para o cliente marcados \"a validar\" esperam a revisão do jurídico; o desenho não depende dela.",
     "oferta": "A oferta de retenção fica no pop-up do cliente. Esta tela não tem botão de oferta.",
-    "soNoComputador": "Recusar só no computador (a confirmar).",
+    "soNoComputador": "Para recusar, use o computador.",
     "aprovar": "Aprovar estorna o valor pelo Asaas, cancela a assinatura e avisa o cliente por e-mail. Não dá para desfazer.",
     "recusar": "Recusar devolve o acesso ao cliente e só vale com um motivo da lista, escrito para ele.",
     "leitura": "Aprovar e recusar pedem senha e código de novo e entram na auditoria. Neste exemplo, nada é alterado."

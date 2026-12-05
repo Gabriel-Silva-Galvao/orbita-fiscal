@@ -71,3 +71,26 @@ export function itensDoMenu(rotas: readonly RotaDoMenu[], area: Area, visao: Vis
     .filter((r) => r.area === area && r.menu && podeAbrir(r.papeis, visao))
     .map((r) => ({ ...r.menu!, padrao: r.padrao, href: comVisao(r.padrao, visao) }));
 }
+
+// ---- Barra inferior do celular (PLAN-011, tela 11) --------------------------------------------------------------------
+// Mapa FECHADO no código (nunca em JSON): os 3 itens da barra por visão, pelo id do menu. O resto vai em "Mais". Cada id precisa
+// ser uma rota que a visão abre; `itensDaBarra` descarta o que não for, então a visão nunca ganha um link que não pode abrir.
+
+export const BARRA_INFERIOR: Readonly<Record<Visao, readonly [string, string, string]>> = Object.freeze({
+  suporte: Object.freeze(['inicio', 'chamados', 'clientes'] as const),
+  financeiro: Object.freeze(['inicio', 'reembolsos', 'clientes'] as const),
+  admin: Object.freeze(['inicio', 'chamados', 'reembolsos'] as const),
+});
+
+export interface ItemDaBarra extends ItemDoMenu {
+  area: Area;
+}
+
+/** Os 3 itens da barra e os de "Mais" (o restante do menu que a visão abre, nas duas áreas), todos já com `?como=`. */
+export function itensDaBarra(rotas: readonly RotaDoMenu[], visao: Visao): { barra: ItemDaBarra[]; mais: ItemDaBarra[] } {
+  const todos: ItemDaBarra[] = (['suporte', 'admin'] as const).flatMap((area) => itensDoMenu(rotas, area, visao).map((i) => ({ ...i, area })));
+  const ids = BARRA_INFERIOR[visao];
+  const barra = ids.map((id) => todos.find((i) => i.id === id)).filter((i): i is ItemDaBarra => i !== undefined);
+  const mais = todos.filter((i) => !ids.includes(i.id));
+  return { barra, mais };
+}

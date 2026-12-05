@@ -6,6 +6,7 @@
  * As funções puras (rótulo da contagem, estado do "selecionar todos", texto do resultado) são chamadas pela página e pelos testes.
  */
 import { mostrarToast } from './toast.ts';
+import { MSG_SEM_REDE, semConexao } from './sem-rede.ts';
 
 export type EstadoTodos = 'nenhum' | 'alguns' | 'todos';
 export type AcaoLote = 'atribuir' | 'resolver';
@@ -99,17 +100,29 @@ export function iniciarLote(): void {
       quem?.focus();
       return;
     }
+    if (semConexao()) {
+      mostrarToast(MSG_SEM_REDE, 'erro', ev.currentTarget as Element);
+      return;
+    }
     const n = marcados().length;
     mostrarToast(textoResultadoLote('atribuir', n, opcao.textContent ?? ''), 'ok', todos);
     limpar();
   });
-  barra.querySelector<HTMLElement>('[data-eq-lote-resolver]')?.addEventListener('click', () => {
+  barra.querySelector<HTMLElement>('[data-eq-lote-resolver]')?.addEventListener('click', (ev) => {
+    if (semConexao()) {
+      mostrarToast(MSG_SEM_REDE, 'erro', ev.currentTarget as Element);
+      return;
+    }
     mostrarToast(textoResultadoLote('resolver', marcados().length, ''), 'ok', todos);
     limpar();
   });
 
   raiz.querySelectorAll<HTMLSelectElement>('select[data-eq-linha-resp]').forEach((s) => {
     s.addEventListener('change', () => {
+      if (semConexao()) {
+        mostrarToast(MSG_SEM_REDE, 'erro', s);
+        return;
+      }
       const id = s.getAttribute('data-eq-chamado-id') ?? '';
       mostrarToast(textoResultadoLinha(id, s.value, s.selectedOptions[0]?.textContent ?? ''), 'ok', s);
     });

@@ -1,0 +1,51 @@
+---
+/**
+ * Barra inferior do celular (PLAN-011, tela 11): só aparece abaixo de 768 px (o menu lateral some ali). Três itens por visão
+ * (mapa fechado `BARRA_INFERIOR` em `visao.ts`) mais "Mais", um `<details>` nativo com o resto do que a visão abre. Recebe os
+ * itens JÁ filtrados por visão: o que ela não abre não existe no HTML. Cada link leva `?como=` (`comVisao`, feito em `visao.ts`).
+ * Valores só por `{}` (escapado). Sem rede, sem armazenamento.
+ */
+import Icon from '../Icon.astro';
+import type { ItemDaBarra } from '../../scripts/equipe/visao';
+interface Props {
+  barra: ItemDaBarra[];
+  mais: ItemDaBarra[];
+  /** Id do item da página atual. */
+  atual: string;
+}
+const { barra, mais, atual } = Astro.props;
+const noMais = mais.some((m) => m.id === atual);
+const rotuloDe = (m: ItemDaBarra) => (m.area === 'admin' ? `${m.rotulo} (Admin)` : m.rotulo);
+---
+
+<nav class="eq-barra-inf" aria-label="Telas principais" data-eq-barra-inf>
+  <ul>
+    {barra.map((m) => (
+      <li>
+        <a href={m.href} aria-current={m.id === atual ? 'page' : undefined} data-eq-bi-item={m.id}>
+          <Icon name={m.icone} size={22} />
+          <span>{m.rotulo}</span>
+        </a>
+      </li>
+    ))}
+    <li class="eq-bi-mais">
+      <details data-eq-mais>
+        <summary data-ativo={noMais ? '' : undefined}>
+          <Icon name="solar:hamburger-menu-linear" size={22} />
+          <span>Mais</span>
+        </summary>
+        <ul class="eq-bi-painel" aria-label="Mais telas">
+          {mais.length === 0 && <li class="eq-bi-vazio">Não há outras telas para o seu papel.</li>}
+          {mais.map((m) => (
+            <li>
+              <a href={m.href} aria-current={m.id === atual ? 'page' : undefined} data-eq-bi-mais={m.id}>
+                <Icon name={m.icone} size={20} />
+                <span>{rotuloDe(m)}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </details>
+    </li>
+  </ul>
+</nav>

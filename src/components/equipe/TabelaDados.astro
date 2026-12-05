@@ -73,7 +73,7 @@ const { id, legenda, colunas, linhas, pilulas = {}, ordenavel = false, filtroRap
               // VA-SEC-C9: o link da linha só vale se for `#trecho` ou `/caminho` do site; senão a célula mostra só o texto.
               const href = c.link ? hrefSeguro(l.href) : null;
               return (
-                <td class={c.livre ? 'eq-livre' : undefined} data-valor={ordenavel && c.ordenavel ? valor.replace(/[<>]/g, '') : undefined}>
+                <td class={c.livre ? 'eq-livre' : undefined} data-rotulo={c.rotulo} data-valor={ordenavel && c.ordenavel ? valor.replace(/[<>]/g, '') : undefined}>
                   {p ? <Pilula rotulo={p.rotulo} tom={p.tom} forma={p.forma} /> : href ? <a class="eq-id" href={href}>{bruto}</a> : bruto}
                   {marca && <Pilula rotulo={marca.rotulo} tom={marca.tom} forma={marca.forma} />}
                 </td>
