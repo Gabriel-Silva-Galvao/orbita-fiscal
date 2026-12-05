@@ -1,0 +1,43 @@
+---
+/**
+ * Estados de exemplo de uma tela inteira (PLAN-011, tela 12): vazio, carregando, erro, sem permissão e conflito.
+ * - O estado vem da moldura (`Astro.locals.estadoEquipe`, já conferido por lista fechada); nenhum texto da URL é repetido aqui.
+ * - `normal` (ou `quebrada`, exemplo próprio da Auditoria) desenha o conteúdo da tela; qualquer outro troca o conteúdo pelo estado.
+ *   O conteúdo da tela só é renderizado no estado normal, então os dados da tela nem são lidos nos outros estados.
+ * - A moldura só renderiza este componente para quem abre a tela: quem não abre vê "Seu papel não abre esta tela", sem dados.
+ * - Textos em `dados/comum/telas-estados.json` (iguais para as três visões). "Tentar de novo" é um link para a tela normal.
+ */
+import Estado from './Estado.astro';
+import textos from '../../equipe/dados/comum/telas-estados.json';
+import { comVisao, estadoDe, visaoDe } from '../../scripts/equipe/visao';
+type Tela = keyof typeof textos.telas;
+interface Props {
+  tela: Tela;
+  /** Título do bloco quando o estado ocupa a tela. */
+  titulo: string;
+}
+const { tela, titulo } = Astro.props;
+const locais = Astro.locals as Record<string, unknown>;
+const estado = estadoDe(locais.estadoEquipe);
+const visao = visaoDe(locais.visaoEquipe);
+const t = textos.telas[tela] as Record<string, { titulo: string; texto: string; codigo?: string }>;
+---
+
+{
+  estado === 'normal' ? (
+    <slot />
+  ) : (
+    <section class="eq-bloco" aria-labelledby={`${tela}-est-t`}>
+      <h2 id={`${tela}-est-t`}>{titulo}</h2>
+      <Estado
+        id={`${tela}-est`}
+        tipo={estado}
+        titulo={t[estado].titulo}
+        texto={t[estado].texto}
+        codigo={t[estado].codigo}
+        anunciar
+        repetir={estado === 'erro' ? comVisao(Astro.url.pathname, visao) : undefined}
+      />
+    </section>
+  )
+}

@@ -135,6 +135,8 @@ const MARCADORES = [
   // Tela 11 (Celular): barra inferior, aviso das telas Admin e texto de sem rede não vão para o dist/.
   'data-eq-barra-inf', 'eq-barra-inf', 'data-eq-so-computador', 'Use o computador', 'Para recusar, use o computador', 'Não enviado: sem conexão', 'data-rotulo', 'data-eq-mais',
   'A conexão voltou. Tente enviar de novo.',
+  // Tela 12 (Revisão final): estados de exemplo das telas (texto e códigos que só existem no JSON comum) não vão para o dist/.
+  'telas-estados', 'Seu papel não vê este bloco', 'Estado de exemplo da tela', 'registro_mudou', 'bloqueio_mudou',
 ];
 
 function arquivosDe(dir: string): string[] {

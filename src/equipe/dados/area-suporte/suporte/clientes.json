@@ -144,8 +144,11 @@
           "id": "reenviar",
           "rotulo": "Reenviar verificação do e-mail",
           "ajuda": "Envia de novo o código para o e-mail da conta.",
-          "tipo": "toast",
+          "tipo": "motivo",
+          "titulo": "Reenviar a verificação de Helena Barros",
+          "verbo": "Reenviar verificação",
           "resultado": "Exemplo: verificação reenviada para helena.barros@exemplo.com.br. Fica na auditoria.",
+          "reauth": false,
           "perigo": false
         },
         {
@@ -273,8 +276,11 @@
           "id": "reenviar",
           "rotulo": "Reenviar verificação do e-mail",
           "ajuda": "Envia de novo o código para o e-mail da conta.",
-          "tipo": "toast",
+          "tipo": "motivo",
+          "titulo": "Reenviar a verificação de Marcelo Teixeira",
+          "verbo": "Reenviar verificação",
           "resultado": "Exemplo: verificação reenviada para marcelo.teixeira@exemplo.com.br. Fica na auditoria.",
+          "reauth": false,
           "perigo": false
         },
         {
@@ -387,8 +393,11 @@
           "id": "reenviar",
           "rotulo": "Reenviar verificação do e-mail",
           "ajuda": "Envia de novo o código para o e-mail da conta.",
-          "tipo": "toast",
+          "tipo": "motivo",
+          "titulo": "Reenviar a verificação de Priscila Nogueira",
+          "verbo": "Reenviar verificação",
           "resultado": "Exemplo: verificação reenviada para priscila.nogueira@exemplo.com.br. Fica na auditoria.",
+          "reauth": false,
           "perigo": false
         },
         {

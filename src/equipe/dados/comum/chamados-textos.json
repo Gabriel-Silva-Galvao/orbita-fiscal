@@ -46,9 +46,9 @@
     "regra": "Anexos: só PNG, JPG ou PDF, até 5 MB cada e 3 por mensagem. O arquivo baixa; o PDF nunca abre dentro desta tela."
   },
   "acoes": {
-    "responder": "Exemplo: a resposta ao cliente foi registrada na conversa. Nada foi enviado.",
-    "nota": "Exemplo: a nota interna foi registrada. O cliente não vê. Nada foi salvo.",
-    "resolver": "Exemplo: o chamado foi marcado como resolvido. Nada foi alterado."
+    "responder": "Exemplo: a resposta ao cliente foi registrada na conversa. Nada foi enviado. Fica na auditoria.",
+    "nota": "Exemplo: a nota interna foi registrada. O cliente não vê. Nada foi salvo. Fica na auditoria.",
+    "resolver": "Exemplo: o chamado foi marcado como resolvido. Nada foi alterado. Fica na auditoria."
   },
   "resultados": {
     "ok": "Exemplo de resultado: resposta registrada na auditoria (linha 4830).",

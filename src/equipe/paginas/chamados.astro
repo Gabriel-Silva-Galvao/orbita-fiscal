@@ -16,14 +16,13 @@
  * - `?estado=`: vazio, carregando, erro (na fila), sem permissão e conflito (na conversa). Com sessão real ele não vale.
  */
 import Equipe from '../../layouts/Equipe.astro';
-import BannerAmbiente from '../../components/equipe/BannerAmbiente.astro';
 import Estado from '../../components/equipe/Estado.astro';
 import Ficha from '../../components/equipe/Ficha.astro';
 import Pilula from '../../components/equipe/Pilula.astro';
 import SoPara from '../../components/equipe/SoPara.astro';
 import ResultadoAcao from '../../components/equipe/ResultadoAcao.astro';
 import { modoReal } from '../../scripts/equipe-api';
-import { comVisao, daLista, estadoDe, visaoDaRequisicao } from '../../scripts/equipe/visao';
+import { ESTADOS_FAIXA, comVisao, daLista, estadoDe, visaoDaRequisicao } from '../../scripts/equipe/visao';
 import { filtrar, contarPorSituacao, textoContador, RESPOSTA_MAX } from '../../scripts/equipe/chamados';
 import { hrefSeguro } from '../../scripts/equipe/href-seguro';
 import vocabulario from '../dados/componentes.json';
@@ -120,14 +119,6 @@ if (escolhido) manter.chamado = escolhido;
 
 const pilulas = Object.fromEntries(vocabulario.vocabulario.flatMap((v) => v.itens).map((i) => [i.chave, i]));
 const rotuloDe = (ops: Opcao[], v: string) => ops.find((o) => o.valor === v)?.rotulo ?? v;
-const ESTADOS_FAIXA = [
-  { valor: 'normal', rotulo: 'Normal' },
-  { valor: 'vazio', rotulo: 'Vazio' },
-  { valor: 'carregando', rotulo: 'Carregando' },
-  { valor: 'erro', rotulo: 'Erro' },
-  { valor: 'sem-permissao', rotulo: 'Sem permissão' },
-  { valor: 'conflito', rotulo: 'Conflito' },
-];
 const e = textos.estados;
 const textoDe = (k: 'vazio' | 'carregando' | 'erro' | 'sem-permissao' | 'conflito') => e[k] as { titulo: string; texto: string; codigo?: string };
 const QUEM = { cliente: 'Cliente', equipe: 'Equipe', interna: 'Equipe', sistema: 'Sistema' } as const;
@@ -146,15 +137,9 @@ const fichaDe = (c: Chamado) => [
 
 <Equipe
   titulo="Chamados"
-  decidir={[
-    'Situações do chamado: as 5 do plano (Aberto, Em atendimento, Aguardando cliente, Resolvido, Fechado) e o filtro por situação. Falta alguma? Padrão: ficam as 5.',
-    'Anexos: só PNG, JPG ou PDF, até 5 MB e 3 por mensagem; o PDF só baixa, nunca abre na tela. Padrão: assim mesmo.',
-    'O Financeiro e o Admin também veem os chamados? Padrão: sim.',
-    'Chamado de conta suspensa: faixa de aviso para todos; o link para o pedido aparece só para o Financeiro e o Admin. Padrão: assim.',
-  ]}
+  estados={ESTADOS_FAIXA}
+  manter={manter}
 >
-  {!real && <BannerAmbiente estado={estado} caminho={CAMINHO} estados={ESTADOS_FAIXA} manter={manter} />}
-
   {estado === 'sem-permissao' ? (
     <section class="eq-bloco" aria-labelledby="ch-sp-t">
       <h2 id="ch-sp-t">Chamados</h2>
@@ -270,6 +255,7 @@ const fichaDe = (c: Chamado) => [
                               <option value="sem" selected={c.responsavel === 'sem'}>Sem responsável</option>
                               {(dados.equipe ?? []).map((o) => <option value={o.valor} selected={o.valor === c.responsavel}>{o.rotulo}</option>)}
                             </select>
+                            <button type="button" class="eq-bt" data-eq-linha-atribuir data-eq-chamado-id={c.id} aria-label={`Atribuir o chamado ${c.id}`}>Atribuir</button>
                           </SoPara>
                         </td>
                         <td data-rotulo="Espera">{c.espera}</td>

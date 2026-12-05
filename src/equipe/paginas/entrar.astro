@@ -54,12 +54,12 @@ const ROTULOS_ESTADOS: Array<[string, string]> = [
 ];
 ---
 
-<Base title="Entrar · Equipe Órbita" description={real ? 'Acesso da equipe.' : 'Acesso da equipe (estrutura para discussão).'} noindex>
-  <main class="ent">
+<Base title="Entrar · Equipe Órbita" description={real ? 'Acesso da equipe.' : 'Acesso da equipe (dados de exemplo).'} noindex>
+  <main id="conteudo" class="ent">
     {real && (
     <div class="ent-cx">
       <div class="ent-logo"><Logo /><span>Equipe</span></div>
-      {!real && <p class="ent-aviso">Estrutura para discussão: este formulário não envia nada.</p>}
+      {!real && <p class="ent-aviso">Dados de exemplo: este formulário não envia nada.</p>}
       <form method="post" class="ent-form" novalidate data-demo={real ? undefined : ''} data-real={real ? '' : undefined}>
         <h1>Acesso da equipe</h1>
         <ol class="ent-passos">
@@ -141,7 +141,7 @@ const ROTULOS_ESTADOS: Array<[string, string]> = [
     {!real && (
     <div class="ent-cx">
       <div class="ent-logo"><Logo /><span>Equipe</span></div>
-      <p class="ent-aviso">Estrutura para discussão: este formulário não envia nada. Dados de exemplo.</p>
+      <p class="ent-aviso">Dados de exemplo: este formulário não envia nada.</p>
       <form method="post" class="ent-form" novalidate data-demo>
         {/* Primeiro botão de envio do formulário, desligado: Enter num campo não envia nada mesmo sem o script (P3-SEC-C07). */}
         <button type="submit" disabled hidden aria-hidden="true" tabindex="-1" data-sem-envio></button>

@@ -242,3 +242,54 @@ dashboard coloque o padrão do orbita nessas páginas mas tente deixar mais intu
     sessão e toda rota 403 para quem não abre; nenhuma autorização por largura de tela, User-Agent ou client hints (D-10 é só
     UX); lote com teto, checado e auditado por id; sem Service Worker, Background Sync, push nem armazenamento no cliente;
     `Cache-Control: no-store`; sair e "Encerrar sessões" invalidam no servidor na hora.
+
+## 5. Revisão final (tela 12): checklist §8.2 do conceito
+
+Feita em 05/12/2026, depois das correções da tela 12 (antes do commit C12). Fontes: leitura do código por um agente (critérios 1, 2,
+3, 5, 6, 7, 9, 10 e contraste calculado pelos tokens), conferência do orquestrador no navegador (127.0.0.1:4321) e por `curl`
+(critérios 1, 2, 4, 8), e as baterias de teste. Critérios: 1 papéis · 2 os 5 estados · 3 cor e contraste · 4 teclado · 5 leitor de
+tela · 6 dado por visão · 7 motivo, reautenticação e "fica na auditoria" · 8 sem rolagem lateral em 1280 e 375 px · 9 texto de
+cliente literal · 10 nenhum dado real.
+
+| Tela | Resultado | Ressalvas |
+|---|---|---|
+| 1 Componentes | aprovada | — |
+| 2 Moldura | aprovada | Título agora dentro de `<main id="conteudo">`; uma faixa de exemplo por página, com o seletor "Estado". |
+| 3 Entrar | aprovada | `<main id="conteudo">` (o "Pular para o conteúdo" agora tem destino); faixa "Dados de exemplo". |
+| 4 Início | aprovada | — |
+| 5 Chamados | ressalva | Os dois textos de resultado da atribuição (lote e linha, `chamados-lote.ts`) terminam em "Nada foi alterado de verdade." sem "Fica na auditoria.", porque `equipe-passo-b.test.ts` (linhas 103-108) fixa esses textos; mudar pede decisão do dono. Responder, nota e resolver já dizem "Fica na auditoria.". O responsável por linha agora só muda pelo botão "Atribuir". |
+| 6 Clientes (e ficha Admin) | aprovada | Os 5 estados por `?estado=`; "Reenviar verificação" pede motivo; "Trocar forma de pagamento" pede motivo e reautenticação. |
+| 7 Reembolsos | ressalva | Sem o seletor dos 5 estados: `equipe-dev.test.ts` (linha ~1106, tela 7 aprovada) exige que `?estado=` seja ignorado aqui. Vazio agora com `Estado`; conflito existe como pedidos de exemplo. Mudar pede decisão do dono. |
+| 8 Painel | aprovada | Os 5 estados; "a definir" com `Pending`. |
+| 9 Equipe e papéis | ressalva | E-mails da equipe em `@orbita.exemplo` (item 11 do §4, em aberto com o dono). Os 5 estados; vazio do filtro com `Estado`. |
+| 10 Auditoria e Segurança | aprovada | Os 5 estados nas duas; "Cadeia quebrada" continua em `?estado=quebrada`. |
+| 11 Celular | aprovada | Conferido na tela 11 (375x812, dois temas). |
+
+**Em todas as telas, manual e pendente:** leitor de tela (NVDA) nas 4 jornadas do conceito §8.4 (responder um chamado, abrir uma
+ficha, aprovar um reembolso, recusar com motivo) e o alto contraste do Windows (`forced-colors`); o navegador do orquestrador não
+emula os dois. Conferido no navegador: teclado por amostra ("Pular para o conteúdo" leva ao título; foco visível de 3 px; diálogo de
+motivo abre no campo, `Esc` fecha e o foco volta ao botão; "Atribuir"), 1280, 640 (equivale a zoom de 200% em 1280) e 375 px sem
+rolagem lateral nas 11 telas.
+
+**Contraste (tokens, WCAG):** todos os pares em uso passam nos dois temas (texto 5,6 a 13,8:1; pílulas 4,64 a 6,23:1; bordas
+`line-strong` 3,54 a 4,43:1; séries dos gráficos 3,28 a 4,52:1). O único par abaixo de 4,5:1 (`mute` sobre `soft` no claro, 4,22:1)
+não está em uso.
+
+**Limpeza:** `src/data/equipe-exemplo.ts` removido; bloco "Para decidir nesta tela" fora das 9 páginas; CSS morto do protótipo fora
+de `Equipe.astro` e de `equipe.css`; "Estrutura para discussão" virou "Dados de exemplo"; sem `transform: scale` e sem
+`backdrop-filter`; raios por token; a lista `LEGADO` saiu de `equipe-estatico.test.ts` (decisão do dono, 05/12/2026, "Limpar e
+manter o link"): as 7 telas seguem as regras estritas e o link do painel em `seguranca.astro` é a única exceção nomeada.
+
+**Riscos do conceito §6.4 no registro:** R3 (F-05), R4 (ARES-SEC-021), R6 (ARES-QA-057) e R13 (ARES-QA-058) já tinham ficha;
+entraram ARES-QA-090 (R11, auditoria de leitura) e ARES-QA-091 (R12, aprovar no celular com o autenticador no mesmo aparelho),
+como `futura`.
+
+**Pode ficar para depois (auditoria visual):** um jeito só de mostrar resultado (hoje `ResultadoAcao` com exemplos fixos, um
+`<template>` repetido em 6 telas e avisos); fileiras de números sem comparação em Equipe, Auditoria, Segurança e Reembolsos; escala
+de texto com tamanhos quase iguais (0,75 / 0,78 / 0,81 rem); títulos "Pedidos de reembolso" e "Clientes (ficha completa)" diferentes
+do menu; `Tabela.astro` e `FichaCliente.astro` só usados na página de componentes.
+
+**Tela 12 aprovada pelo dono em 05/12/2026** ("Aprovo a tela 12"), com os padrões apresentados: Q-P4 sem ferramenta automática de
+acessibilidade nova (nenhuma dependência; as conferências seguem manuais); as ressalvas das telas 5, 7 e 9 ficam como estão até o
+dono decidir; NVDA e alto contraste do Windows ficam com o dono. A sugestão para o PLAN-012 (começar a ligação real pela leitura,
+Início e Chamados, com as regras do §4 item 13) só vale quando o dono aprovar esse plano.

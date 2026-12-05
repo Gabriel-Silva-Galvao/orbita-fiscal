@@ -13,11 +13,9 @@
  *   `?estado=normal`) e a fila é uma `TabelaDados` (ordena e "Filtrar nesta lista"). Só no Admin (dado só no JSON do Admin e
  *   `SoPara`): gráfico "Chamados por dia" com abas 7/30 dias e o cartão "Atalhos do admin". Suporte e Financeiro não recebem
  *   nada disso no HTML. Link de dado passa por `hrefSeguro` (VA-SEC-C9).
- * - Fora da tela, por decisão provisória: quantos estão online (conceito 4.4 diz fora do Início; D-12 diz total). Menor dado até
- *   o dono decidir.
+ * - Fora da tela: quantos estão online. O dono aprovou a tela 4 sem o total de online (menor dado no Início).
  */
 import Equipe from '../../layouts/Equipe.astro';
-import BannerAmbiente from '../../components/equipe/BannerAmbiente.astro';
 import Estado from '../../components/equipe/Estado.astro';
 import CartaoKpi from '../../components/equipe/CartaoKpi.astro';
 import TabelaDados from '../../components/equipe/TabelaDados.astro';
@@ -25,7 +23,7 @@ import GraficoBarras from '../../components/equipe/GraficoBarras.astro';
 import Abas from '../../components/equipe/Abas.astro';
 import SoPara from '../../components/equipe/SoPara.astro';
 import { modoReal } from '../../scripts/equipe-api';
-import { comVisao, estadoDe, visaoDaRequisicao } from '../../scripts/equipe/visao';
+import { ESTADOS_FAIXA, comVisao, estadoDe, visaoDaRequisicao } from '../../scripts/equipe/visao';
 import { hrefSeguro } from '../../scripts/equipe/href-seguro';
 import vocabulario from '../dados/componentes.json';
 import textosEstados from '../dados/comum/inicio-estados.json';
@@ -77,14 +75,6 @@ const arquivos = import.meta.glob('../dados/area-suporte/*/inicio.json', { impor
 const dados = (await (arquivos[`../dados/area-suporte/${visao}/inicio.json`] as () => Promise<Inicio>)()) as Inicio;
 
 const pilulas = Object.fromEntries(vocabulario.vocabulario.flatMap((v) => v.itens).map((i) => [i.chave, i]));
-const ESTADOS_FAIXA = [
-  { valor: 'normal', rotulo: 'Normal' },
-  { valor: 'vazio', rotulo: 'Vazio' },
-  { valor: 'carregando', rotulo: 'Carregando' },
-  { valor: 'erro', rotulo: 'Erro' },
-  { valor: 'sem-permissao', rotulo: 'Sem permissão' },
-  { valor: 'conflito', rotulo: 'Conflito' },
-];
 const e = textosEstados.estados;
 const carimbo = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }).format(new Date());
 const linkChamados = comVisao('/equipe/chamados', visao);
@@ -117,16 +107,9 @@ const textoDe = (k: 'vazio' | 'carregando' | 'erro' | 'sem-permissao' | 'conflit
 
 <Equipe
   titulo="Início"
-  decidir={[
-    'Quais números o suporte precisa ver ao abrir? Padrão: os 4 do desenho; os 2 últimos só para Financeiro e Admin.',
-    'Aviso de chamado novo? Padrão: só por e-mail e o resumo das 9h, sem som.',
-    'Haverá meta de tempo de resposta? Padrão: sem meta pública; só uma marca interna depois de 1 dia útil.',
-    'A fila mostra nome ou só o id? Padrão: nome e plano, com o id na primeira coluna (é o que vai para a auditoria).',
-    'O Suporte vê o total de clientes conectados agora? Padrão: não mostrar (o conceito diz fora do Início, a decisão D-12 diz só o total).',
-  ]}
+  estados={ESTADOS_FAIXA}
+  manter={{ como: visao }}
 >
-  {!real && <BannerAmbiente estado={estado} caminho={CAMINHO} estados={ESTADOS_FAIXA} manter={{ como: visao }} />}
-
   {estado === 'sem-permissao' ? (
     <section class="eq-bloco" aria-labelledby="ini-sp-t">
       <h2 id="ini-sp-t">Início do suporte</h2>

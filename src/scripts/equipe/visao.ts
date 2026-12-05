@@ -29,6 +29,21 @@ export function visaoDaRequisicao(busca: URLSearchParams, real: boolean): Visao 
   return real ? 'suporte' : visaoDe(busca.get('como'));
 }
 
+/** Seletor "Estado" da faixa de exemplo (lista fechada, rótulos fixos). Fonte única das páginas da moldura. */
+export const ESTADOS_FAIXA: ReadonlyArray<{ valor: string; rotulo: string }> = [
+  { valor: 'normal', rotulo: 'Normal' },
+  { valor: 'vazio', rotulo: 'Vazio' },
+  { valor: 'carregando', rotulo: 'Carregando' },
+  { valor: 'erro', rotulo: 'Erro' },
+  { valor: 'sem-permissao', rotulo: 'Sem permissão' },
+  { valor: 'conflito', rotulo: 'Conflito' },
+];
+/** Auditoria: os mesmos estados mais `quebrada` (exemplo da cadeia quebrada, aprovado na tela 10). */
+export const ESTADOS_AUDITORIA: ReadonlyArray<{ valor: string; rotulo: string }> = [
+  ...ESTADOS_FAIXA,
+  { valor: 'quebrada', rotulo: 'Cadeia quebrada' },
+];
+
 /** `?estado=`: estado de exemplo da tela; qualquer outro valor vira `normal`. */
 export function estadoDe(bruto: unknown): Estado {
   return daLista(bruto, ESTADOS, 'normal');

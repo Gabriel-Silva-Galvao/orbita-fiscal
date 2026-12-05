@@ -3,7 +3,7 @@
 Este arquivo é lido automaticamente no começo de toda conversa sobre o projeto. Ele diz o que é a Órbita, como
 trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seção "Manter este arquivo").
 
-Última atualização: 05/12/2026 (PLAN-011, tela 11 (Celular) aprovada pelo dono; tela 10 em `3478de7`; tela 9 em `b17be9c`; tela 8 em `e83cbc0`; tela 7 em `065b91c`; tela 6 em `37537e8`; passos A e B do visual de dashboard em `9b11ccf` e `3be55ef`; tela 5 em `d274fe1`; telas 1 a 4 em `e561782`, `0ce34f3`, `78a4c3c`, `d087512`; C0 em `9f4fed8`).
+Última atualização: 05/12/2026 (PLAN-011, tela 12 (Revisão final) aprovada pelo dono, as 12 telas aprovadas; tela 11 em `345b5d8`; tela 10 em `3478de7`; tela 9 em `b17be9c`; tela 8 em `e83cbc0`; tela 7 em `065b91c`; tela 6 em `37537e8`; passos A e B do visual de dashboard em `9b11ccf` e `3be55ef`; tela 5 em `d274fe1`; telas 1 a 4 em `e561782`, `0ce34f3`, `78a4c3c`, `d087512`; C0 em `9f4fed8`).
 
 ---
 
@@ -44,9 +44,9 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
 - **Produção do site:** `npm start` (= `node servidor/iniciar.mjs`, com `HOST`/`PORT` pelo ambiente) depois de `npm run build`.
   **Nunca** iniciar por `node dist/server/entry.mjs` nem expor `npm run preview`: não passam pela guarda do servidor
   (ARES-SEC-035; ver `docs/ciberseguranca.md`, 5.1, sexta rodada). A pasta `servidor/` vai junto com o `dist/`.
-- **Testes do site:** `npm run test:site` (**433** passando; evidência: `audit/evidence/api-tests/plan011/20261205-175048-v11b-test-site.txt`). **Testes das telas da equipe:**
-  `npm run test:equipe` (**110**, sobe o `astro dev` numa porta livre; não roda com outro `astro dev` aberto no projeto; evidência: `audit/evidence/api-tests/plan011/20261205-175049-v11b-test-equipe.txt`). **Testes do servidor:**
-  `npm run test:servidor` (**48** passando contra `npm start`; evidência: `audit/evidence/api-tests/plan011/20261205-175116-v11b-test-servidor.txt`; exige `npm run build`;
+- **Testes do site:** `npm run test:site` (**442** passando; evidência: `audit/evidence/api-tests/plan011/20261205-192514-v12c-test-site.txt`). **Testes das telas da equipe:**
+  `npm run test:equipe` (**120**, sobe o `astro dev` numa porta livre; não roda com outro `astro dev` aberto no projeto; evidência: `audit/evidence/api-tests/plan011/20261205-192515-v12c-test-equipe.txt`). **Testes do servidor:**
+  `npm run test:servidor` (**48** passando contra `npm start`; evidência: `audit/evidence/api-tests/plan011/20261205-192541-v12c-test-servidor.txt`; exige `npm run build`;
   contra o comando antigo continuam vermelhos de propósito, 13 falhas).
 - Estilos com escopo do Astro não pegam em elementos criados por JS: use `:global()`.
 - Edições longas: script Python no scratchpad (heredoc com crase falha no bash).
@@ -90,7 +90,7 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
   equipe, a rotina aprova por prazo.
 - Plugin: download de demonstração, status ativo/inativo, contagem de perguntas por IA e downloads; cada reembolso
   grava a foto de uso do plugin.
-- Segurança: fase encerrada em 27/11/2026 (`docs/ciberseguranca.md`, seção 8). 170 fichas no registro (QA-087 a QA-089 do REVIEW-019; SEC-048 e QA-084 a QA-086 do REVIEW-018; QA-044 a QA-049 do REVIEW-015; QA-050 a QA-056 da F1-T4 e QA-057 a QA-068 da F1-T10 do PLAN-010: R6, R13, banco compartilhado `futura`, topologia de cookies e resíduos; SEC-046 e QA-069 a QA-079 do REVIEW-016, mais a OBS-010, de processo; SEC-047 e QA-080 a QA-083 do REVIEW-017). Em 03/12/2026
+- Segurança: fase encerrada em 27/11/2026 (`docs/ciberseguranca.md`, seção 8). 172 fichas no registro (QA-090 e QA-091 da tela 12 do PLAN-011: R11 e R12 do conceito, `futura`; QA-087 a QA-089 do REVIEW-019; SEC-048 e QA-084 a QA-086 do REVIEW-018; QA-044 a QA-049 do REVIEW-015; QA-050 a QA-056 da F1-T4 e QA-057 a QA-068 da F1-T10 do PLAN-010: R6, R13, banco compartilhado `futura`, topologia de cookies e resíduos; SEC-046 e QA-069 a QA-079 do REVIEW-016, mais a OBS-010, de processo; SEC-047 e QA-080 a QA-083 do REVIEW-017). Em 03/12/2026
   (PLAN-009, bloco S) a SEC-035 (redirect do servidor estático) e a SEC-004 (`?next=`) foram corrigidas (commit `8355b5d`) e
   **verificadas no REVIEW-014** (3 concordâncias). A SEC-004 só chega ao site publicado depois de `npm run build`; a SEC-035
   só depois de a produção iniciar por `npm start`. Na remediação (ciclo 1) foram corrigidas a SEC-045 (ex-assinante
@@ -149,7 +149,7 @@ caracteres) no `api/.env`, feitos pelo dono. Falta: telas do Portal lendo a API 
 (Moldura) aprovada (área Admin em `/equipe/admin/*`, "Ver como" por `?como=` conferido no servidor); tela 3
 (Entrar, só o exemplo; erro único sempre no passo 2), tela 4 (Início do suporte; total de online não mostrado) e tela 5 (Chamados) aprovadas;
 o visual de dashboard no padrão da Órbita (passo A, `9b11ccf`) e a interação do admin em Início e Chamados (passo B) aprovados
-(`docs/design-equipe.md` §4); telas 6 (Clientes, cartão interativo), 7 (Reembolsos), 8 (Painel), 9 (Equipe e papéis), 10 (Auditoria e Segurança) e 11 (Celular) aprovadas; próximo: a tela 12 (Revisão final). As telas `/equipe/*` agora só existem no `astro dev` (rotas em `src/equipe/rotas.mjs`, páginas em
+(`docs/design-equipe.md` §4); telas 6 (Clientes, cartão interativo), 7 (Reembolsos), 8 (Painel), 9 (Equipe e papéis), 10 (Auditoria e Segurança), 11 (Celular) e 12 (Revisão final, checklist em `docs/design-equipe.md` §5) aprovadas; próximo: as etapas de teste e revisão do ARES e depois o PLAN-012 (ligação real). As telas `/equipe/*` agora só existem no `astro dev` (rotas em `src/equipe/rotas.mjs`, páginas em
 `src/equipe/paginas/`); (2) o **teste manual do
 dono**: criar `EQUIPE_CHAVE_TOTP` e `ADMIN_IPS` no `api/.env`, rodar `primeiro-admin` (QR no console, 10 códigos de
 recuperação), testar `desbloquear --email` e entrar pelas portas 4322 e 4323 (ficha ARES-QA-068), republicar o guia

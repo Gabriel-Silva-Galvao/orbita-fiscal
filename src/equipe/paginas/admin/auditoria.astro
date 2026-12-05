@@ -5,16 +5,16 @@
  */
 import Equipe from '../../../layouts/Equipe.astro';
 import AuditoriaTela from '../../../components/equipe/AuditoriaTela.astro';
+import { ESTADOS_AUDITORIA } from '../../../scripts/equipe/visao';
+import TelaComEstado from '../../../components/equipe/TelaComEstado.astro';
 export const prerender = false;
 ---
 
 <Equipe
   titulo="Auditoria"
-  decidir={[
-    'Exportar em CSV: só o Admin, com motivo, reautenticação e uma linha na própria auditoria? Padrão: sim.',
-    'Pedido do cliente pela LGPD sobre quem viu os dados dele (D-16): responder por e-mail pelo Admin ou mostrar no Portal? Padrão: e-mail pelo Admin.',
-    'Alertas por e-mail ao Admin na hora (login de rede nova, muitas buscas, ação fora do horário)? Padrão: sim, agrupados a cada 10 minutos.',
-  ]}
+  estados={ESTADOS_AUDITORIA}
 >
-  <AuditoriaTela />
+  <TelaComEstado tela="auditoria" titulo="Auditoria">
+    <AuditoriaTela />
+  </TelaComEstado>
 </Equipe>

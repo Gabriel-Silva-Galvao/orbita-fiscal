@@ -15,6 +15,7 @@ import CartaoKpi from './CartaoKpi.astro';
 import CartaoReembolso from './CartaoReembolso.astro';
 import DialogoReembolso from './DialogoReembolso.astro';
 import DialogoReauth from './DialogoReauth.astro';
+import Estado from './Estado.astro';
 import TabelaDados from './TabelaDados.astro';
 import { visaoDe } from '../../scripts/equipe/visao';
 import { contarPorAba, contarVencidos, ordenarPorUrgencia, type MotivoRecusa } from '../../scripts/equipe/reembolsos';
@@ -109,11 +110,13 @@ const abertos = [...decidir, ...analise];
       <div class="eq-rb-lista">
         {decidir.map((p) => <CartaoReembolso pedido={p} textos={dados.textos} pilulas={pilulas} />)}
       </div>
-      <p class="eq-nota" data-eq-rb-vazio hidden>Nenhum pedido com este filtro. Escolha "Todos" para ver a fila inteira.</p>
+      <div data-eq-rb-vazio hidden>
+        <Estado id="rb-vazio-filtro" tipo="vazio" titulo="Nenhum pedido com este filtro" texto='Escolha "Todos" para ver a fila inteira.' />
+      </div>
     </div>
     <div role="tabpanel" id="rb-p-analise" aria-labelledby="rb-a-analise" hidden tabindex="0" class="eq-fc-painel">
       {analise.length === 0 ? (
-        <p class="eq-nota">Nenhum pedido em análise agora.</p>
+        <Estado id="rb-vazio-analise" tipo="vazio" titulo="Nenhum pedido em análise agora" texto="Quando alguém começar a analisar um pedido, ele aparece aqui." />
       ) : (
         <div class="eq-rb-lista">
           {analise.map((p) => <CartaoReembolso pedido={p} textos={dados.textos} pilulas={pilulas} />)}

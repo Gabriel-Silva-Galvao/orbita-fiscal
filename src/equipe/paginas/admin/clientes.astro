@@ -10,16 +10,16 @@
  */
 import Equipe from '../../../layouts/Equipe.astro';
 import ClientesTela from '../../../components/equipe/ClientesTela.astro';
+import { ESTADOS_FAIXA } from '../../../scripts/equipe/visao';
+import TelaComEstado from '../../../components/equipe/TelaComEstado.astro';
 export const prerender = false;
 ---
 
 <Equipe
   titulo="Clientes (ficha completa)"
-  decidir={[
-    'O documento inteiro fica visível por quanto tempo? Padrão: 60 segundos, depois de motivo e reautenticação, sem ir para a URL.',
-    'Suspender a conta cancela a cobrança? Padrão: não, a cobrança continua.',
-    'Apagar a conta pede o id digitado, o motivo e a reautenticação. Falta alguma trava?',
-  ]}
+  estados={ESTADOS_FAIXA}
 >
-  <ClientesTela area="admin" caminho="/equipe/admin/clientes" q={Astro.url.searchParams.get('q')} caso={Astro.url.searchParams.get('caso')} />
+  <TelaComEstado tela="admin-clientes" titulo="Clientes (ficha completa)">
+    <ClientesTela area="admin" caminho="/equipe/admin/clientes" q={Astro.url.searchParams.get('q')} caso={Astro.url.searchParams.get('caso')} />
+  </TelaComEstado>
 </Equipe>

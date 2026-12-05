@@ -117,14 +117,17 @@ export function iniciarLote(): void {
     limpar();
   });
 
-  raiz.querySelectorAll<HTMLSelectElement>('select[data-eq-linha-resp]').forEach((s) => {
-    s.addEventListener('change', () => {
+  // O seletor só ESCOLHE (setas do teclado não atribuem); o botão "Atribuir" da linha aplica.
+  raiz.querySelectorAll<HTMLElement>('[data-eq-linha-atribuir]').forEach((bt) => {
+    const id = bt.getAttribute('data-eq-chamado-id') ?? '';
+    const s = Array.from(raiz.querySelectorAll<HTMLSelectElement>('select[data-eq-linha-resp]')).find((x) => x.getAttribute('data-eq-chamado-id') === id);
+    if (!s) return;
+    bt.addEventListener('click', () => {
       if (semConexao()) {
-        mostrarToast(MSG_SEM_REDE, 'erro', s);
+        mostrarToast(MSG_SEM_REDE, 'erro', bt);
         return;
       }
-      const id = s.getAttribute('data-eq-chamado-id') ?? '';
-      mostrarToast(textoResultadoLinha(id, s.value, s.selectedOptions[0]?.textContent ?? ''), 'ok', s);
+      mostrarToast(textoResultadoLinha(id, s.value, s.selectedOptions[0]?.textContent ?? ''), 'ok', bt);
     });
   });
   atualizar();

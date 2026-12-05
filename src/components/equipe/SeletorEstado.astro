@@ -1,0 +1,30 @@
+---
+/**
+ * Seletor "Estado" da faixa de exemplo da moldura (PLAN-011, tela 12): `?estado=` por lista fechada, cada estado é um link comum,
+ * sem JavaScript. Vive DENTRO da faixa da moldura, para haver uma só faixa de exemplo por página.
+ */
+interface Props {
+  /** Estado atual, já validado pela lista fechada. */
+  estado: string;
+  /** Caminho da própria página, sem query. */
+  caminho: string;
+  estados: ReadonlyArray<{ valor: string; rotulo: string }>;
+  /** Outros parâmetros da URL que não devem se perder ao trocar o estado. */
+  manter?: Record<string, string>;
+}
+const { estado, caminho, estados, manter = {} } = Astro.props;
+const href = (valor: string) => {
+  const q = new URLSearchParams({ ...manter });
+  if (valor !== 'normal') q.set('estado', valor);
+  const s = q.toString();
+  return s ? `${caminho}?${s}` : caminho;
+};
+---
+
+<nav aria-label="Estado de exemplo da tela">
+  <ul>
+    {estados.map((e) => (
+      <li><a href={href(e.valor)} aria-current={e.valor === estado ? 'true' : undefined}>{e.rotulo}</a></li>
+    ))}
+  </ul>
+</nav>

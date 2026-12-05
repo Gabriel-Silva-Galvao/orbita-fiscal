@@ -13,6 +13,7 @@
 import CartaoKpi from './CartaoKpi.astro';
 import DialogoMotivo from './DialogoMotivo.astro';
 import DialogoReauth from './DialogoReauth.astro';
+import Estado from './Estado.astro';
 import FiltroRapido from './FiltroRapido.astro';
 import Pilula from './Pilula.astro';
 import TabelaDados from './TabelaDados.astro';
@@ -147,7 +148,9 @@ const unicoAdmin = (p: Pessoa) => p.papel === 'admin' && admins === 1;
         </tbody>
       </table>
     </div>
-    <p class="eq-nota" data-eq-filtro-vazio hidden>Nenhum item corresponde ao filtro. Apague parte do texto para ver a lista de novo.</p>
+    <div data-eq-filtro-vazio hidden>
+      <Estado id="eqp-vazio-filtro" tipo="vazio" titulo="Nenhum item corresponde ao filtro" texto="Apague parte do texto para ver a lista de novo." />
+    </div>
     <p class="sr-only" role="status" aria-live="polite" data-eq-ordem-aviso></p>
   </div>
   <div class="eq-resultados" aria-live="polite" data-eq-resultados></div>

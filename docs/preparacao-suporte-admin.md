@@ -167,7 +167,7 @@ trava no banco para nunca rodar duas vezes ao mesmo tempo. Cada rotina é idempo
 - **Projeto separado** no mesmo repositório: `equipe/` (Astro, sem as páginas públicas), publicado em `suporte.` e
   `admin.`. Assim nenhum código da equipe vai junto com o site público.
 - Reaproveita os tokens de cor e fontes (`src/styles/tokens.css`) e o componente de ícones.
-- A estrutura de hoje (`src/pages/equipe/`, layout `Equipe.astro`, `src/data/equipe-exemplo.ts`) muda para lá quando
+- A estrutura de hoje (`src/equipe/paginas/`, layout `Equipe.astro`, dados em `src/equipe/dados/`; atualizado em 05/12/2026) muda para lá quando
   a construção começar; até lá continua só no `astro dev`.
 - CSP própria, sem script de terceiros e sem fontes externas.
 

@@ -159,8 +159,11 @@
           "id": "reenviar",
           "rotulo": "Reenviar verificação do e-mail",
           "ajuda": "Envia de novo o código para o e-mail da conta.",
-          "tipo": "toast",
+          "tipo": "motivo",
+          "titulo": "Reenviar a verificação de Helena Barros",
+          "verbo": "Reenviar verificação",
           "resultado": "Exemplo: verificação reenviada para helena.barros@exemplo.com.br. Fica na auditoria.",
+          "reauth": false,
           "perigo": false
         },
         {
@@ -178,8 +181,11 @@
           "id": "forma",
           "rotulo": "Trocar forma de pagamento a pedido",
           "ajuda": "Só a forma (Pix, boleto ou cartão). O plano não muda por aqui.",
-          "tipo": "toast",
+          "tipo": "motivo",
+          "titulo": "Trocar a forma de pagamento de Helena Barros",
+          "verbo": "Trocar forma de pagamento",
           "resultado": "Exemplo: a forma de pagamento de Helena Barros seria trocada a pedido. Fica na auditoria.",
+          "reauth": true,
           "perigo": false
         },
         {
@@ -417,8 +423,11 @@
           "id": "reenviar",
           "rotulo": "Reenviar verificação do e-mail",
           "ajuda": "Envia de novo o código para o e-mail da conta.",
-          "tipo": "toast",
+          "tipo": "motivo",
+          "titulo": "Reenviar a verificação de Marcelo Teixeira",
+          "verbo": "Reenviar verificação",
           "resultado": "Exemplo: verificação reenviada para marcelo.teixeira@exemplo.com.br. Fica na auditoria.",
+          "reauth": false,
           "perigo": false
         },
         {
@@ -436,8 +445,11 @@
           "id": "forma",
           "rotulo": "Trocar forma de pagamento a pedido",
           "ajuda": "Só a forma (Pix, boleto ou cartão). O plano não muda por aqui.",
-          "tipo": "toast",
+          "tipo": "motivo",
+          "titulo": "Trocar a forma de pagamento de Marcelo Teixeira",
+          "verbo": "Trocar forma de pagamento",
           "resultado": "Exemplo: a forma de pagamento de Marcelo Teixeira seria trocada a pedido. Fica na auditoria.",
+          "reauth": true,
           "perigo": false
         },
         {
@@ -645,8 +657,11 @@
           "id": "reenviar",
           "rotulo": "Reenviar verificação do e-mail",
           "ajuda": "Envia de novo o código para o e-mail da conta.",
-          "tipo": "toast",
+          "tipo": "motivo",
+          "titulo": "Reenviar a verificação de Priscila Nogueira",
+          "verbo": "Reenviar verificação",
           "resultado": "Exemplo: verificação reenviada para priscila.nogueira@exemplo.com.br. Fica na auditoria.",
+          "reauth": false,
           "perigo": false
         },
         {
@@ -664,8 +679,11 @@
           "id": "forma",
           "rotulo": "Trocar forma de pagamento a pedido",
           "ajuda": "Só a forma (Pix, boleto ou cartão). O plano não muda por aqui.",
-          "tipo": "toast",
+          "tipo": "motivo",
+          "titulo": "Trocar a forma de pagamento de Priscila Nogueira",
+          "verbo": "Trocar forma de pagamento",
           "resultado": "Exemplo: a forma de pagamento de Priscila Nogueira seria trocada a pedido. Fica na auditoria.",
+          "reauth": true,
           "perigo": false
         },
         {

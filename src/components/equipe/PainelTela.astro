@@ -12,7 +12,7 @@
  */
 import Abas from './Abas.astro';
 import GraficoBarras from './GraficoBarras.astro';
-import Pilula from './Pilula.astro';
+import Pending from '../Pending.astro';
 import DialogoMotivo from './DialogoMotivo.astro';
 import DialogoReauth from './DialogoReauth.astro';
 import { visaoDe } from '../../scripts/equipe/visao';
@@ -65,7 +65,7 @@ const abas = [
     {dados.numeros.map((n) => (
       <article class="eq-kpi eq-pn-num" id={`pn-num-${n.id}`} data-eq-pn-num={n.id} data-estado={n.valor ? 'valor' : 'a-definir'}>
         <p class="eq-kpi-rotulo">{n.rotulo}</p>
-        {n.valor ? <p class="eq-kpi-valor">{n.valor}</p> : <p class="eq-pn-pendente"><Pilula rotulo={dados.textos.pendente} tom="neutro" forma="vazado" /></p>}
+        {n.valor ? <p class="eq-kpi-valor">{n.valor}</p> : <p class="eq-pn-pendente"><Pending kind="definir" /></p>}
         <p class="eq-nota" data-eq-pn-definicao>{n.definicao}</p>
         <p class="eq-nota eq-pn-periodo"><span>Período:</span> {n.periodo}</p>
       </article>

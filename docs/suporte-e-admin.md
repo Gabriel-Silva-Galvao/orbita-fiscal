@@ -9,7 +9,7 @@ endereço e cookie (seção 2), segundo fator só por app (seção 2), quem deci
 ainda não existe no código.
 
 **Estrutura para discussão (27/11/2026):** as telas existem em `src/pages/equipe/` (layout `src/layouts/Equipe.astro`,
-dados de exemplo em `src/data/equipe-exemplo.ts`), só no `astro dev` (404 em produção, ficha F-12). Sem login e sem
+dados de exemplo hoje em `src/equipe/dados/` por visão; o antigo `src/data/equipe-exemplo.ts` saiu na tela 12 do PLAN-011), só no `astro dev` (404 em produção, ficha F-12). Sem login e sem
 API: os botões estão desligados e o seletor "Ver como" mostra o que Suporte, Financeiro e Admin veriam. Cada tela
 termina com as perguntas "Para decidir". Telas: `/equipe/entrar`, `/equipe` (início), `/equipe/chamados`,
 `/equipe/clientes`, `/equipe/reembolsos` e, na área Admin (desde a tela 2 do PLAN-011, 04/12/2026), `/equipe/admin/painel`,

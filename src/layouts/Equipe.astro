@@ -20,21 +20,24 @@ import Icon from '../components/Icon.astro';
 import MenuLateral from '../components/equipe/MenuLateral.astro';
 import BarraTopo from '../components/equipe/BarraTopo.astro';
 import VerComo from '../components/equipe/VerComo.astro';
+import SeletorEstado from '../components/equipe/SeletorEstado.astro';
 import BarraInferior from '../components/equipe/BarraInferior.astro';
 import AvisoSessao from '../components/equipe/AvisoSessao.astro';
 import Toasts from '../components/equipe/Toasts.astro';
 import { modoReal } from '../scripts/equipe-api';
 import { ROTAS_EQUIPE, rotaDe } from '../equipe/rotas.mjs';
-import { visaoDaRequisicao, itensDoMenu, itensDaBarra, podeAbrir, comVisao, type Area } from '../scripts/equipe/visao';
+import { visaoDaRequisicao, daLista, itensDoMenu, itensDaBarra, podeAbrir, comVisao, type Area } from '../scripts/equipe/visao';
 
 interface Props {
   titulo: string;
-  /** Perguntas em aberto sobre esta tela, mostradas no fim para a discussão. */
-  decidir?: string[];
+  /** Estados de exemplo desta página (lista fechada, `normal` primeiro): vira o seletor "Estado" da faixa. Sem lista, sem seletor. */
+  estados?: ReadonlyArray<{ valor: string; rotulo: string }>;
+  /** Outros parâmetros da URL que não devem se perder ao trocar o estado (já conferidos pela página). */
+  manter?: Record<string, string>;
   /** Uma linha dizendo para que serve a tela (padrão: a do mapa `RESUMOS`, pelo id do menu). */
   resumo?: string;
 }
-const { titulo, decidir = [], resumo } = Astro.props;
+const { titulo, estados = [], manter, resumo } = Astro.props;
 // Uma linha por tela, sob o título (visual de dashboard, passo A): para que serve esta página.
 const RESUMOS: Record<string, string> = {
   inicio: 'O que pede atenção agora: números da fila e os chamados esperando há mais tempo.',
@@ -53,6 +56,9 @@ const real = modoReal();
 const visao = visaoDaRequisicao(Astro.url.searchParams, real);
 // Os trechos `SoPara` das páginas leem a visão daqui (a moldura renderiza antes do conteúdo).
 (Astro.locals as Record<string, unknown>).visaoEquipe = visao;
+// `?estado=`: só por lista fechada da página e só na maquete (com sessão real é sempre `normal`). Nunca é repetido na página.
+const estadoDaTela = real ? 'normal' : daLista(Astro.url.searchParams.get('estado'), estados.length > 0 ? estados.map((e) => e.valor) : ['normal'], 'normal');
+(Astro.locals as Record<string, unknown>).estadoEquipe = estadoDaTela;
 
 const caminho = Astro.url.pathname;
 const rota = rotaDe(caminho);
@@ -88,7 +94,7 @@ const soComputador = area === 'admin' && pode;
 const avisoAdminNoSuporte = visao === 'admin' && area === 'suporte' && !!rota;
 ---
 
-<Base title={`${titulo} · Equipe Órbita`} description="Área da equipe (estrutura para discussão)." noindex>
+<Base title={`${titulo} · Equipe Órbita`} description="Área da equipe (dados de exemplo)." noindex>
   <div class="eq eq-moldura" data-eq-lateral-raiz data-equipe data-visao={visao} data-area={area} data-real={real ? '' : undefined} data-so-pc={soComputador ? '' : undefined}>
     <aside class="eq-lado" aria-label="Área da equipe">
       <button type="button" class="eq-lado-bt" data-eq-lateral-alternar aria-expanded="true" aria-controls="eq-menu-lateral">
@@ -125,6 +131,7 @@ const avisoAdminNoSuporte = visao === 'admin' && area === 'suporte' && !!rota;
             <button type="button" class="eq-bt" data-eq-aviso-abrir>Simular aviso</button>
           </div>
         )}
+        {!real && pode && estados.length > 0 && <SeletorEstado estado={estadoDaTela} caminho={caminho} estados={estados} manter={manter ?? { como: visao }} />}
       </div>
       <p class="eq-rede" role="status" data-eq-rede hidden></p>
       {real && <p class="eq-erro" role="alert" data-erro-sessao hidden></p>}
@@ -141,11 +148,11 @@ const avisoAdminNoSuporte = visao === 'admin' && area === 'suporte' && !!rota;
           <li aria-current="page">{pode ? titulo : 'Sem acesso'}</li>
         </ol>
       </nav>
-      <header class="eq-topo">
-        <h1>{pode ? titulo : 'Seu papel não abre esta tela'}</h1>
-        {pode && (resumo ?? RESUMOS[rota?.menu?.id ?? '']) && <p class="eq-resumo">{resumo ?? RESUMOS[rota?.menu?.id ?? '']}</p>}
-      </header>
       <main id="conteudo" class="eq-main" tabindex="-1" data-conteudo hidden={real}>
+        <header class="eq-topo">
+          <h1>{pode ? titulo : 'Seu papel não abre esta tela'}</h1>
+          {pode && (resumo ?? RESUMOS[rota?.menu?.id ?? '']) && <p class="eq-resumo">{resumo ?? RESUMOS[rota?.menu?.id ?? '']}</p>}
+        </header>
         {pode ? (
           <>
             {soComputador && (
@@ -158,18 +165,12 @@ const avisoAdminNoSuporte = visao === 'admin' && area === 'suporte' && !!rota;
           </>
         ) : (
           <div class="eq-bloqueado" data-bloqueado>
-            <h2>Seu papel não abre esta tela</h2>
+            <h2>Sem acesso</h2>
             <p>No sistema real a API responde 403 e a tentativa fica no registro de auditoria.</p>
             <p><a href={inicioHref}>Voltar ao Início</a></p>
           </div>
         )}
       </main>
-      {pode && decidir.length > 0 && (
-        <section class="eq-decidir" aria-labelledby="decidir-t">
-          <h2 id="decidir-t">Para decidir nesta tela</h2>
-          <ul>{decidir.map((d) => <li>{d}</li>)}</ul>
-        </section>
-      )}
     </div>
     <BarraInferior barra={barra} mais={mais} atual={rota?.menu?.id ?? ''} />
     <AvisoSessao />
@@ -255,146 +256,6 @@ const avisoAdminNoSuporte = visao === 'admin' && area === 'suporte' && !!rota;
   }
   .eq-main:focus {
     outline: none;
-  }
-  /* Peças comuns das telas da equipe. */
-  .eq-main :global(.cx) {
-    padding: 18px 20px;
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    background: var(--surface);
-    display: grid;
-    gap: 12px;
-    min-width: 0;
-  }
-  .eq-main :global(.cx h2) {
-    margin: 0;
-    font-size: 1.05rem;
-  }
-  .eq-main :global(.cx > p) {
-    margin: 0;
-  }
-  .eq-main :global(.grade) {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-    gap: 16px;
-  }
-  .eq-main :global(.numeros) {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: 12px;
-  }
-  .eq-main :global(.num) {
-    padding: 14px 16px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: var(--surface);
-    display: grid;
-    gap: 2px;
-  }
-  .eq-main :global(.num b) {
-    font-size: 1.75rem;
-    font-variant-numeric: tabular-nums;
-  }
-  .eq-main :global(.num span) {
-    color: var(--mute);
-    font-size: 0.8125rem;
-  }
-  .eq-main :global(.tabela) {
-    overflow-x: auto;
-  }
-  .eq-main :global(table) {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.875rem;
-  }
-  .eq-main :global(th),
-  .eq-main :global(td) {
-    text-align: left;
-    padding: 9px 10px;
-    border-bottom: 1px solid var(--line);
-    white-space: nowrap;
-  }
-  .eq-main :global(th) {
-    color: var(--mute);
-    font-weight: 600;
-    font-size: 0.75rem;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
-  .eq-main :global(td.quebra) {
-    white-space: normal;
-    min-width: 220px;
-  }
-  .eq-main :global(.pilula) {
-    display: inline-block;
-    padding: 2px 9px;
-    border-radius: 999px;
-    font-size: 0.75rem;
-    font-weight: 600;
-    background: color-mix(in srgb, var(--brand) 16%, transparent);
-    color: var(--ink);
-  }
-  .eq-main :global(.pilula.alerta) {
-    background: color-mix(in srgb, var(--warn) 22%, transparent);
-  }
-  .eq-main :global(.pilula.neutra) {
-    background: color-mix(in srgb, var(--mute) 18%, transparent);
-  }
-  .eq-main :global(.kv) {
-    display: grid;
-    grid-template-columns: minmax(120px, 40%) 1fr;
-    gap: 6px 14px;
-    margin: 0;
-    font-size: 0.9375rem;
-  }
-  .eq-main :global(.kv dt) {
-    color: var(--mute);
-  }
-  .eq-main :global(.kv dd) {
-    margin: 0;
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-  .eq-main :global(.acoes) {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .eq-main :global(.bt) {
-    font: inherit;
-    font-size: 0.875rem;
-    font-weight: 600;
-    padding: 8px 14px;
-    border-radius: 10px;
-    border: 1px solid var(--line-strong, var(--line));
-    background: transparent;
-    color: var(--ink);
-    cursor: not-allowed;
-  }
-  .eq-main :global(.bt.principal) {
-    background: var(--brand);
-    border-color: var(--brand);
-    color: var(--on-brand, var(--bg));
-  }
-  .eq-main :global(.busca) {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .eq-main :global(.busca input),
-  .eq-main :global(.campo) {
-    flex: 1 1 260px;
-    min-width: 0;
-    font: inherit;
-    padding: 9px 12px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--bg);
-    color: var(--ink);
-  }
-  .eq-main :global(.nota) {
-    font-size: 0.8125rem;
-    color: var(--mute);
   }
   .eq-main :global([hidden]) {
     display: none !important;

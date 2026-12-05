@@ -5,22 +5,23 @@
  */
 import Equipe from '../../../layouts/Equipe.astro';
 import SegurancaTela from '../../../components/equipe/SegurancaTela.astro';
+import { ESTADOS_FAIXA } from '../../../scripts/equipe/visao';
+import TelaComEstado from '../../../components/equipe/TelaComEstado.astro';
 export const prerender = false;
 ---
 
 <Equipe
   titulo="Segurança"
-  decidir={[
-    'Alertas por e-mail ao Admin na hora (login de rede nova, muitas buscas, ação fora do horário)? Padrão: sim, agrupados a cada 10 minutos.',
-    'Mostrar aqui também os avisos de configuração da API e as versões das dependências? Padrão: só os avisos de configuração, sem valores.',
-  ]}
+  estados={ESTADOS_FAIXA}
 >
-  <SegurancaTela />
-  <section class="eq-bloco" aria-labelledby="sg-reg-t">
-    <h2 id="sg-reg-t">Registro de vulnerabilidades</h2>
-    <p class="eq-nota">
-      O painel <a href="https://claude.ai/artifact/HPpHTMdkdzKGD2T5Xr41d6" rel="noreferrer">Segurança da Órbita</a> e o arquivo
-      <code>docs/seguranca/registro.json</code> guardam as fichas dos riscos destas telas.
-    </p>
-  </section>
+  <TelaComEstado tela="seguranca" titulo="Segurança">
+    <SegurancaTela />
+    <section class="eq-bloco" aria-labelledby="sg-reg-t">
+      <h2 id="sg-reg-t">Registro de vulnerabilidades</h2>
+      <p class="eq-nota">
+        O painel <a href="https://claude.ai/artifact/HPpHTMdkdzKGD2T5Xr41d6" rel="noreferrer">Segurança da Órbita</a> e o arquivo
+        <code>docs/seguranca/registro.json</code> guardam as fichas dos riscos destas telas.
+      </p>
+    </section>
+  </TelaComEstado>
 </Equipe>

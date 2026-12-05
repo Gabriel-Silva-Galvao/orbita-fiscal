@@ -1,22 +1,21 @@
 ---
 /**
  * Equipe e papéis, área Admin (PLAN-011, tela 9): pessoas, convites, ações com motivo e reautenticação, matriz só de leitura.
+ * Decisão do dono (03/12/2026, em `docs/design-equipe.md` §4): Chave física para o Admin: fora da v1; reavaliar com mais de uma pessoa na equipe.
  * Só no `astro dev`. Só a visão `admin` abre; para as outras a moldura mostra "Seu papel não abre esta tela" e nada é carregado.
  */
 import Equipe from '../../../layouts/Equipe.astro';
 import EquipeTela from '../../../components/equipe/EquipeTela.astro';
+import { ESTADOS_FAIXA } from '../../../scripts/equipe/visao';
+import TelaComEstado from '../../../components/equipe/TelaComEstado.astro';
 export const prerender = false;
 ---
 
 <Equipe
   titulo="Equipe e papéis"
-  decidir={[
-    'A matriz de papéis fica só de leitura? Padrão: sim (o papel muda por pessoa, na tabela, com motivo e reautenticação).',
-    'Se o único Admin perder o app: o que fazer? Padrão: um comando no servidor (resetar-fator), descrito em texto; sem botão na tela.',
-    'Domínio definitivo: os endereços suporte. e admin. (decididos) dependem dele.',
-    'Chave física para o Admin: fora da v1 (decidido em 03/12/2026); reavaliar quando houver mais de uma pessoa na equipe.',
-    'Lista de IPs do admin.: a lista é obrigatória em produção (decidido em 03/12/2026); falta informar os IPs de casa e do escritório.',
-  ]}
+  estados={ESTADOS_FAIXA}
 >
-  <EquipeTela />
+  <TelaComEstado tela="equipe" titulo="Equipe e papéis">
+    <EquipeTela />
+  </TelaComEstado>
 </Equipe>

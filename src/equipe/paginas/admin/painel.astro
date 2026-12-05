@@ -5,16 +5,16 @@
  */
 import Equipe from '../../../layouts/Equipe.astro';
 import PainelTela from '../../../components/equipe/PainelTela.astro';
+import { ESTADOS_FAIXA } from '../../../scripts/equipe/visao';
+import TelaComEstado from '../../../components/equipe/TelaComEstado.astro';
 export const prerender = false;
 ---
 
 <Equipe
   titulo="Painel"
-  decidir={[
-    'Quais números entram no painel? Padrão: só "online" e "reembolsos com valor"; os outros ficam "a definir" até haver fonte.',
-    '"Plugin ativo" quer dizer o quê? Padrão: conexão do plugin nos últimos 7 dias.',
-    'Qual é o horário de atendimento? Padrão: 9h às 18h, em dias úteis, fuso America/Sao_Paulo.',
-  ]}
+  estados={ESTADOS_FAIXA}
 >
-  <PainelTela />
+  <TelaComEstado tela="painel" titulo="Painel">
+    <PainelTela />
+  </TelaComEstado>
 </Equipe>

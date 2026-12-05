@@ -1,0 +1,180 @@
+{
+  "aviso": "Textos dos estados de exemplo das telas 6 a 10 (iguais para as três visões). Sem dado de cliente.",
+  "telas": {
+    "clientes": {
+      "vazio": {
+        "titulo": "Nenhum cliente encontrado",
+        "texto": "Confira o e-mail completo ou o id e busque de novo. Não há busca parcial."
+      },
+      "carregando": {
+        "titulo": "Carregando o cliente",
+        "texto": "Buscando a conta, a assinatura e o histórico."
+      },
+      "erro": {
+        "titulo": "Não foi possível carregar o cliente",
+        "texto": "Tente de novo; se repetir, avise o Admin com o código.",
+        "codigo": "E-4210"
+      },
+      "sem-permissao": {
+        "titulo": "Seu papel não vê este bloco",
+        "texto": "No sistema real a API responde 403 e a tentativa fica na auditoria.",
+        "codigo": "acesso_negado"
+      },
+      "conflito": {
+        "titulo": "A conta mudou enquanto você olhava",
+        "texto": "Outra pessoa da equipe alterou esta conta. Busque de novo para ver como ela está agora.",
+        "codigo": "conta_alterada"
+      }
+    },
+    "admin-clientes": {
+      "vazio": {
+        "titulo": "Nenhum cliente encontrado",
+        "texto": "Confira o e-mail completo ou o id e busque de novo. A busca da área Admin é a mesma do Suporte."
+      },
+      "carregando": {
+        "titulo": "Carregando a ficha completa",
+        "texto": "Buscando a conta e os dados da área Admin."
+      },
+      "erro": {
+        "titulo": "Não foi possível carregar a ficha",
+        "texto": "Tente de novo; se repetir, veja a Segurança e a Auditoria com o código.",
+        "codigo": "E-4211"
+      },
+      "sem-permissao": {
+        "titulo": "Seu papel não vê este bloco",
+        "texto": "No sistema real a API responde 403 e a tentativa fica na auditoria.",
+        "codigo": "acesso_negado"
+      },
+      "conflito": {
+        "titulo": "A conta mudou enquanto você olhava",
+        "texto": "Outra pessoa da equipe suspendeu ou alterou esta conta. Busque de novo antes de agir.",
+        "codigo": "conta_alterada"
+      }
+    },
+    "reembolsos": {
+      "vazio": {
+        "titulo": "Nenhum pedido esperando decisão",
+        "texto": "Quando um cliente pedir reembolso, o pedido aparece aqui com o prazo para decidir."
+      },
+      "carregando": {
+        "titulo": "Carregando os pedidos",
+        "texto": "Buscando os pedidos de reembolso em análise."
+      },
+      "erro": {
+        "titulo": "Não foi possível carregar os pedidos",
+        "texto": "Nada foi aprovado nem recusado. Tente de novo; se repetir, avise o Admin com o código.",
+        "codigo": "E-4301"
+      },
+      "sem-permissao": {
+        "titulo": "Seu papel não vê este bloco",
+        "texto": "No sistema real a API responde 403 e a tentativa fica na auditoria.",
+        "codigo": "acesso_negado"
+      },
+      "conflito": {
+        "titulo": "O pedido já foi decidido",
+        "texto": "Outra pessoa da equipe decidiu este pedido antes de você. Atualize para ver o resultado.",
+        "codigo": "ja_decidido"
+      }
+    },
+    "painel": {
+      "vazio": {
+        "titulo": "Sem números neste período",
+        "texto": "Ainda não há dados para mostrar. Os números aparecem quando houver fonte."
+      },
+      "carregando": {
+        "titulo": "Carregando o painel",
+        "texto": "Somando os números do período."
+      },
+      "erro": {
+        "titulo": "Não foi possível carregar o painel",
+        "texto": "Tente de novo; se repetir, avise o Admin com o código.",
+        "codigo": "E-4401"
+      },
+      "sem-permissao": {
+        "titulo": "Seu papel não vê este bloco",
+        "texto": "No sistema real a API responde 403 e a tentativa fica na auditoria.",
+        "codigo": "acesso_negado"
+      },
+      "conflito": {
+        "titulo": "Os números mudaram enquanto você olhava",
+        "texto": "O período foi recalculado. Atualize para ver os números como estão agora.",
+        "codigo": "recalculado"
+      }
+    },
+    "equipe": {
+      "vazio": {
+        "titulo": "Ninguém além de você",
+        "texto": "Não há outras pessoas na equipe. Convide alguém pelo botão de convite."
+      },
+      "carregando": {
+        "titulo": "Carregando a equipe",
+        "texto": "Buscando as pessoas, os papéis e os convites."
+      },
+      "erro": {
+        "titulo": "Não foi possível carregar a equipe",
+        "texto": "Nenhum papel foi alterado. Tente de novo; se repetir, use o comando no servidor, descrito em texto.",
+        "codigo": "E-4501"
+      },
+      "sem-permissao": {
+        "titulo": "Seu papel não vê este bloco",
+        "texto": "No sistema real a API responde 403 e a tentativa fica na auditoria.",
+        "codigo": "acesso_negado"
+      },
+      "conflito": {
+        "titulo": "A pessoa foi alterada por outro Admin",
+        "texto": "O papel ou o acesso desta pessoa mudou enquanto você olhava. Atualize antes de agir.",
+        "codigo": "ja_alterado"
+      }
+    },
+    "auditoria": {
+      "vazio": {
+        "titulo": "Nenhuma ação registrada",
+        "texto": "Quando a equipe agir, a linha aparece aqui, na ordem em que aconteceu."
+      },
+      "carregando": {
+        "titulo": "Carregando o registro",
+        "texto": "Buscando as linhas do registro e conferindo a cadeia."
+      },
+      "erro": {
+        "titulo": "Não foi possível carregar o registro",
+        "texto": "O registro não foi alterado. Tente de novo; se repetir, avise o Admin com o código.",
+        "codigo": "E-4601"
+      },
+      "sem-permissao": {
+        "titulo": "Seu papel não vê este bloco",
+        "texto": "No sistema real a API responde 403 e a tentativa fica na auditoria.",
+        "codigo": "acesso_negado"
+      },
+      "conflito": {
+        "titulo": "O registro avançou enquanto você olhava",
+        "texto": "Novas linhas entraram. Atualize para ver o registro como ele está agora.",
+        "codigo": "registro_mudou"
+      }
+    },
+    "seguranca": {
+      "vazio": {
+        "titulo": "Nenhum sinal para revisar",
+        "texto": "Sem tentativas de acesso nem bloqueios neste período."
+      },
+      "carregando": {
+        "titulo": "Carregando os sinais",
+        "texto": "Buscando tentativas de login, bloqueios e sessões da equipe."
+      },
+      "erro": {
+        "titulo": "Não foi possível carregar os sinais",
+        "texto": "Nada foi bloqueado nem liberado. Tente de novo; se repetir, avise o Admin com o código.",
+        "codigo": "E-4701"
+      },
+      "sem-permissao": {
+        "titulo": "Seu papel não vê este bloco",
+        "texto": "No sistema real a API responde 403 e a tentativa fica na auditoria.",
+        "codigo": "acesso_negado"
+      },
+      "conflito": {
+        "titulo": "Um bloqueio mudou enquanto você olhava",
+        "texto": "Outra pessoa liberou ou criou um bloqueio. Atualize para ver a lista como ela está agora.",
+        "codigo": "bloqueio_mudou"
+      }
+    }
+  }
+}

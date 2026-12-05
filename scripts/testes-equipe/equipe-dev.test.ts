@@ -1394,3 +1394,145 @@ test('P11-SEC-C1: visão inválida ganha a barra do suporte; a página de recusa
     assert.deepEqual(caminhosDe(b, 'data-eq-bi-mais'), BARRA_ESPERADA[visao].mais.map((c) => `${c}|${visao}`), `${rota} ${visao}`);
   }
 });
+
+// Tela 12, Revisão final (primeiro lote): uma faixa, título dentro do main e os 5 estados nas telas 6 a 10.
+const TELAS_ESTADOS = [
+  ['/equipe/clientes', 'suporte'],
+  ['/equipe/clientes', 'financeiro'],
+  ['/equipe/admin/clientes', 'admin'],
+  ['/equipe/admin/painel', 'admin'],
+  ['/equipe/admin/equipe', 'admin'],
+  ['/equipe/admin/auditoria', 'admin'],
+  ['/equipe/admin/seguranca', 'admin'],
+] as const;
+const ESTADOS_TIPOS = ['vazio', 'carregando', 'erro', 'sem-permissao', 'conflito'] as const;
+
+test('revisão: uma só faixa de exemplo por página da moldura e o h1 dentro de <main id="conteudo">', async () => {
+  for (const { padrao } of ROTAS_EQUIPE) {
+    if (/entrar|componentes/.test(padrao)) continue;
+    const h = await html(`${padrao}?como=admin`);
+    assert.equal((h.match(/class="eq-faixa"/g) ?? []).length, 1, padrao);
+    const m = h.indexOf('<main id="conteudo"');
+    const h1 = h.indexOf('<h1');
+    assert.ok(m > 0 && h1 > m && h1 < h.indexOf('</main>'), `${padrao}: h1 fora do main`);
+    assert.equal((h.match(/<h1\b/g) ?? []).length, 1, padrao);
+  }
+  const e = await html('/equipe/entrar');
+  assert.match(e, /<main id="conteudo"/);
+});
+
+test('revisão: telas 4 e 5 mantêm os seis estados e as telas 6 a 10 têm o seletor "Estado" na faixa da moldura', async () => {
+  for (const rota of ['/equipe', '/equipe/chamados']) {
+    const h = await html(`${rota}?como=admin`);
+    for (const v of ['vazio', 'carregando', 'erro', 'sem-permissao', 'conflito']) assert.ok(h.includes(`estado=${v}`), `${rota} ${v}`);
+    assert.match(h, /<div class="eq-faixa"[\s\S]*aria-label="Estado de exemplo da tela"/);
+  }
+  for (const [rota, visao] of TELAS_ESTADOS) {
+    const h = await html(`${rota}?como=${visao}`);
+    const faixa = h.slice(h.indexOf('class="eq-faixa"'), h.indexOf('data-eq-rede'));
+    assert.match(faixa, /aria-label="Estado de exemplo da tela"/, rota);
+    for (const v of ESTADOS_TIPOS) assert.ok(faixa.includes(`estado=${v}`), `${rota} ${v}`);
+  }
+});
+
+test('revisão: cada ?estado= das telas 6 a 10 desenha o seu estado; carregando traz aria-busy e erro traz código e "Tentar de novo"', async () => {
+  for (const [rota, visao] of TELAS_ESTADOS) {
+    for (const tipo of ESTADOS_TIPOS) {
+      const h = await html(`${rota}?como=${visao}&estado=${tipo}`);
+      assert.match(h, new RegExp(`class="eq-estado" data-tipo="${tipo}"`), `${rota} ${tipo}`);
+      if (tipo === 'carregando') assert.match(h, /data-tipo="carregando"[^>]*aria-busy="true"|aria-busy="true"[^>]*data-tipo="carregando"/, rota);
+      if (tipo === 'erro') {
+        assert.match(h, /class="eq-cod"/, rota);
+        assert.ok(h.includes('Tentar de novo'), rota);
+      }
+      assert.equal((h.match(/<h1\b/g) ?? []).length, 1, `${rota} ${tipo}`);
+    }
+  }
+});
+
+test('revisão: ?estado= desconhecido cai na tela normal e o valor não é repetido', async () => {
+  for (const [rota, visao] of TELAS_ESTADOS) {
+    const normal = await html(`${rota}?como=${visao}`);
+    for (const lixo of ['lixo', 'ZZQQ9<b>x</b>', 'vazio%00', 'VAZIO']) {
+      const h = await html(`${rota}?como=${visao}&estado=${lixo}`);
+      assert.ok(!/data-tipo="(vazio|carregando|erro|sem-permissao|conflito)"/.test(h.replace(/data-eq-rb-vazio[\s\S]*?<\/div>/, '')) || /data-tipo="vazio"/.test(normal), `${rota} ${lixo}`);
+      assert.ok(!h.includes('ZZQQ9'), `${rota}: valor ecoado`);
+      assert.ok(!h.includes('<b>x</b>'), rota);
+    }
+  }
+});
+
+test('revisão: quem não abre a tela admin vê a recusa, sem dados e sem estado, para todo valor de ?estado=', async () => {
+  for (const [rota, sentinelas] of SENTINELAS_ADMIN) {
+    for (const como of ['suporte', 'financeiro']) {
+      for (const estado of ['vazio', 'carregando', 'erro', 'sem-permissao', 'conflito', 'quebrada', 'lixo']) {
+        const h = await html(`${rota}?como=${como}&estado=${estado}`);
+        assert.ok(h.includes('Seu papel não abre esta tela'), `${rota} ${como} ${estado}`);
+        assert.ok(!/class="eq-estado"/.test(h), `${rota} ${como} ${estado}: estado desenhado`);
+        assert.ok(!h.includes('Estado de exemplo da tela'), `${rota} ${como} ${estado}: seletor`);
+        for (const s of sentinelas) assert.ok(!h.includes(s), `${rota} ${como} ${estado} vazou "${s}"`);
+      }
+    }
+  }
+  const r = await html('/equipe/reembolsos?como=suporte&estado=erro');
+  assert.ok(r.includes('Seu papel não abre esta tela'));
+  assert.ok(!/class="eq-estado"/.test(r));
+});
+
+test('revisão: Auditoria ?estado=quebrada continua mostrando a cadeia quebrada e a conferida é o padrão', async () => {
+  const q = await html('/equipe/admin/auditoria?como=admin&estado=quebrada');
+  assert.match(q, /data-eq-aud-cadeia="quebrada"/);
+  assert.match(q, /Cadeia quebrada na linha/);
+  assert.ok(!/data-tipo="(vazio|carregando|erro|sem-permissao|conflito)"/.test(q));
+  const n = await html('/equipe/admin/auditoria?como=admin');
+  assert.match(n, /data-eq-aud-cadeia="conferida"/);
+});
+
+const dialogoDe = (h: string, id: string) => {
+  const ini = h.indexOf(`id="${id}"`);
+  assert.ok(ini > 0, `sem ${id}`);
+  return h.slice(ini, h.indexOf('</dialog>', ini));
+};
+
+test('revisão 2: em toda visão com as ações, reenviar abre o motivo e trocar forma encadeia na reautenticação', async () => {
+  for (const rota of ['/equipe/clientes?como=financeiro', '/equipe/clientes?como=admin', '/equipe/admin/clientes?como=admin']) {
+    const h = mainDe(await htmlL(rota));
+    assert.match(h, /data-eq-acao="reenviar"[^>]*data-eq-abrir="cl-dlg-reenviar"/, rota);
+    assert.match(h, /data-eq-acao="forma"[^>]*data-eq-abrir="cl-dlg-forma"/, rota);
+    assert.doesNotMatch(dialogoDe(h, 'cl-dlg-reenviar'), /data-eq-seguinte="cl-reauth"/, rota);
+    assert.match(dialogoDe(h, 'cl-dlg-forma'), /data-eq-seguinte="cl-reauth"/, rota);
+    assert.match(h, /id="cl-reauth"/, rota);
+  }
+  const s = mainDe(await htmlL('/equipe/clientes?como=suporte'));
+  assert.match(s, /data-eq-abrir="cl-dlg-reenviar"/);
+  assert.doesNotMatch(s, /data-eq-acao="forma"|id="cl-reauth"/);
+});
+
+test('revisão 2: Chamados do Admin tem o botão Atribuir com nome completo e o seletor continua com o gancho', async () => {
+  const h = mainDe(await htmlL('/equipe/chamados?como=admin'));
+  const botoes = [...h.matchAll(/<button[^>]*data-eq-linha-atribuir[^>]*aria-label="Atribuir o chamado (\d+)"[^>]*>Atribuir<\/button>/g)];
+  assert.ok(botoes.length > 0);
+  assert.equal(botoes.length, (h.match(/data-eq-linha-resp/g) ?? []).length);
+  const s = mainDe(await htmlL('/equipe/chamados?como=suporte'));
+  assert.doesNotMatch(s, /data-eq-linha-atribuir/);
+  assert.match(h, /Fica na auditoria\./);
+});
+
+test('revisão 2: o Painel mostra "a definir" com o componente Pending', async () => {
+  const h = mainDe(await htmlL('/equipe/admin/painel?como=admin'));
+  assert.match(h, /<span class="pending"[^>]*>a definir<\/span>/);
+});
+
+// Revisão de segurança da tela 12 (P12-SEC), reforço do orquestrador: visão inválida também recusa as telas Admin em todo estado.
+test('P12-SEC: ?como= inválido nas telas Admin recusa em todo ?estado= e não traz dado nem seletor', async () => {
+  for (const como of ['ADMIN', 'lixo']) {
+    for (const rota of ['/equipe/admin/painel', '/equipe/admin/auditoria', '/equipe/admin/seguranca']) {
+      for (const estado of ['', 'vazio', 'erro', 'conflito', 'quebrada']) {
+        const h = await htmlL(`${rota}?como=${como}${estado ? `&estado=${estado}` : ''}`);
+        assert.match(h, /Seu papel não abre esta tela/, `${rota} ${como} ${estado}`);
+        assert.ok(!/pn-dlg-online|aud-dlg-csv|sg-dlg-sessoes|Cadeia quebrada na linha|Seu papel não vê este bloco/.test(h), `${rota} ${como} ${estado}`);
+        assert.ok(!/[?&]estado=/.test(h.slice(h.indexOf('<main'))), `${rota} ${como} ${estado}: seletor de estado`);
+      }
+    }
+  }
+});

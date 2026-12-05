@@ -12,17 +12,16 @@
  */
 import Equipe from '../../layouts/Equipe.astro';
 import ClientesTela from '../../components/equipe/ClientesTela.astro';
+import { ESTADOS_FAIXA } from '../../scripts/equipe/visao';
+import TelaComEstado from '../../components/equipe/TelaComEstado.astro';
 export const prerender = false;
 ---
 
 <Equipe
   titulo="Clientes"
-  decidir={[
-    'Quais ações o Suporte faz sozinho? Padrão: reenviar verificação do e-mail e encerrar sessões. Financeiro e Admin acrescentam trocar a forma de pagamento.',
-    'Suspender a conta cancela a cobrança? Padrão: não, a cobrança continua (cancelar é outra ação, só do Admin).',
-    'O cliente é avisado quando a equipe encerra as sessões dele? Padrão: sim, por e-mail.',
-    'O Suporte vê as datas do plugin? Padrão: vê ativo, quando baixou, última conexão e as IAs; o uso detalhado do plugin fica só com o Admin.',
-  ]}
+  estados={ESTADOS_FAIXA}
 >
-  <ClientesTela area="suporte" caminho="/equipe/clientes" q={Astro.url.searchParams.get('q')} caso={Astro.url.searchParams.get('caso')} />
+  <TelaComEstado tela="clientes" titulo="Clientes">
+    <ClientesTela area="suporte" caminho="/equipe/clientes" q={Astro.url.searchParams.get('q')} caso={Astro.url.searchParams.get('caso')} />
+  </TelaComEstado>
 </Equipe>
