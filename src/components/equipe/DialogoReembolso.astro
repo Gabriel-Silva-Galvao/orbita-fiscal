@@ -1,0 +1,66 @@
+---
+/**
+ * Diálogo de aprovar ou recusar um reembolso (PLAN-011, tela 7). Mesmo padrão do `DialogoMotivo` (motivo interno de 3 a 300
+ * caracteres, aviso de auditoria, foco no campo, Esc cancela, foco volta a quem abriu), com o resumo do pedido no alto.
+ * - Aprovar: "Vai estornar <valor> … Não dá para desfazer".
+ * - Recusar: lista FECHADA de motivos, cada um com o texto que o cliente vai ler. "Fora do prazo" só vale depois do dia 7;
+ *   NÃO existe "recusar por uso" (dentro dos 7 dias o reembolso é direito do cliente).
+ * A reautenticação vem SEMPRE depois (`data-eq-seguinte="rb-reauth"` escrito aqui, não vindo de dado nenhum).
+ * EXEMPLO: o formulário nunca envia. Texto de dados entra só por `{}` (escapado).
+ */
+import { motivosDisponiveis, type MotivoRecusa } from '../../scripts/equipe/reembolsos';
+
+interface Props {
+  id: string;
+  tipo: 'aprovar' | 'recusar';
+  pedido: { id: string; valor: string; diaN: number; cliente: { nome: string; emailMascarado: string } };
+  motivos: MotivoRecusa[];
+  aviso: string;
+  min: number;
+  max: number;
+  resultadoOk: string;
+}
+const { id, tipo, pedido, motivos, aviso, min, max, resultadoOk } = Astro.props;
+const lista = motivosDisponiveis(motivos, pedido.diaN);
+const titulo = tipo === 'aprovar' ? `Aprovar e estornar o pedido ${pedido.id}` : `Recusar o pedido ${pedido.id}`;
+---
+
+<dialog id={id} class="eq-dlg" aria-labelledby={`${id}-t`} data-eq-dialogo data-eq-motivo-dlg data-eq-resultado-ok={resultadoOk} data-lenis-prevent>
+  <div class="eq-dlg-corpo">
+    <div class="eq-dlg-topo">
+      <h2 id={`${id}-t`}>{titulo}</h2>
+      <button type="button" class="eq-dlg-x" data-eq-fechar aria-label="Fechar">×</button>
+    </div>
+    <form novalidate data-eq-demo data-eq-motivo data-eq-seguinte="rb-reauth" data-eq-rb-recusa={tipo === 'recusar' ? '' : undefined}>
+      {tipo === 'aprovar' ? (
+        <p class="eq-rb-aviso-forte">Vai estornar <strong>{pedido.valor}</strong> para {pedido.cliente.nome} ({pedido.cliente.emailMascarado}). Não dá para desfazer.</p>
+      ) : (
+        <fieldset class="eq-rb-motivos">
+          <legend>Motivo para o cliente (lista fechada)</legend>
+          {lista.map((m) => (
+            <label class="eq-rb-motivo" data-indisponivel={m.disponivel ? undefined : ''}>
+              <input type="radio" name="motivoCliente" value={m.id} disabled={!m.disponivel} />
+              <span>
+                <strong>{m.rotulo}</strong>
+                {!m.disponivel && <span class="eq-nota"> Só vale depois do dia 7.</span>}
+                <span class="eq-nota eq-livre">O cliente vai ler: {m.textoCliente}</span>
+              </span>
+            </label>
+          ))}
+          <p class="eq-msg" data-eq-rb-msg aria-live="polite"></p>
+        </fieldset>
+      )}
+      <div class="eq-campo">
+        <label for={`${id}-m`}>Motivo interno (fica na auditoria)</label>
+        <textarea id={`${id}-m`} name="motivo" rows="3" maxlength={max} autofocus autocomplete="off" aria-describedby={`${id}-c ${id}-a ${id}-e`}></textarea>
+        <p class="eq-contador" id={`${id}-c`} data-eq-contador>{`0/${max} · mínimo ${min}`}</p>
+        <p class="eq-msg" id={`${id}-e`} data-eq-msg aria-live="polite"></p>
+      </div>
+      <p class="eq-aviso-aud" id={`${id}-a`}>{aviso}</p>
+      <div class="eq-acoes fim">
+        <button type="button" class="eq-bt" data-eq-fechar>Cancelar</button>
+        <button type="submit" class:list={['eq-bt', tipo === 'aprovar' ? 'principal' : 'perigo']}>{tipo === 'aprovar' ? 'Continuar e estornar' : 'Continuar e recusar'}</button>
+      </div>
+    </form>
+  </div>
+</dialog>

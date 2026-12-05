@@ -13,7 +13,10 @@ test('tela 4: há um inicio.json por visão e só esses', () => {
   const POR_VISAO = ['chamados.json', 'clientes.json', 'inicio.json'];
   assert.deepEqual(
     listar('src/equipe/dados/area-suporte'),
-    VISOES.flatMap((v) => POR_VISAO.map((a) => `src/equipe/dados/area-suporte/${v}/${a}`)).sort(),
+    VISOES.flatMap((v) => POR_VISAO.map((a) => `src/equipe/dados/area-suporte/${v}/${a}`))
+      // Tela 7 (Reembolsos): só Financeiro e Admin têm o arquivo; o Suporte não tem (a visão nem abre a tela).
+      .concat(['src/equipe/dados/area-suporte/financeiro/reembolsos.json', 'src/equipe/dados/area-suporte/admin/reembolsos.json'])
+      .sort(),
   );
 });
 

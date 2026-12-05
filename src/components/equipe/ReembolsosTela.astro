@@ -1,0 +1,169 @@
+---
+/**
+ * Corpo da tela de Reembolsos (PLAN-011, tela 7), só para Financeiro e Admin. Dados de exemplo, só no `astro dev`.
+ *
+ * - A visão vem da moldura (`Astro.locals.visaoEquipe`); o componente carrega SÓ o JSON dela
+ *   (`area-suporte/<visao>/reembolsos.json`). Não existe arquivo para o Suporte: se a visão não tem arquivo, a moldura nem
+ *   renderiza este conteúdo ("Seu papel não abre esta tela").
+ * - Números por aba (cartões), abas Para decidir / Em análise / Decididos, filtro rápido dos cartões e lista ordenável dos
+ *   decididos. Os conflitos (409 `ja_decidido`, `em_andamento`, mesmo CPF/CNPJ) são pedidos de exemplo na lista.
+ * - Aprovar e recusar abrem o diálogo de motivo e, SEMPRE, a reautenticação (`rb-reauth`, escrita aqui, sem depender de dado).
+ * - Sem "Fazer oferta" (D-14 padrão: a oferta fica no pop-up do cliente). Sem QR nem linha digitável.
+ */
+import Abas from './Abas.astro';
+import CartaoKpi from './CartaoKpi.astro';
+import CartaoReembolso from './CartaoReembolso.astro';
+import DialogoReembolso from './DialogoReembolso.astro';
+import DialogoReauth from './DialogoReauth.astro';
+import TabelaDados from './TabelaDados.astro';
+import { visaoDe } from '../../scripts/equipe/visao';
+import { contarPorAba, contarVencidos, ordenarPorUrgencia, type MotivoRecusa } from '../../scripts/equipe/reembolsos';
+import vocabulario from '../../equipe/dados/componentes.json';
+
+interface PedidoDado {
+  id: string;
+  situacao: 'para_decidir' | 'em_analise' | 'decidido';
+  diaN: number;
+  vencido: boolean;
+  valor: string;
+  cliente: { nome: string; id: string; emailMascarado: string };
+  decisao?: { resultado: string; rotulo: string; quando: string; quandoIso: string; por: string };
+  [chave: string]: unknown;
+}
+interface Dados {
+  textos: Record<'fraseUso' | 'semAprovacaoAutomatica' | 'semFoto' | 'escalonamento' | 'aValidar' | 'oferta' | 'soNoComputador' | 'aprovar' | 'recusar' | 'leitura', string>;
+  motivosRecusa: MotivoRecusa[];
+  pedidos: PedidoDado[];
+}
+const visao = visaoDe((Astro.locals as Record<string, unknown>).visaoEquipe);
+const arquivos = import.meta.glob('../../equipe/dados/area-suporte/*/reembolsos.json', { import: 'default' });
+const carregar = arquivos[`../../equipe/dados/area-suporte/${visao}/reembolsos.json`];
+if (!carregar) throw new Error('Sem dados de reembolsos para esta visão.');
+const dados = (await (carregar as () => Promise<Dados>)()) as Dados;
+
+const motivo = vocabulario.motivo;
+const pilulas: Record<string, { rotulo: string; tom: string; forma: string }> = {
+  aprovado: { rotulo: 'Aprovado', tom: 'brand', forma: 'circulo' },
+  recusado: { rotulo: 'Recusado', tom: 'danger', forma: 'losango' },
+};
+const contagem = contarPorAba(dados.pedidos);
+const vencidos = contarVencidos(dados.pedidos);
+const decidir = ordenarPorUrgencia(dados.pedidos.filter((p) => p.situacao === 'para_decidir'));
+const analise = ordenarPorUrgencia(dados.pedidos.filter((p) => p.situacao === 'em_analise'));
+const decididos = dados.pedidos.filter((p) => p.situacao === 'decidido');
+const abas = [
+  { id: 'decidir', rotulo: `Para decidir (${contagem.decidir})` },
+  { id: 'analise', rotulo: `Em análise (${contagem.analise})` },
+  { id: 'decididos', rotulo: `Decididos (${contagem.decididos})` },
+];
+const colunasDecididos = [
+  { chave: 'id', rotulo: 'Pedido', ordenavel: true },
+  { chave: 'cliente', rotulo: 'Cliente', ordenavel: true, livre: true },
+  { chave: 'valor', rotulo: 'Valor', ordenavel: true },
+  { chave: 'resultado', rotulo: 'Decisão', ordenavel: true, pilula: true },
+  { chave: 'detalhe', rotulo: 'Detalhe', livre: true },
+  { chave: 'quando', rotulo: 'Decidido em', tipo: 'data' as const, ordenavel: true },
+  { chave: 'por', rotulo: 'Por', ordenavel: true },
+];
+const linhasDecididos = decididos.map((p) => ({
+  id: p.id,
+  cliente: p.cliente.nome,
+  valor: p.valor,
+  resultado: p.decisao?.resultado ?? '',
+  detalhe: p.decisao?.rotulo ?? '',
+  quando: p.decisao?.quando ?? '',
+  quandoIso: p.decisao?.quandoIso ?? '',
+  por: p.decisao?.por ?? '',
+}));
+const filtros = [
+  { id: 'todos', rotulo: 'Todos' },
+  { id: 'vencido', rotulo: 'Prazo vencido' },
+  { id: 'revisao', rotulo: 'Revisão manual' },
+  { id: 'conflito', rotulo: 'Com conflito' },
+];
+const abertos = [...decidir, ...analise];
+---
+
+<section class="eq-bloco" aria-labelledby="rb-resumo-t">
+  <h2 id="rb-resumo-t">Resumo da fila</h2>
+  <div class="eq-kpis">
+    <CartaoKpi rotulo="Para decidir" valor={String(contagem.decidir)} />
+    <CartaoKpi rotulo="Em análise" valor={String(contagem.analise)} />
+    <CartaoKpi rotulo="Prazo vencido" valor={String(vencidos)} />
+    <CartaoKpi rotulo="Decididos" valor={String(contagem.decididos)} />
+  </div>
+  <p class="eq-nota">{dados.textos.leitura}</p>
+</section>
+
+<section class="eq-bloco eq-rb-tela" aria-labelledby="rb-fila-t" data-eq-rb-tela>
+  <h2 id="rb-fila-t">Pedidos de reembolso</h2>
+  <p class="eq-rb-regra">{dados.textos.fraseUso}</p>
+  <Abas grupo="rb" rotulo="Pedidos por situação" abas={abas}>
+    <div role="tabpanel" id="rb-p-decidir" aria-labelledby="rb-a-decidir" tabindex="0" class="eq-fc-painel" data-eq-rb-painel>
+      <ul class="eq-lista-h" aria-label="Filtrar os cartões">
+        {filtros.map((f) => (
+          <li><button type="button" class="eq-chip" data-eq-rb-filtro={f.id} aria-pressed={f.id === 'todos' ? 'true' : 'false'}>{f.rotulo}</button></li>
+        ))}
+      </ul>
+      <p class="eq-nota" role="status" aria-live="polite" data-eq-rb-contagem>{decidir.length} pedidos na lista</p>
+      <div class="eq-rb-lista">
+        {decidir.map((p) => <CartaoReembolso pedido={p} textos={dados.textos} pilulas={pilulas} />)}
+      </div>
+      <p class="eq-nota" data-eq-rb-vazio hidden>Nenhum pedido com este filtro. Escolha "Todos" para ver a fila inteira.</p>
+    </div>
+    <div role="tabpanel" id="rb-p-analise" aria-labelledby="rb-a-analise" hidden tabindex="0" class="eq-fc-painel">
+      {analise.length === 0 ? (
+        <p class="eq-nota">Nenhum pedido em análise agora.</p>
+      ) : (
+        <div class="eq-rb-lista">
+          {analise.map((p) => <CartaoReembolso pedido={p} textos={dados.textos} pilulas={pilulas} />)}
+        </div>
+      )}
+    </div>
+    <div role="tabpanel" id="rb-p-decididos" aria-labelledby="rb-a-decididos" hidden tabindex="0" class="eq-fc-painel">
+      <TabelaDados id="rb-tab-decididos" legenda="Reembolsos decididos" colunas={colunasDecididos} linhas={linhasDecididos} pilulas={pilulas} ordenavel filtroRapido />
+    </div>
+  </Abas>
+  <p class="eq-nota">{dados.textos.oferta}</p>
+  <p class="eq-nota">{dados.textos.aValidar}</p>
+  <div class="eq-resultados" aria-live="polite" data-eq-resultados></div>
+  <template data-eq-modelo-resultado>
+    <div class="eq-resultado" data-tom="ok">
+      <p data-eq-resultado-texto></p>
+      <button type="button" class="eq-bt" data-eq-dispensar>Dispensar</button>
+    </div>
+  </template>
+</section>
+
+{abertos.map((p) => (
+  <>
+    <DialogoReembolso
+      id={`rb-ap-${p.id}`}
+      tipo="aprovar"
+      pedido={p}
+      motivos={dados.motivosRecusa}
+      aviso={motivo.aviso}
+      min={motivo.min}
+      max={motivo.max}
+      resultadoOk={`Exemplo: pedido ${p.id} aprovado e estornado (${p.valor}). Nada foi estornado de verdade. Fica na auditoria.`}
+    />
+    <DialogoReembolso
+      id={`rb-rec-${p.id}`}
+      tipo="recusar"
+      pedido={p}
+      motivos={dados.motivosRecusa}
+      aviso={motivo.aviso}
+      min={motivo.min}
+      max={motivo.max}
+      resultadoOk={`Exemplo: pedido ${p.id} recusado com motivo da lista; o cliente recebe o texto e o acesso volta. Nada foi enviado. Fica na auditoria.`}
+    />
+  </>
+))}
+<DialogoReauth id="rb-reauth" titulo="Confirme que é você" validade="Vale 5 min" codigoDeExemplo="123456" resultadoSolto="Reautenticado por 5 min (exemplo). Fica na auditoria." />
+
+<script>
+  import { iniciarDialogos } from '../../scripts/equipe/dialogo';
+  import { iniciarReembolsoAcoes } from '../../scripts/equipe/reembolso-acoes';
+  iniciarDialogos();
+  iniciarReembolsoAcoes();
+</script>

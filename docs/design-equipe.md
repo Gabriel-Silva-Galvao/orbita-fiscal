@@ -164,3 +164,15 @@ dashboard coloque o padrão do orbita nessas páginas mas tente deixar mais intu
    **Em aberto com o dono (não alterado):** (a) o teste antigo de `equipe-dev.test.ts` que exige "Suspender conta" e "Mostrar
    inteiro" para o Admin na área Suporte está verde por um aviso com link para a área Admin; proposta: apontá-lo para
    `/equipe/admin/clientes`; (b) `clientes.astro` segue nas listas `LEGADO` de `equipe-estatico.test.ts`; proposta: tirá-lo.
+9. **Tela 7 (Reembolsos) aprovada pelo dono em 05/12/2026** ("Aprovo a tela 7"), com os padrões do plano: D-14 oferta no pop-up do
+   cliente (sem "Fazer oferta" aqui); textos ao cliente marcados "a validar", sem bloquear o desenho; uma pessoa basta para recusar;
+   D-10 recusar só no computador (o botão some abaixo de 700 px; conferido na tela 11). Só Financeiro e Admin abrem; resumo da fila,
+   abas com contagem, filtro rápido, decididos em tabela; aprovar e recusar (4 motivos, "fora do prazo" só depois do 7º dia, nada
+   "por uso") sempre com motivo e reautenticação; "já decidido" e "em andamento" com as ações desligadas. Revisão de segurança
+   (P7-SEC-C5): se o passo seguinte pedido não existe, o diálogo de motivo para em vez de concluir (vale também para Clientes).
+   **Para o PLAN-012** (`AUDIT-PLAN011-P7-security.json`, C7): papel e objeto conferidos no servidor; reautenticação no servidor;
+   motivo interno 3 a 300; motivos numa lista no código (nunca "uso"); "fora do prazo" calculado pela data da compra guardada
+   (America/Sao_Paulo); valor do pagamento guardado e chave de idempotência; 409 por atualização condicional e trava com dono e
+   validade; auditoria na mesma transação, antes do estorno no Asaas; limite por pessoa da equipe.
+   **Em aberto com o dono (não alterado):** no "mesmo CPF/CNPJ" (R-125) aprovar e recusar seguem ligados (o plano pede só o
+   estado); `reembolsos.astro` segue nas listas `LEGADO` de `equipe-estatico.test.ts`.

@@ -1968,3 +1968,147 @@
   border: 1px solid var(--warn);
   border-radius: var(--radius-sm);
 }
+
+/* Tela 7 (PLAN-011): só tokens. Cartão do pedido, faixas de aviso, diálogos de aprovar e recusar. */
+.eq .eq-rb-regra {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-left: 4px solid var(--brand);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+}
+.eq .eq-rb-lista {
+  display: grid;
+  gap: 16px;
+  margin-top: 12px;
+}
+.eq .eq-rb-card {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+}
+.eq .eq-rb-card[hidden] {
+  display: none;
+}
+.eq .eq-rb-card[data-vencido] {
+  border-color: var(--danger);
+}
+.eq .eq-rb-cab {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.eq .eq-rb-valor {
+  font-variant-numeric: tabular-nums;
+}
+.eq .eq-rb-dia {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  justify-items: end;
+  text-align: right;
+}
+.eq .eq-rb-dia-n {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.eq .eq-rb-dia[data-vencido] .eq-rb-dia-n::before {
+  content: '▲ ';
+}
+.eq .eq-rb-faixa {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-left: 4px solid var(--warn);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+}
+.eq .eq-rb-faixa[data-tom='danger'] {
+  border-left-color: var(--danger);
+}
+.eq .eq-rb-sem-auto {
+  color: var(--mute);
+}
+.eq .eq-rb-blocos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 16px;
+}
+.eq .eq-rb-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.eq .eq-rb-acoes .eq-bt[disabled] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.eq .eq-rb-so-pc {
+  display: none;
+  margin: 0;
+}
+@media (max-width: 700px) {
+  .eq .eq-rb-recusar {
+    display: none;
+  }
+  .eq .eq-rb-so-pc {
+    display: block;
+  }
+}
+.eq .eq-chip[aria-pressed='true'] {
+  border: 2px solid var(--ink);
+  font-weight: 700;
+}
+.eq .eq-chip[aria-pressed='true']::before {
+  content: '✓ ';
+}
+.eq .eq-rb-aviso-forte {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-left: 4px solid var(--danger);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+}
+.eq .eq-rb-motivos {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+.eq .eq-rb-motivos legend {
+  padding: 0;
+  font-weight: 600;
+}
+.eq .eq-rb-motivo {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.eq .eq-rb-motivo > span {
+  display: grid;
+  gap: 2px;
+}
+.eq .eq-rb-motivo[data-indisponivel] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+@media (hover: hover) {
+  .eq .eq-rb-motivo:not([data-indisponivel]):hover {
+    border-color: var(--line-strong);
+  }
+}

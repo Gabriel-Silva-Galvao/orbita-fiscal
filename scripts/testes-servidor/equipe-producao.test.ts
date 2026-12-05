@@ -119,6 +119,9 @@ const MARCADORES = [
   // Tela 6 (Clientes): página, cartão, dados por visão e o documento de exemplo (inválido) não vão para o dist/.
   'Helena Barros', 'cli_4d81a2', 'Nada encontrado para esse e-mail', 'eq-cl-busca', 'data-eq-documento', 'documentoInteiro', '123.456.789-00',
   'Teixeira Consultoria', 'Apagar a conta de', 'Mostrar documento inteiro', 'area-admin', 'eq-autorizado', 'Perguntas feitas',
+  // Tela 7 (Reembolsos): página, cartão, diálogos, dados por visão e frases fixas não vão para o dist/.
+  'Marina Costa', 'Paulo Reis', 'Lúcia Ferraz', 'cli_8a41c7', 'eq-rb-', 'data-eq-rb-card', 'rb-reauth', 'motivosRecusa', 'fotoUso',
+  'O uso do plugin é só contexto', 'Sem foto de uso', 'Recusar só no computador', 'Outro pedido com o mesmo CPF/CNPJ', 'O cliente vai ler:',
 ];
 
 function arquivosDe(dir: string): string[] {

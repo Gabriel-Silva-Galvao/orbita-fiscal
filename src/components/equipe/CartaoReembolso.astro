@@ -1,0 +1,145 @@
+---
+/**
+ * Cartão de um pedido de reembolso (PLAN-011, tela 7), só para Financeiro e Admin. O cartão mostra, nesta ordem: quem e quanto
+ * (e-mail MASCARADO), em que dia dos 7 o pedido está e até quando decidir, a faixa de revisão manual (motivo; a outra conta só
+ * por id), o escalonamento quando o prazo venceu, um conflito (409 ou mesmo CPF/CNPJ), o questionário do cliente, a foto de uso
+ * do plugin (ou "sem foto") e os pagamentos (sem QR nem linha digitável). As ações abrem os diálogos de aprovar e recusar.
+ * Não existe "Fazer oferta" aqui. Valores só por `{}` (escapado).
+ */
+import Pilula from './Pilula.astro';
+import Estado from './Estado.astro';
+import TabelaDados from './TabelaDados.astro';
+import { categoriasDe, textoDia } from '../../scripts/equipe/reembolsos';
+
+interface Pedido {
+  id: string;
+  situacao: 'para_decidir' | 'em_analise' | 'decidido';
+  cliente: { nome: string; id: string; emailMascarado: string };
+  plano: string;
+  valor: string;
+  pagoEm: string;
+  pedidoEm: string;
+  diaN: number;
+  prazoTexto: string;
+  vencido: boolean;
+  revisao: { motivo: string; outraConta: string | null } | null;
+  conflito: 'ja_decidido' | 'em_andamento' | 'mesmo_documento' | null;
+  conflitoTexto?: string;
+  questionario: { motivo: string; melhorar: string };
+  fotoUso: { baixou: string; primeira: string; ultima: string; diasDeUso: number; perguntas: number; ias: string } | null;
+  pagamentos: { data: string; valor: string; forma: string; situacao: string }[];
+}
+interface Props {
+  pedido: Pedido;
+  textos: { semAprovacaoAutomatica: string; semFoto: string; escalonamento: string; fraseUso: string; soNoComputador: string };
+  pilulas: Record<string, { rotulo: string; tom: string; forma: string }>;
+}
+const { pedido: p, textos, pilulas } = Astro.props;
+const bloqueado = p.conflito === 'ja_decidido' || p.conflito === 'em_andamento';
+const colunasPagamentos = [
+  { chave: 'data', rotulo: 'Data' },
+  { chave: 'valor', rotulo: 'Valor' },
+  { chave: 'forma', rotulo: 'Forma' },
+  { chave: 'situacao', rotulo: 'Situação' },
+];
+const tituloConflito: Record<string, string> = {
+  ja_decidido: 'Este pedido já foi decidido',
+  em_andamento: 'Outra pessoa está com este pedido',
+  mesmo_documento: 'Outro pedido com o mesmo CPF/CNPJ',
+};
+---
+
+<article
+  class="eq-rb-card"
+  id={`rb-${p.id}`}
+  aria-labelledby={`rb-${p.id}-t`}
+  data-eq-rb-card
+  data-categorias={categoriasDe({ vencido: p.vencido, revisaoManual: p.revisao !== null, conflito: p.conflito })}
+  data-vencido={p.vencido ? '' : undefined}
+>
+  <header class="eq-rb-cab">
+    <div>
+      <h3 id={`rb-${p.id}-t`} class="eq-t-h2">{p.cliente.nome} <span class="eq-nota">· {p.id}</span></h3>
+      <p class="eq-lista-h">
+        <span>Plano {p.plano}</span>
+        <strong class="eq-rb-valor">{p.valor}</strong>
+        <Pilula rotulo={p.situacao === 'em_analise' ? 'Em análise' : 'Para decidir'} tom={p.situacao === 'em_analise' ? 'info' : 'warn'} forma={p.situacao === 'em_analise' ? 'vazado' : 'triangulo'} />
+      </p>
+    </div>
+    <p class="eq-rb-dia" data-vencido={p.vencido ? '' : undefined}>
+      <span class="eq-rb-dia-n">{textoDia(p.diaN)}</span>
+      <span class="eq-nota">{p.prazoTexto}</span>
+    </p>
+  </header>
+
+  <dl class="eq-ficha eq-rb-ids">
+    <dt>E-mail (mascarado)</dt>
+    <dd><span class="eq-mono eq-livre">{p.cliente.emailMascarado}</span></dd>
+    <dt>Id do cliente</dt>
+    <dd><span class="eq-mono">{p.cliente.id}</span></dd>
+    <dt>Pago em</dt>
+    <dd>{p.pagoEm}</dd>
+    <dt>Pedido em</dt>
+    <dd>{p.pedidoEm}</dd>
+  </dl>
+
+  {p.revisao && (
+    <p class="eq-rb-faixa" data-tom="warn" data-eq-rb-revisao>
+      <strong>Revisão manual.</strong> <span class="eq-livre">{p.revisao.motivo}</span>
+      {p.revisao.outraConta && <span> Outra conta: <span class="eq-mono">{p.revisao.outraConta}</span> (só o id; abra pela busca de Clientes).</span>}
+      <span class="eq-rb-sem-auto"> {textos.semAprovacaoAutomatica}</span>
+    </p>
+  )}
+  {p.vencido && (
+    <p class="eq-rb-faixa" data-tom="danger" role="alert" data-eq-rb-escalonamento>
+      <strong>Escalonar.</strong> {textos.escalonamento}
+    </p>
+  )}
+  {p.conflito && (
+    <Estado id={`rb-${p.id}-conf`} tipo="conflito" titulo={tituloConflito[p.conflito]} texto={p.conflitoTexto ?? 'Existe outro pedido com o mesmo CPF/CNPJ em outra conta. Confira antes de estornar; a outra conta aparece só pelo id na faixa de revisão.'} codigo={p.conflito} />
+  )}
+
+  <div class="eq-rb-blocos">
+    <section aria-labelledby={`rb-${p.id}-q`}>
+      <h4 id={`rb-${p.id}-q`} class="eq-fc-sub">Questionário do cliente</h4>
+      <dl class="eq-ficha">
+        <dt>Motivo</dt>
+        <dd><span class="eq-livre">{p.questionario.motivo || 'Não respondeu'}</span></dd>
+        <dt>O que melhorar</dt>
+        <dd><span class="eq-livre">{p.questionario.melhorar || '—'}</span></dd>
+      </dl>
+    </section>
+    <section aria-labelledby={`rb-${p.id}-u`}>
+      <h4 id={`rb-${p.id}-u`} class="eq-fc-sub">Uso do plugin (foto no pedido)</h4>
+      {p.fotoUso ? (
+        <dl class="eq-ficha">
+          <dt>Baixou</dt>
+          <dd>{p.fotoUso.baixou}</dd>
+          <dt>Primeira e última conexão</dt>
+          <dd>{p.fotoUso.primeira} a {p.fotoUso.ultima}</dd>
+          <dt>Dias de uso</dt>
+          <dd>{p.fotoUso.diasDeUso}</dd>
+          <dt>Perguntas feitas</dt>
+          <dd>{p.fotoUso.perguntas} · {p.fotoUso.ias}</dd>
+        </dl>
+      ) : (
+        <p class="eq-nota">{textos.semFoto}</p>
+      )}
+      <p class="eq-nota">{textos.fraseUso}</p>
+    </section>
+  </div>
+
+  {p.pagamentos.length > 0 && (
+    <details class="eq-fc-secao" data-eq-secao>
+      <summary>Pagamentos ({p.pagamentos.length})</summary>
+      <TabelaDados id={`rb-${p.id}-pag`} legenda={`Pagamentos do pedido ${p.id}`} colunas={colunasPagamentos} linhas={p.pagamentos} pilulas={pilulas} />
+    </details>
+  )}
+
+  <footer class="eq-rb-acoes">
+    <button type="button" class="eq-bt principal" data-eq-abrir={`rb-ap-${p.id}`} disabled={bloqueado} aria-label={`Aprovar e estornar o pedido ${p.id}`}>Aprovar e estornar</button>
+    <button type="button" class="eq-bt perigo eq-rb-recusar" data-eq-abrir={`rb-rec-${p.id}`} disabled={bloqueado} aria-label={`Recusar o pedido ${p.id}`}>Recusar</button>
+    <p class="eq-nota eq-rb-so-pc">{textos.soNoComputador}</p>
+    {bloqueado && <p class="eq-nota">As ações ficam desligadas enquanto o conflito durar.</p>}
+  </footer>
+</article>

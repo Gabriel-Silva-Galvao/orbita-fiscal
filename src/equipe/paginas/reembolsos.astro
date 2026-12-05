@@ -1,40 +1,25 @@
 ---
-/** Pedidos de reembolso (docs/suporte-e-admin.md, seção 8): Financeiro e Admin. Dados de exemplo. */
+/**
+ * Reembolsos, área Suporte (PLAN-011, tela 7): Financeiro e Admin decidem; o Suporte não abre (a moldura mostra "Seu papel não
+ * abre esta tela" e este corpo nem renderiza). Só no `astro dev`, dados de exemplo.
+ *
+ * - O JSON da visão é o ÚNICO carregado, e só dentro do `ReembolsosTela`: `area-suporte/<visao>/reembolsos.json` (não existe
+ *   arquivo do Suporte). Os conflitos (409) e o "mesmo CPF/CNPJ" são pedidos de exemplo; a página não lê `?estado=`.
+ * - Aprovar e recusar pedem motivo e reautenticação. Nada é estornado. Não existe "Fazer oferta" (D-14, padrão).
+ */
 import Equipe from '../../layouts/Equipe.astro';
-import { reembolsos } from '../../data/equipe-exemplo';
+import ReembolsosTela from '../../components/equipe/ReembolsosTela.astro';
 export const prerender = false;
 ---
 
 <Equipe
   titulo="Pedidos de reembolso"
   decidir={[
-    'Prazo de análise: 2 dias úteis, com aprovação automática depois? (seção 8)',
-    'Motivos de recusa: fora do prazo, pagamento não identificado, pedido repetido, indício de fraude. Falta algum?',
-    'A oferta de retenção (ex.: um mês com desconto) entra aqui ou no pop-up do cliente?',
-    'Texto validado pelo jurídico: no prazo de 7 dias o reembolso é direito do cliente (CDC, art. 49).',
+    'D-14, oferta de retenção: padrão é o pop-up do cliente, sem botão de oferta nesta tela. Confirma?',
+    'Texto validado pelo jurídico: no prazo de 7 dias o reembolso é direito do cliente (CDC, art. 49). Padrão: não bloqueia o desenho; os textos ao cliente ficam marcados "a validar".',
+    'Uma ou duas pessoas para recusar? Padrão: uma, com motivo da lista e reautenticação.',
+    'D-10: recusar só no computador? Padrão: sim, no celular só se aprova (usado na tela 11).',
   ]}
 >
-  {reembolsos.map((r) => (
-    <section class="cx" aria-labelledby={`r-${r.id}`}>
-      <h2 id={`r-${r.id}`}>{r.id} · {r.cliente} · {r.plano} · {r.valor}</h2>
-      <p class="nota">Pago em {r.pago} · pedido em {r.pedido} · decidir {r.prazo} · <span class="pilula alerta">Em análise</span></p>
-      <div class="grade">
-        <dl class="kv">
-          <dt>Motivo</dt><dd>{r.motivo || 'Não respondeu'}</dd>
-          <dt>O que melhorar</dt><dd>{r.melhorar || '—'}</dd>
-        </dl>
-        <dl class="kv">
-          <dt>Baixou o plugin</dt><dd>{r.uso.baixou}</dd>
-          <dt>Uso</dt><dd>{r.uso.primeira} a {r.uso.ultima} ({r.uso.dias} dias)</dd>
-          <dt>Perguntas</dt><dd>{r.uso.perguntas} · {r.uso.ias}</dd>
-        </dl>
-      </div>
-      <div class="acoes">
-        <button class="bt principal" type="button" disabled>Aprovar e estornar</button>
-        <button class="bt" type="button" disabled>Recusar (motivo da lista)</button>
-        <button class="bt" type="button" disabled>Fazer oferta</button>
-      </div>
-      <p class="nota">Aprovar e recusar pedem a senha de novo e ficam na auditoria. O uso do plugin é só contexto: não é motivo para recusar dentro dos 7 dias.</p>
-    </section>
-  ))}
+  <ReembolsosTela />
 </Equipe>

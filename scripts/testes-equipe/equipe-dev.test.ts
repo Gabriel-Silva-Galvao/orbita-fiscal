@@ -1016,3 +1016,103 @@ test('clientes: o HTML das duas áreas não tem script inline nosso nem rede; a 
     assert.equal((h.match(/role="search"/g) ?? []).length, 2, 'a barra e a tela têm uma busca cada');
   }
 });
+
+// ---- Tela 7: Reembolsos (PLAN-011) -----------------------------------------------------------------------------------
+
+test('reembolsos (tela 7): o Suporte não abre e nenhum pedaço da tela nem dos dados vai no HTML', async () => {
+  const h = await htmlL('/equipe/reembolsos?como=suporte');
+  assert.ok(h.includes('Seu papel não abre esta tela'));
+  for (const s of ['data-eq-rb-card', 'rb-reauth', 'Marina Costa', 'Paulo Reis', 'R-121', 'ma***@exemplo', 'O uso do plugin é só contexto', 'Para decidir (', 'cli_8a41c7', 'fotoUso']) {
+    assert.ok(!h.includes(s), `suporte vê ${s}`);
+  }
+  // Visão desconhecida cai no Suporte (menor privilégio).
+  assert.ok(!(await htmlL('/equipe/reembolsos?como=lixo')).includes('Marina Costa'));
+});
+
+test('reembolsos (tela 7): Financeiro e Admin veem a fila com abas, números e cartões; a visão não muda o recorte', async () => {
+  for (const v of ['financeiro', 'admin']) {
+    const h = await htmlL(`/equipe/reembolsos?como=${v}`);
+    for (const s of ['Para decidir (5)', 'Em análise (1)', 'Decididos (3)', 'Resumo da fila', 'Prazo vencido', 'Marina Costa', 'R-117', 'Paulo Reis', 'Lúcia Ferraz']) assert.ok(h.includes(s), `${v}: falta ${s}`);
+    assert.ok(h.includes('O uso do plugin é só contexto: não é motivo para recusar dentro dos 7 dias.'), v);
+    assert.match(h, /role="tab"[^>]*id="rb-a-decidir"/);
+    for (const id of ['rb-p-decidir', 'rb-p-analise', 'rb-p-decididos']) assert.ok(h.includes(`id="${id}"`), id);
+    // Lista de decididos: ordenável e com filtro rápido.
+    assert.match(h, /id="rb-tab-decididos"[^>]*data-eq-ordenavel/);
+    assert.ok(h.includes('Filtrar nesta lista'));
+    // E-mail só mascarado, domínio de exemplo.
+    for (const e of h.match(/[\w.+*-]+@[\w.-]+\.[A-Za-z]{2,}/g) ?? []) assert.match(e, /@exemplo\.com\.br$/, e);
+    assert.ok(h.includes('ma***@exemplo.com.br'));
+    assert.ok(!/helena\.barros@/.test(h));
+  }
+});
+
+test('reembolsos (tela 7): cartão com dia N de 7, prazo, revisão manual, sem aprovação automática, escalonamento e foto de uso', async () => {
+  const h = await htmlL('/equipe/reembolsos?como=financeiro');
+  const card = (id: string) => h.match(new RegExp(`<article[^>]*id="rb-${id}"[\\s\\S]*?</article>`))?.[0] ?? '';
+  const r117 = card('R-117');
+  assert.ok(r117.includes('dia 3 de 7') && r117.includes('Decidir até segunda, 07/12'));
+  assert.match(r117, /data-eq-rb-revisao/);
+  assert.match(r117, /Revisão manual\.<\/strong>[\s\S]*Outra conta: <span class="eq-mono">cli_5e02b9<\/span>/);
+  assert.match(r117, /Sem aprovação automática/);
+  assert.ok(r117.includes('Perguntas feitas') && r117.includes('Dias de uso') && r117.includes('A resposta veio incompleta'));
+  assert.ok(!/data-eq-rb-escalonamento/.test(r117));
+  const r121 = card('R-121');
+  assert.match(r121, /data-eq-rb-escalonamento/);
+  assert.ok(r121.includes('Prazo de análise vencido') && r121.includes('Prazo vencido na quinta'));
+  assert.ok(r121.includes('Não respondeu'));
+  assert.ok(card('R-124').includes('Sem foto de uso (reembolso feito no Asaas)'));
+  // O vencido vem primeiro na fila.
+  assert.ok(h.indexOf('id="rb-R-121"') < h.indexOf('id="rb-R-117"'));
+});
+
+test('reembolsos (tela 7): conflitos 409 e "mesmo CPF/CNPJ" aparecem como estados; nos 409 as ações ficam desligadas', async () => {
+  const h = await htmlL('/equipe/reembolsos?como=admin');
+  const card = (id: string) => h.match(new RegExp(`<article[^>]*id="rb-${id}"[\\s\\S]*?</article>`))?.[0] ?? '';
+  const ja = card('R-126');
+  assert.match(ja, /data-tipo="conflito"/);
+  assert.ok(ja.includes('Este pedido já foi decidido') && ja.includes('ja_decidido'));
+  assert.equal((ja.match(/<button[^>]*data-eq-abrir=[^>]*\bdisabled\b/g) ?? []).length, 2);
+  const em = card('R-119');
+  assert.ok(em.includes('Outra pessoa está com este pedido') && em.includes('em_andamento'));
+  assert.equal((em.match(/<button[^>]*data-eq-abrir=[^>]*\bdisabled\b/g) ?? []).length, 2);
+  const cpf = card('R-125');
+  assert.ok(cpf.includes('Outro pedido com o mesmo CPF/CNPJ') && cpf.includes('mesmo_documento'));
+  assert.ok(cpf.includes('cli_70be12'), 'a outra conta só pelo id');
+  assert.ok(!cpf.includes('Gustavo') && !/\bnome\b/.test(cpf.slice(cpf.indexOf('cli_70be12'), cpf.indexOf('cli_70be12') + 60)));
+  assert.equal((cpf.match(/<button[^>]*data-eq-abrir=[^>]*\bdisabled\b/g) ?? []).length, 0);
+});
+
+test('reembolsos (tela 7): aprovar e recusar abrem diálogo e, sempre, a reautenticação; recusa com 4 motivos e sem "por uso"', async () => {
+  const h = await htmlL('/equipe/reembolsos?como=financeiro');
+  assert.match(h, /<dialog id="rb-reauth"/);
+  const motivos = h.match(/<dialog [^>]*data-eq-motivo-dlg[^>]*>/g) ?? [];
+  assert.equal(motivos.length, 12, '6 pedidos abertos x (aprovar + recusar)');
+  assert.equal((h.match(/data-eq-motivo data-eq-seguinte="rb-reauth"/g) ?? []).length, 12, 'todo diálogo de decisão encadeia a reautenticação');
+  for (const d of h.match(/<dialog [^>]*>/g) ?? []) assert.match(d, /aria-labelledby=/);
+  const ap = h.match(/<dialog id="rb-ap-R-117"[\s\S]*?<\/dialog>/)?.[0] ?? '';
+  assert.ok(ap.includes('Vai estornar') && ap.includes('R$ 79,00') && ap.includes('Não dá para desfazer'));
+  const rec = h.match(/<dialog id="rb-rec-R-117"[\s\S]*?<\/dialog>/)?.[0] ?? '';
+  assert.equal((rec.match(/type="radio"/g) ?? []).length, 4);
+  for (const m of ['Fora do prazo de 7 dias', 'Pagamento não identificado', 'Pedido repetido', 'Indício de fraude']) assert.ok(rec.includes(m), m);
+  assert.ok(rec.includes('O cliente vai ler:') && rec.includes('a validar'));
+  assert.match(rec, /value="prazo"[^>]*disabled/, 'dentro dos 7 dias "fora do prazo" não vale');
+  assert.doesNotMatch(rec, /value="(?:pagamento|repetido|fraude)"[^>]*disabled/);
+  assert.match(rec, /data-eq-rb-recusa/);
+  assert.ok(!/por uso|usou demais/i.test(rec));
+  assert.ok(!h.includes('Fazer oferta'));
+  assert.ok(h.includes('Esta tela não tem botão de oferta'));
+});
+
+test('reembolsos (tela 7): ?estado= é ignorado; sem script inline nosso, sem rede, sem QR nem linha digitável', async () => {
+  const normal = await htmlL('/equipe/reembolsos?como=admin');
+  for (const lixo of ['erro', 'vazio', 'conflito', '__proto__']) {
+    const h = await htmlL(`/equipe/reembolsos?como=admin&estado=${lixo}`);
+    assert.equal((h.match(/data-eq-rb-card/g) ?? []).length, (normal.match(/data-eq-rb-card/g) ?? []).length, lixo);
+  }
+  const inline = [...normal.matchAll(/<script(?![^>]*\bsrc=)(?![^>]*type="module")[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  for (const s of inline) assert.ok(!/eq-|reembols|pedido/.test(s), 'script inline nosso');
+  assert.ok(!/\/equipe\/v1\//.test(normal));
+  assert.ok(!/\bQR\b|linha digit|código de barras/i.test(mainDe(normal)));
+  // O link da tela de Chamados continua funcionando.
+  assert.equal((await pegar('/equipe/reembolsos?como=financeiro')).status, 200);
+});

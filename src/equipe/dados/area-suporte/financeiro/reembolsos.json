@@ -1,0 +1,383 @@
+{
+  "aviso": "Dados fictícios para a revisão visual. Nomes, e-mails (@exemplo.com.br) e ids não pertencem a ninguém. Nada é estornado nem recusado de verdade.",
+  "textos": {
+    "fraseUso": "O uso do plugin é só contexto: não é motivo para recusar dentro dos 7 dias.",
+    "semAprovacaoAutomatica": "Sem aprovação automática: este pedido só sai da fila quando uma pessoa decide.",
+    "semFoto": "Sem foto de uso (reembolso feito no Asaas).",
+    "escalonamento": "Prazo de análise vencido. Avise o Admin agora; o pedido não será aprovado sozinho.",
+    "aValidar": "Textos para o cliente marcados \"a validar\" esperam a revisão do jurídico; o desenho não depende dela.",
+    "oferta": "A oferta de retenção fica no pop-up do cliente. Esta tela não tem botão de oferta.",
+    "soNoComputador": "Recusar só no computador (a confirmar).",
+    "aprovar": "Aprovar estorna o valor pelo Asaas, cancela a assinatura e avisa o cliente por e-mail. Não dá para desfazer.",
+    "recusar": "Recusar devolve o acesso ao cliente e só vale com um motivo da lista, escrito para ele.",
+    "leitura": "Aprovar e recusar pedem senha e código de novo e entram na auditoria. Neste exemplo, nada é alterado."
+  },
+  "motivosRecusa": [
+    {
+      "id": "prazo",
+      "rotulo": "Fora do prazo de 7 dias",
+      "soDepoisDoDia7": true,
+      "textoCliente": "Seu pedido chegou depois dos 7 dias da compra, e o reembolso sem motivo vale só dentro desse prazo. Sua assinatura continua ativa. (Texto a validar.)"
+    },
+    {
+      "id": "pagamento",
+      "rotulo": "Pagamento não identificado",
+      "textoCliente": "Não encontramos o pagamento que você citou. Responda este e-mail com o comprovante e analisamos de novo. Seu acesso foi liberado. (Texto a validar.)"
+    },
+    {
+      "id": "repetido",
+      "rotulo": "Pedido repetido",
+      "textoCliente": "Já existe um pedido de reembolso seu para esta mesma compra, e ele já foi decidido. Seu acesso foi liberado. (Texto a validar.)"
+    },
+    {
+      "id": "fraude",
+      "rotulo": "Indício de fraude",
+      "textoCliente": "Não conseguimos confirmar a compra com os dados da conta. Seu acesso foi liberado e você pode falar com a equipe respondendo este e-mail. (Texto a validar.)"
+    }
+  ],
+  "pedidos": [
+    {
+      "id": "R-117",
+      "situacao": "para_decidir",
+      "cliente": {
+        "nome": "Marina Costa",
+        "id": "cli_8a41c7",
+        "emailMascarado": "ma***@exemplo.com.br"
+      },
+      "plano": "Prata",
+      "valor": "R$ 79,00",
+      "pagoEm": "02/12/2026",
+      "pedidoEm": "03/12/2026, 09h14",
+      "pedidoEmIso": "2026-12-03",
+      "diaN": 3,
+      "prazoTexto": "Decidir até segunda, 07/12, às 09h",
+      "vencido": false,
+      "revisao": {
+        "motivo": "Outra conta usou a mesma forma de pagamento neste mês.",
+        "outraConta": "cli_5e02b9"
+      },
+      "conflito": null,
+      "questionario": {
+        "motivo": "A resposta veio incompleta para o meu caso de ITCMD.",
+        "melhorar": "Mais exemplos de acórdãos recentes."
+      },
+      "fotoUso": {
+        "baixou": "Sim, 2 vezes",
+        "primeira": "02/12/2026",
+        "ultima": "03/12/2026",
+        "diasDeUso": 2,
+        "perguntas": 14,
+        "ias": "Claude 9, ChatGPT 5"
+      },
+      "pagamentos": [
+        {
+          "data": "02/12/2026",
+          "valor": "R$ 79,00",
+          "forma": "Cartão",
+          "situacao": "Pago"
+        }
+      ]
+    },
+    {
+      "id": "R-121",
+      "situacao": "para_decidir",
+      "cliente": {
+        "nome": "Paulo Reis",
+        "id": "cli_2d7f90",
+        "emailMascarado": "pa***@exemplo.com.br"
+      },
+      "plano": "Ouro",
+      "valor": "R$ 149,00",
+      "pagoEm": "29/11/2026",
+      "pedidoEm": "02/12/2026, 16h40",
+      "pedidoEmIso": "2026-12-02",
+      "diaN": 6,
+      "prazoTexto": "Prazo vencido na quinta, 03/12, às 16h40",
+      "vencido": true,
+      "revisao": {
+        "motivo": "O valor está acima do que a conta costuma pagar.",
+        "outraConta": null
+      },
+      "conflito": null,
+      "questionario": {
+        "motivo": "",
+        "melhorar": ""
+      },
+      "fotoUso": {
+        "baixou": "Sim, 5 vezes",
+        "primeira": "29/11/2026",
+        "ultima": "02/12/2026",
+        "diasDeUso": 4,
+        "perguntas": 63,
+        "ias": "Claude 40, Copilot 23"
+      },
+      "pagamentos": [
+        {
+          "data": "29/11/2026",
+          "valor": "R$ 149,00",
+          "forma": "Pix",
+          "situacao": "Pago"
+        }
+      ]
+    },
+    {
+      "id": "R-124",
+      "situacao": "para_decidir",
+      "cliente": {
+        "nome": "Lúcia Ferraz",
+        "id": "cli_91ab34",
+        "emailMascarado": "lu***@exemplo.com.br"
+      },
+      "plano": "Bronze",
+      "valor": "R$ 39,00",
+      "pagoEm": "04/12/2026",
+      "pedidoEm": "04/12/2026, 18h02",
+      "pedidoEmIso": "2026-12-04",
+      "diaN": 1,
+      "prazoTexto": "Decidir até terça, 08/12, às 18h",
+      "vencido": false,
+      "revisao": {
+        "motivo": "O reembolso foi feito direto no Asaas e a conta ainda está ativa.",
+        "outraConta": null
+      },
+      "conflito": null,
+      "questionario": {
+        "motivo": "Comprei sem querer.",
+        "melhorar": ""
+      },
+      "fotoUso": null,
+      "pagamentos": [
+        {
+          "data": "04/12/2026",
+          "valor": "R$ 39,00",
+          "forma": "Boleto",
+          "situacao": "Pago"
+        }
+      ]
+    },
+    {
+      "id": "R-125",
+      "situacao": "para_decidir",
+      "cliente": {
+        "nome": "Otávio Meireles",
+        "id": "cli_c3306e",
+        "emailMascarado": "ot***@exemplo.com.br"
+      },
+      "plano": "Prata",
+      "valor": "R$ 79,00",
+      "pagoEm": "01/12/2026",
+      "pedidoEm": "04/12/2026, 11h25",
+      "pedidoEmIso": "2026-12-04",
+      "diaN": 4,
+      "prazoTexto": "Decidir até terça, 08/12, às 11h",
+      "vencido": false,
+      "revisao": {
+        "motivo": "Outro pedido com o mesmo CPF/CNPJ em outra conta.",
+        "outraConta": "cli_70be12"
+      },
+      "conflito": "mesmo_documento",
+      "questionario": {
+        "motivo": "Não preciso mais.",
+        "melhorar": "Preço por escritório."
+      },
+      "fotoUso": {
+        "baixou": "Não baixou",
+        "primeira": "—",
+        "ultima": "—",
+        "diasDeUso": 0,
+        "perguntas": 0,
+        "ias": "Nenhuma"
+      },
+      "pagamentos": [
+        {
+          "data": "01/12/2026",
+          "valor": "R$ 79,00",
+          "forma": "Pix",
+          "situacao": "Pago"
+        }
+      ]
+    },
+    {
+      "id": "R-126",
+      "situacao": "para_decidir",
+      "cliente": {
+        "nome": "Rita Nogueira",
+        "id": "cli_f08d55",
+        "emailMascarado": "ri***@exemplo.com.br"
+      },
+      "plano": "Bronze",
+      "valor": "R$ 39,00",
+      "pagoEm": "03/12/2026",
+      "pedidoEm": "04/12/2026, 08h50",
+      "pedidoEmIso": "2026-12-04",
+      "diaN": 2,
+      "prazoTexto": "Decidir até segunda, 07/12, às 08h",
+      "vencido": false,
+      "revisao": {
+        "motivo": "Conta criada há menos de 1 dia.",
+        "outraConta": null
+      },
+      "conflito": "ja_decidido",
+      "conflitoTexto": "Outra pessoa da equipe aprovou este pedido há 2 minutos. Nada mudou aqui.",
+      "questionario": {
+        "motivo": "Mudei de ideia.",
+        "melhorar": ""
+      },
+      "fotoUso": {
+        "baixou": "Sim, 1 vez",
+        "primeira": "03/12/2026",
+        "ultima": "03/12/2026",
+        "diasDeUso": 1,
+        "perguntas": 3,
+        "ias": "ChatGPT 3"
+      },
+      "pagamentos": [
+        {
+          "data": "03/12/2026",
+          "valor": "R$ 39,00",
+          "forma": "Cartão",
+          "situacao": "Pago"
+        }
+      ]
+    },
+    {
+      "id": "R-119",
+      "situacao": "em_analise",
+      "cliente": {
+        "nome": "Gustavo Pimentel",
+        "id": "cli_6b92d0",
+        "emailMascarado": "gu***@exemplo.com.br"
+      },
+      "plano": "Ouro",
+      "valor": "R$ 149,00",
+      "pagoEm": "30/11/2026",
+      "pedidoEm": "03/12/2026, 14h10",
+      "pedidoEmIso": "2026-12-03",
+      "diaN": 5,
+      "prazoTexto": "Decidir até segunda, 07/12, às 14h",
+      "vencido": false,
+      "revisao": {
+        "motivo": "Dois pedidos no mesmo dia, na mesma conta.",
+        "outraConta": null
+      },
+      "conflito": "em_andamento",
+      "conflitoTexto": "Outra pessoa da equipe está com este pedido aberto agora. Espere a decisão dela ou combine antes de decidir.",
+      "questionario": {
+        "motivo": "Faltou a jurisprudência do meu tribunal.",
+        "melhorar": "Mais tribunais regionais."
+      },
+      "fotoUso": {
+        "baixou": "Sim, 3 vezes",
+        "primeira": "30/11/2026",
+        "ultima": "03/12/2026",
+        "diasDeUso": 4,
+        "perguntas": 41,
+        "ias": "Claude 30, Gemini 11"
+      },
+      "pagamentos": [
+        {
+          "data": "30/11/2026",
+          "valor": "R$ 149,00",
+          "forma": "Cartão",
+          "situacao": "Pago"
+        }
+      ]
+    },
+    {
+      "id": "R-110",
+      "situacao": "decidido",
+      "cliente": {
+        "nome": "Cláudia Aguiar",
+        "id": "cli_17ce8a",
+        "emailMascarado": "cl***@exemplo.com.br"
+      },
+      "plano": "Prata",
+      "valor": "R$ 79,00",
+      "pagoEm": "24/11/2026",
+      "pedidoEm": "26/11/2026",
+      "pedidoEmIso": "2026-11-26",
+      "diaN": 2,
+      "prazoTexto": "Decidido dentro do prazo",
+      "vencido": false,
+      "revisao": null,
+      "conflito": null,
+      "questionario": {
+        "motivo": "Não usei.",
+        "melhorar": ""
+      },
+      "fotoUso": null,
+      "pagamentos": [],
+      "decisao": {
+        "resultado": "aprovado",
+        "rotulo": "Aprovado e estornado",
+        "quando": "27/11/2026",
+        "quandoIso": "2026-11-27",
+        "por": "Ana Souza"
+      }
+    },
+    {
+      "id": "R-108",
+      "situacao": "decidido",
+      "cliente": {
+        "nome": "Henrique Salles",
+        "id": "cli_a5d316",
+        "emailMascarado": "he***@exemplo.com.br"
+      },
+      "plano": "Bronze",
+      "valor": "R$ 39,00",
+      "pagoEm": "20/11/2026",
+      "pedidoEm": "25/11/2026",
+      "pedidoEmIso": "2026-11-25",
+      "diaN": 5,
+      "prazoTexto": "Decidido dentro do prazo",
+      "vencido": false,
+      "revisao": null,
+      "conflito": null,
+      "questionario": {
+        "motivo": "",
+        "melhorar": ""
+      },
+      "fotoUso": null,
+      "pagamentos": [],
+      "decisao": {
+        "resultado": "recusado",
+        "rotulo": "Recusado: pagamento não identificado",
+        "quando": "26/11/2026",
+        "quandoIso": "2026-11-26",
+        "por": "Ana Souza"
+      }
+    },
+    {
+      "id": "R-105",
+      "situacao": "decidido",
+      "cliente": {
+        "nome": "Sônia Bastos",
+        "id": "cli_3f4c71",
+        "emailMascarado": "so***@exemplo.com.br"
+      },
+      "plano": "Ouro",
+      "valor": "R$ 149,00",
+      "pagoEm": "15/11/2026",
+      "pedidoEm": "18/11/2026",
+      "pedidoEmIso": "2026-11-18",
+      "diaN": 3,
+      "prazoTexto": "Decidido dentro do prazo",
+      "vencido": false,
+      "revisao": null,
+      "conflito": null,
+      "questionario": {
+        "motivo": "Escolhi o plano errado.",
+        "melhorar": ""
+      },
+      "fotoUso": null,
+      "pagamentos": [],
+      "decisao": {
+        "resultado": "aprovado",
+        "rotulo": "Aprovado e estornado",
+        "quando": "19/11/2026",
+        "quandoIso": "2026-11-19",
+        "por": "Ana Souza"
+      }
+    }
+  ]
+}

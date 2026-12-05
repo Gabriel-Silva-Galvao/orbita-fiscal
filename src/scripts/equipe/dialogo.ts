@@ -107,6 +107,11 @@ function enviarMotivo(form: HTMLFormElement): void {
     abrirDialogo(seguinte, botao);
     return;
   }
+  if (form.dataset.eqSeguinte) {
+    // P7-SEC-C5: pediu um passo seguinte (reautenticação) que não está na página. Para aqui; nunca concluir sem ele.
+    mostrarMensagem(form, campo, 'Não foi possível pedir a confirmação. Recarregue a página.');
+    return;
+  }
   if (dialogo) {
     // Sem reautenticação depois: a ação de exemplo termina aqui (resultado na página e aviso para quem escuta).
     const area = dialogo.querySelector<HTMLTextAreaElement>('textarea');
