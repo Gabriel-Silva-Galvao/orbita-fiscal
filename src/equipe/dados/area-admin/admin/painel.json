@@ -1,0 +1,64 @@
+{
+  "fuso": "America/Sao_Paulo",
+  "textos": {
+    "leitura": "Só números somados. Nenhum nome, e-mail, endereço de rede ou página visitada entra nesta tela.",
+    "fuso": "Todos os horários desta tela seguem o fuso America/Sao_Paulo.",
+    "expediente": "Horário de atendimento (padrão a confirmar): 9h às 18h, em dias úteis.",
+    "pendente": "a definir",
+    "semFonte": "Este número ainda não tem fonte de dados. Em vez de inventar um valor, a tela mostra \"a definir\" até o dono decidir de onde ele vem.",
+    "pluginAtivo": "Plugin ativo (padrão a confirmar): cliente que conectou o plugin pelo menos uma vez nos últimos 7 dias.",
+    "listaNominal": "A lista de quem está online não existe neste exemplo. Na tela real, ela pede motivo e nova confirmação de identidade, e cada abertura fica na auditoria.",
+    "resultadoLista": "Exemplo: motivo e confirmação aceitos, mas o exemplo não tem lista de quem está online. Na tela real a lista abriria aqui e a abertura ficaria na auditoria."
+  },
+  "numeros": [
+    {
+      "id": "online",
+      "rotulo": "Online agora",
+      "valor": "12",
+      "definicao": "Pessoas com atividade no site ou no plugin nos últimos 5 minutos. Conta somada, sem identificar ninguém.",
+      "periodo": "Agora (últimos 5 minutos)"
+    },
+    {
+      "id": "reembolsosValor",
+      "rotulo": "Reembolsos com valor",
+      "valor": "R$ 316,00",
+      "definicao": "Soma do valor dos reembolsos aprovados e estornados no mês corrente. Pedidos recusados ou ainda em análise não entram.",
+      "periodo": "Mês corrente"
+    },
+    {
+      "id": "receitaMes",
+      "rotulo": "Receita do mês",
+      "definicao": "Soma dos pagamentos confirmados no mês (a receita do mês), descontados os estornos. Ainda sem fonte definida.",
+      "periodo": "Mês corrente"
+    },
+    {
+      "id": "assinantes",
+      "rotulo": "Assinantes ativos",
+      "definicao": "Contas com assinatura paga e dentro do prazo, por plano. Ainda sem fonte definida.",
+      "periodo": "Hoje"
+    },
+    {
+      "id": "novosCancelados",
+      "rotulo": "Novos e cancelados",
+      "definicao": "Assinaturas criadas e assinaturas canceladas no mês. Ainda sem fonte definida.",
+      "periodo": "Mês corrente"
+    },
+    {
+      "id": "pluginAtivo",
+      "rotulo": "Plugin ativo",
+      "definicao": "Contas com pelo menos uma conexão do plugin nos últimos 7 dias. Ainda sem fonte definida.",
+      "periodo": "Últimos 7 dias"
+    }
+  ],
+  "online": {
+    "agora": 12,
+    "horas": {
+      "rotulos": ["15h", "16h", "17h", "18h", "19h", "20h", "21h", "22h", "23h", "0h", "1h", "2h", "3h", "4h", "5h", "6h", "7h", "8h", "9h", "10h", "11h", "12h", "13h", "14h"],
+      "valores": [14, 15, 12, 9, 7, 6, 5, 3, 2, 1, 1, 0, 0, 1, 2, 4, 6, 9, 13, 16, 18, 12, 15, 12]
+    },
+    "dias": {
+      "rotulos": ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"],
+      "valores": [6, 21, 24, 19, 26, 22, 8]
+    }
+  }
+}

@@ -19,8 +19,10 @@ interface Props {
   apoio?: string;
   /** Mostra no eixo só 1 rótulo a cada N categorias (gráfico com muitos dias); a tabela alternativa traz todos. */
   passoRotulo?: number;
+  /** Resumo em texto para leitor de tela (pico, valor atual). Com ele o desenho ganha `role="img"` e esse texto. */
+  resumo?: string;
 }
-const { titulo, categorias, series, apoio, passoRotulo = 1 } = Astro.props;
+const { titulo, categorias, series, apoio, passoRotulo = 1, resumo } = Astro.props;
 const passo = Math.max(1, Math.floor(passoRotulo));
 const L = 640;
 const A = 260;
@@ -54,7 +56,7 @@ const chave = (k: number) => (nS === 1 ? 'unica' : String(Math.min(k, 7)));
     role="group"
     aria-label={`${titulo}: ${categorias.length} categorias${nS > 1 ? ` e ${nS} séries` : ''}. Use as setas para ver cada valor.`}
   >
-    <svg viewBox={`0 0 ${L} ${A}`} aria-hidden="true" focusable="false">
+    <svg viewBox={`0 0 ${L} ${A}`} role={resumo ? 'img' : undefined} aria-label={resumo} aria-hidden={resumo ? undefined : 'true'} focusable="false">
       {eixo.ticks.map((t) => (
         <>
           <line class="eq-grade-h" x1={mEsq} x2={L - mDir} y1={yDe(t)} y2={yDe(t)} />

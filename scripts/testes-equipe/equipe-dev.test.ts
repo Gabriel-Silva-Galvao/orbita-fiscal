@@ -1116,3 +1116,40 @@ test('reembolsos (tela 7): ?estado= é ignorado; sem script inline nosso, sem re
   // O link da tela de Chamados continua funcionando.
   assert.equal((await pegar('/equipe/reembolsos?como=financeiro')).status, 200);
 });
+
+// ---- Tela 8: Painel ----------------------------------------------------------------------------------------------------
+
+const MARCAS_PAINEL = ['data-eq-pn-numeros', 'data-eq-pn-online', 'pn-dlg-online', 'pn-reauth', 'Online nas últimas 24 h', 'a definir'];
+
+test('painel (tela 8): o admin vê números com definição, "a definir" nos sem fonte e o gráfico com resumo e tabela', async () => {
+  const h = await htmlL('/equipe/admin/painel?como=admin');
+  const m = mainDe(h);
+  for (const s of MARCAS_PAINEL) assert.ok(m.includes(s), s);
+  assert.equal((m.match(/data-eq-pn-num="/g) ?? []).length, 6);
+  assert.equal((m.match(/data-estado="a-definir"/g) ?? []).length, 4, '4 números sem fonte');
+  assert.equal((m.match(/data-estado="valor"/g) ?? []).length, 2, 'só online e reembolsos com valor');
+  assert.equal((m.match(/data-eq-pn-definicao/g) ?? []).length, 6, 'toda definição escrita');
+  assert.ok(m.includes('America/Sao_Paulo') && m.includes('9h às 18h'));
+  assert.match(m, /<svg[^>]*role="img"[^>]*aria-label="Pessoas online por hora nas últimas 24 horas[^"]*Pico de 18 às 11h/);
+  assert.ok(m.includes('Ver como tabela'));
+  assert.ok(m.includes('receita do mês') || m.toLowerCase().includes('receita do mês'));
+});
+
+test('painel (tela 8): sem lista nominal; "Quem está online" abre motivo e depois a reautenticação fixa', async () => {
+  const h = await htmlL('/equipe/admin/painel?como=admin');
+  assert.match(h, /<button[^>]*data-eq-abrir="pn-dlg-online"[^>]*>Quem está online<\/button>/);
+  assert.match(h, /<dialog id="pn-reauth"/);
+  assert.equal((h.match(/data-eq-motivo data-eq-seguinte="pn-reauth"/g) ?? []).length, 1);
+  assert.ok(h.includes('o exemplo não tem lista de quem está online'));
+  assert.ok(!/@orbita|exemplo\.com\.br|Marina Lopes|Helena Barros/.test(mainDe(h)), 'nenhum nome nem e-mail');
+  assert.ok(!/\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/.test(mainDe(h)), 'nenhum IP');
+  assert.ok(!/\/equipe\/v1\//.test(h));
+});
+
+test('painel (tela 8): suporte, financeiro e visão inválida não abrem e não recebem nada da tela', async () => {
+  for (const como of ['suporte', 'financeiro', 'lixo']) {
+    const h = await htmlL(`/equipe/admin/painel?como=${como}`);
+    assert.ok(h.includes('Seu papel não abre esta tela'), como);
+    for (const s of [...MARCAS_PAINEL, 'Quem está online', 'receita do mês', 'America/Sao_Paulo', 'Online agora']) assert.ok(!h.includes(s), `${como} vazou "${s}"`);
+  }
+});

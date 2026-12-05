@@ -17,7 +17,7 @@ const TODOS = [...VISOES.map((v) => ({ nome: `area-suporte/${v}`, d: suporteJson
 // ---- Dados -----------------------------------------------------------------------------------------------------------
 
 test('tela 6: área Admin tem um único JSON e a lista é fechada (adicionar item exige editar este teste)', () => {
-  assert.deepEqual(listar('src/equipe/dados/area-admin'), ['src/equipe/dados/area-admin/admin/clientes.json']);
+  assert.deepEqual(listar('src/equipe/dados/area-admin'), ['src/equipe/dados/area-admin/admin/clientes.json', 'src/equipe/dados/area-admin/admin/painel.json']);
 });
 
 test('tela 6: área Suporte tem um clientes.json por visão', () => {

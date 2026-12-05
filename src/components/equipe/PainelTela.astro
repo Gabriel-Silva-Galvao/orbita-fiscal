@@ -1,0 +1,122 @@
+---
+/**
+ * Corpo da tela de Painel da área Admin (PLAN-011, tela 8). Dados de exemplo, só no `astro dev`.
+ *
+ * - Só a visão `admin` carrega o JSON (`area-admin/admin/painel.json`); para as outras a moldura nem renderiza este conteúdo
+ *   ("Seu papel não abre esta tela") e nada daqui é lido.
+ * - Só números somados. Cada número tem definição e período por escrito. Sem fonte (D-13), aparece a pílula "a definir", nunca um
+ *   valor inventado.
+ * - Online: gráfico com resumo em texto, "Ver como tabela" e abas 24 h / 7 dias.
+ * - "Quem está online" abre motivo e, SEMPRE, a reautenticação (`pn-reauth`, escrita aqui, sem depender de dado). O exemplo não
+ *   tem a lista nominal.
+ */
+import Abas from './Abas.astro';
+import GraficoBarras from './GraficoBarras.astro';
+import Pilula from './Pilula.astro';
+import DialogoMotivo from './DialogoMotivo.astro';
+import DialogoReauth from './DialogoReauth.astro';
+import { visaoDe } from '../../scripts/equipe/visao';
+import vocabulario from '../../equipe/dados/componentes.json';
+
+interface Numero {
+  id: string;
+  rotulo: string;
+  valor?: string;
+  definicao: string;
+  periodo: string;
+}
+interface Serie {
+  rotulos: string[];
+  valores: number[];
+}
+interface Dados {
+  fuso: string;
+  textos: Record<'leitura' | 'fuso' | 'expediente' | 'pendente' | 'semFonte' | 'pluginAtivo' | 'listaNominal' | 'resultadoLista', string>;
+  numeros: Numero[];
+  online: { agora: number; horas: Serie; dias: Serie };
+}
+const visao = visaoDe((Astro.locals as Record<string, unknown>).visaoEquipe);
+const arquivos = import.meta.glob('../../equipe/dados/area-admin/admin/painel.json', { import: 'default' });
+const carregar = visao === 'admin' ? arquivos['../../equipe/dados/area-admin/admin/painel.json'] : undefined;
+if (!carregar) throw new Error('Sem dados do painel para esta visão.');
+const dados = (await (carregar as () => Promise<Dados>)()) as Dados;
+
+const motivo = vocabulario.motivo;
+const { horas, dias, agora } = dados.online;
+const fmt = (v: number) => v.toLocaleString('pt-BR');
+const pico = (s: Serie) => {
+  const i = s.valores.indexOf(Math.max(...s.valores));
+  return { rotulo: s.rotulos[i] ?? '', valor: s.valores[i] ?? 0 };
+};
+const p24 = pico(horas);
+const p7 = pico(dias);
+const resumo24 = `Pessoas online por hora nas últimas 24 horas (${dados.fuso}). Pico de ${fmt(p24.valor)} às ${p24.rotulo}. Agora, ${fmt(agora)} online, na barra mais à direita.`;
+const resumo7 = `Pico de pessoas online por dia nos últimos 7 dias (${dados.fuso}). Maior pico: ${fmt(p7.valor)}, em ${p7.rotulo}. O último dia é hoje.`;
+const abas = [
+  { id: 'h24', rotulo: 'Últimas 24 h' },
+  { id: 'd7', rotulo: '7 dias' },
+];
+---
+
+<section class="eq-bloco" aria-labelledby="pn-num-t">
+  <h2 id="pn-num-t">Números</h2>
+  <p class="eq-nota">{dados.textos.leitura}</p>
+  <div class="eq-kpis" data-eq-pn-numeros>
+    {dados.numeros.map((n) => (
+      <article class="eq-kpi eq-pn-num" id={`pn-num-${n.id}`} data-eq-pn-num={n.id} data-estado={n.valor ? 'valor' : 'a-definir'}>
+        <p class="eq-kpi-rotulo">{n.rotulo}</p>
+        {n.valor ? <p class="eq-kpi-valor">{n.valor}</p> : <p class="eq-pn-pendente"><Pilula rotulo={dados.textos.pendente} tom="neutro" forma="vazado" /></p>}
+        <p class="eq-nota" data-eq-pn-definicao>{n.definicao}</p>
+        <p class="eq-nota eq-pn-periodo"><span>Período:</span> {n.periodo}</p>
+      </article>
+    ))}
+  </div>
+  <p class="eq-nota">{dados.textos.semFonte}</p>
+  <p class="eq-nota" data-eq-pn-fuso>{dados.textos.fuso} {dados.textos.expediente}</p>
+  <p class="eq-nota">{dados.textos.pluginAtivo}</p>
+</section>
+
+<section class="eq-bloco eq-pn-on" aria-labelledby="pn-on-t" data-eq-pn-online>
+  <h2 id="pn-on-t">Online: {fmt(agora)} agora</h2>
+  <Abas grupo="pn" rotulo="Período do gráfico de online" abas={abas}>
+    <div role="tabpanel" id="pn-p-h24" aria-labelledby="pn-a-h24" tabindex="0" class="eq-fc-painel">
+      <p class="eq-nota">{resumo24}</p>
+      <GraficoBarras titulo="Online nas últimas 24 h" categorias={horas.rotulos} series={[{ nome: 'Pessoas online', valores: horas.valores }]} apoio={`Uma barra por hora, fuso ${dados.fuso}.`} passoRotulo={3} resumo={resumo24} />
+    </div>
+    <div role="tabpanel" id="pn-p-d7" aria-labelledby="pn-a-d7" hidden tabindex="0" class="eq-fc-painel">
+      <p class="eq-nota">{resumo7}</p>
+      <GraficoBarras titulo="Online nos últimos 7 dias (pico do dia)" categorias={dias.rotulos} series={[{ nome: 'Pico de pessoas online', valores: dias.valores }]} apoio={`Maior número de pessoas online em cada dia, fuso ${dados.fuso}.`} resumo={resumo7} />
+    </div>
+  </Abas>
+</section>
+
+<section class="eq-bloco" aria-labelledby="pn-lista-t">
+  <h2 id="pn-lista-t">Quem está online</h2>
+  <p class="eq-nota" id="pn-lista-aj">{dados.textos.listaNominal}</p>
+  <button type="button" class="eq-bt" data-eq-abrir="pn-dlg-online" aria-describedby="pn-lista-aj">Quem está online</button>
+  <div class="eq-resultados" aria-live="polite" data-eq-resultados></div>
+  <template data-eq-modelo-resultado>
+    <div class="eq-resultado" data-tom="ok">
+      <p data-eq-resultado-texto></p>
+      <button type="button" class="eq-bt" data-eq-dispensar>Dispensar</button>
+    </div>
+  </template>
+</section>
+
+<DialogoMotivo
+  id="pn-dlg-online"
+  titulo="Ver quem está online"
+  verbo="Continuar"
+  chips={motivo.chips}
+  aviso={motivo.aviso}
+  min={motivo.min}
+  max={motivo.max}
+  seguinte="pn-reauth"
+  resultadoOk={dados.textos.resultadoLista}
+/>
+<DialogoReauth id="pn-reauth" titulo="Confirme que é você" validade="Vale 5 min" codigoDeExemplo="123456" resultadoSolto="Reautenticado por 5 min (exemplo). Fica na auditoria." />
+
+<script>
+  import { iniciarDialogos } from '../../scripts/equipe/dialogo';
+  iniciarDialogos();
+</script>

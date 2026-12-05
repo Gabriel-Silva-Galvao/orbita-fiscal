@@ -2112,3 +2112,18 @@
     border-color: var(--line-strong);
   }
 }
+
+/* Painel da área Admin (tela 8): só tokens */
+.eq .eq-pn-num {
+  grid-template-rows: auto auto 1fr auto;
+}
+.eq .eq-pn-pendente {
+  margin: 0;
+}
+.eq .eq-pn-periodo span {
+  font-weight: 600;
+}
+.eq .eq-pn-on .eq-fc-painel {
+  display: grid;
+  gap: 8px;
+}

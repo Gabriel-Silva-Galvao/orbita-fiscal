@@ -122,6 +122,8 @@ const MARCADORES = [
   // Tela 7 (Reembolsos): página, cartão, diálogos, dados por visão e frases fixas não vão para o dist/.
   'Marina Costa', 'Paulo Reis', 'Lúcia Ferraz', 'cli_8a41c7', 'eq-rb-', 'data-eq-rb-card', 'rb-reauth', 'motivosRecusa', 'fotoUso',
   'O uso do plugin é só contexto', 'Sem foto de uso', 'Recusar só no computador', 'Outro pedido com o mesmo CPF/CNPJ', 'O cliente vai ler:',
+  // Tela 8 (Painel): componente, dados e frases fixas não vão para o dist/.
+  'data-eq-pn-numeros', 'pn-dlg-online', 'Reembolsos com valor', 'Online nas últimas 24 h', 'Pico de pessoas online por dia', 'não tem lista de quem está online',
 ];
 
 function arquivosDe(dir: string): string[] {

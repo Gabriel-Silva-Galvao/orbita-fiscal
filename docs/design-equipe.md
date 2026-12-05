@@ -176,3 +176,13 @@ dashboard coloque o padrão do orbita nessas páginas mas tente deixar mais intu
    validade; auditoria na mesma transação, antes do estorno no Asaas; limite por pessoa da equipe.
    **Em aberto com o dono (não alterado):** no "mesmo CPF/CNPJ" (R-125) aprovar e recusar seguem ligados (o plano pede só o
    estado); `reembolsos.astro` segue nas listas `LEGADO` de `equipe-estatico.test.ts`.
+10. **Tela 8 (Painel) aprovada pelo dono em 05/12/2026** ("Aprovo a tela 8"), com os padrões do plano: D-13 só "online" e
+    "reembolsos com valor" têm número, o resto aparece "a definir" sem valor; "plugin ativo" = conexão do plugin nos últimos 7 dias;
+    D-17 atendimento das 9h às 18h em dias úteis (America/Sao_Paulo). Só números somados; o gráfico de online (24 h e 7 dias) tem
+    resumo em texto (`GraficoBarras` ganhou a prop opcional `resumo`, que dá `role="img"`) e tabela; "Quem está online" pede motivo
+    e reautenticação e, no exemplo, não tem lista. Revisão de segurança (P8-SEC-C8): o cartão de número usa o id `pn-num-…`.
+    **Para o PLAN-015:** papel e área Admin conferidos no servidor a cada pedido; somas no banco, horas em America/Sao_Paulo,
+    número sem fonte sem a chave de valor, `no-store`; a lista nominal com motivo e reautenticação no servidor, linha de auditoria
+    antes de devolver (falha se a auditoria falhar), sem IP, páginas nem navegador, limite por pessoa. **Decisão do dono quando
+    ligar:** números pequenos de online (madrugada) somados à "última conexão" da ficha podem indicar quem está online; proposta
+    "menos de 5".
