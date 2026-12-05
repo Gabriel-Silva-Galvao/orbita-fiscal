@@ -8,6 +8,10 @@
  *   conferidas no servidor; valor fora da lista cai no padrão e nada do que veio na URL é escrito de volta na página.
  * - Fila com as convenções da `Tabela`: caption, `th scope`, primeira coluna é o link, "Mostrando 1 a N" sem total.
  * - O texto do cliente entra só por `{}` (escapado pelo Astro) e nunca vira link; anexo é só um item de exemplo, o PDF nunca abre.
+ * - Passo B (direção do dono, 04/12/2026): chips de situação com a contagem (do JSON da visão, no servidor) para todas as visões. SÓ no Admin
+ *   (dado `equipe` só no JSON do Admin e recorte por `SoPara`): caixa de seleção por linha, "selecionar todos os visíveis", barra de ações
+ *   em lote ("N selecionados", "Atribuir a…", "Marcar como resolvido") e responsável por linha. Tudo é exemplo (script `chamados-lote.ts`):
+ *   o resultado é um aviso e nada muda. Suporte e Financeiro não recebem nada disso no HTML.
  * - "Responder", "Nota interna" e "Marcar resolvido" não têm efeito: mostram um resultado de exemplo (script `chamados.ts`).
  * - `?estado=`: vazio, carregando, erro (na fila), sem permissão e conflito (na conversa). Com sessão real ele não vale.
  */
@@ -16,10 +20,12 @@ import BannerAmbiente from '../../components/equipe/BannerAmbiente.astro';
 import Estado from '../../components/equipe/Estado.astro';
 import Ficha from '../../components/equipe/Ficha.astro';
 import Pilula from '../../components/equipe/Pilula.astro';
+import SoPara from '../../components/equipe/SoPara.astro';
 import ResultadoAcao from '../../components/equipe/ResultadoAcao.astro';
 import { modoReal } from '../../scripts/equipe-api';
 import { comVisao, daLista, estadoDe, visaoDaRequisicao } from '../../scripts/equipe/visao';
-import { filtrar, textoContador, RESPOSTA_MAX } from '../../scripts/equipe/chamados';
+import { filtrar, contarPorSituacao, textoContador, RESPOSTA_MAX } from '../../scripts/equipe/chamados';
+import { hrefSeguro } from '../../scripts/equipe/href-seguro';
 import vocabulario from '../dados/componentes.json';
 import textos from '../dados/comum/chamados-textos.json';
 export const prerender = false;
@@ -59,6 +65,8 @@ interface Opcao {
 }
 interface Dados {
   filtros: { situacao: Opcao[]; ia: Opcao[]; resp: Opcao[] };
+  /** Pessoas da equipe para atribuir (de exemplo). Só no JSON do Admin. */
+  equipe?: Opcao[];
   chamados: Chamado[];
 }
 
@@ -85,13 +93,17 @@ const pedido = busca.get('chamado');
 const escolhido = dados.chamados.find((c) => c.id === pedido)?.id ?? null;
 // Estado "vazio" de exemplo: a fila não tem nada, então não há conversa aberta.
 const atual = estado === 'vazio' ? null : (dados.chamados.find((c) => c.id === escolhido) ?? filtrados[0] ?? null);
+const ehAdmin = visao === 'admin';
+// Chips: quantos chamados há em cada situação, com os filtros de IA e de responsável em vigor.
+const contagem = contarPorSituacao(dados.chamados, valores(dados.filtros.situacao), filtros);
 const comFiltro = filtros.situacao !== 'todas' || filtros.ia !== 'todas' || filtros.resp !== 'todos';
 
 /** Endereço da própria tela com a visão, os filtros (só os que saem do padrão) e, se pedido, o chamado. Só valores da lista fechada. */
-const hrefDe = (opcoes: { id?: string | null; estado?: string; semFiltro?: boolean } = {}): string => {
+const hrefDe = (opcoes: { id?: string | null; estado?: string; semFiltro?: boolean; situacao?: string } = {}): string => {
   const q = new URLSearchParams({ como: visao });
   if (!opcoes.semFiltro) {
-    if (filtros.situacao !== 'todas') q.set('situacao', filtros.situacao);
+    const sit = opcoes.situacao ?? filtros.situacao;
+    if (sit !== 'todas') q.set('situacao', sit);
     if (filtros.ia !== 'todas') q.set('ia', filtros.ia);
     if (filtros.resp !== 'todos') q.set('resp', filtros.resp);
   }
@@ -150,7 +162,7 @@ const fichaDe = (c: Chamado) => [
     </section>
   ) : (
     <>
-      <section class="eq-bloco" aria-labelledby="ch-fila" aria-busy={estado === 'carregando' ? 'true' : undefined}>
+      <section class="eq-bloco" aria-labelledby="ch-fila" aria-busy={estado === 'carregando' ? 'true' : undefined} data-eq-lote-raiz={ehAdmin ? '' : undefined}>
         <h2 id="ch-fila">Fila de chamados</h2>
         <form class="eq-filtro" method="get" action={CAMINHO} aria-label="Filtrar os chamados">
           <input type="hidden" name="como" value={visao} />
@@ -177,6 +189,20 @@ const fichaDe = (c: Chamado) => [
           {comFiltro && <a class="eq-bt" href={hrefDe({ semFiltro: true })}>Limpar filtros</a>}
         </form>
 
+        {!blocoFila && filtrados.length > 0 && (
+          <nav aria-label="Situação dos chamados">
+            <ul class="eq-chips eq-chips-situacao">
+              {dados.filtros.situacao.map((o) => (
+                <li>
+                  <a class="eq-chip" href={hrefDe({ situacao: o.valor })} aria-current={o.valor === filtros.situacao ? 'true' : undefined}>
+                    {o.rotulo} <span class="eq-chip-n">({contagem[o.valor] ?? 0})</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
+
         {blocoFila === 'carregando' || blocoFila === 'erro' ? (
           <Estado
             id="ch-fila-est"
@@ -191,11 +217,30 @@ const fichaDe = (c: Chamado) => [
           <Estado id="ch-fila-est" tipo="vazio" titulo={textoDe('vazio').titulo} texto={textoDe('vazio').texto} />
         ) : (
           <>
+            <SoPara para="admin">
+              <div class="eq-lote" data-eq-lote hidden role="region" aria-label="Ações em lote">
+                <strong class="eq-lote-n" data-eq-lote-contagem>0 selecionados</strong>
+                <div class="eq-campo">
+                  <label for="ch-lote-quem">Atribuir a…</label>
+                  <select id="ch-lote-quem" data-eq-lote-quem>
+                    <option value="">Escolha uma pessoa</option>
+                    {(dados.equipe ?? []).map((o) => <option value={o.valor}>{o.rotulo}</option>)}
+                  </select>
+                </div>
+                <button type="button" class="eq-bt" data-eq-lote-atribuir>Atribuir</button>
+                <button type="button" class="eq-bt" data-eq-lote-resolver>Marcar como resolvido</button>
+                <button type="button" class="eq-bt" data-eq-lote-limpar>Limpar seleção</button>
+              </div>
+              <p class="sr-only" role="status" aria-live="polite" data-eq-lote-aviso></p>
+            </SoPara>
             <div class="eq-tab-wrap" role="region" aria-label="Rolagem: fila de chamados" tabindex="0">
               <table class="eq-tab">
                 <caption>Fila de chamados, a espera mais longa primeiro</caption>
                 <thead>
                   <tr>
+                    <SoPara para="admin">
+                      <th scope="col"><input type="checkbox" data-eq-sel-todos aria-label="Selecionar todos os chamados visíveis" /></th>
+                    </SoPara>
                     <th scope="col">Nº</th>
                     <th scope="col">Cliente</th>
                     <th scope="col">Assunto</th>
@@ -210,12 +255,23 @@ const fichaDe = (c: Chamado) => [
                     const p = pilulas[c.situacao];
                     return (
                       <tr>
+                        <SoPara para="admin">
+                          <td><input type="checkbox" data-eq-sel value={c.id} aria-label={`Selecionar o chamado ${c.id}`} /></td>
+                        </SoPara>
                         <td><a class="eq-id" href={hrefDe({ id: c.id })} aria-label={`Abrir o chamado ${c.id}`} aria-current={atual && c.id === atual.id ? 'true' : undefined}>{c.id}</a></td>
                         <td>{c.cliente}</td>
                         <td class="eq-livre">{c.assunto}</td>
                         <td>{p ? <Pilula rotulo={p.rotulo} tom={p.tom} forma={p.forma} /> : c.situacao}</td>
                         <td>{rotuloDe(dados.filtros.ia, c.ia)}</td>
-                        <td>{rotuloDe(dados.filtros.resp, c.responsavel)}</td>
+                        <td>
+                          {!ehAdmin && rotuloDe(dados.filtros.resp, c.responsavel)}
+                          <SoPara para="admin">
+                            <select data-eq-linha-resp data-eq-chamado-id={c.id} aria-label={`Responsável pelo chamado ${c.id}`}>
+                              <option value="sem" selected={c.responsavel === 'sem'}>Sem responsável</option>
+                              {(dados.equipe ?? []).map((o) => <option value={o.valor} selected={o.valor === c.responsavel}>{o.rotulo}</option>)}
+                            </select>
+                          </SoPara>
+                        </td>
                         <td>{c.espera}</td>
                       </tr>
                     );
@@ -247,7 +303,7 @@ const fichaDe = (c: Chamado) => [
               <div class="eq-ch-faixa" role="note" aria-label="Aviso sobre a conta">
                 <Pilula rotulo={atual.faixa.rotulo} tom="danger" forma="losango" />
                 <p>{atual.faixa.texto}</p>
-                {atual.faixa.link && <a class="eq-bt" href={comVisao(atual.faixa.link.href, visao)}>{atual.faixa.link.rotulo}</a>}
+                {atual.faixa.link && <Fragment>{hrefSeguro(atual.faixa.link.href) && <a class="eq-bt" href={comVisao(hrefSeguro(atual.faixa.link.href)!, visao)}>{atual.faixa.link.rotulo}</a>}</Fragment>}
               </div>
             )}
 
@@ -327,7 +383,10 @@ const fichaDe = (c: Chamado) => [
 <script>
   import { iniciarDialogos } from '../../scripts/equipe/dialogo';
   import { iniciarChamados } from '../../scripts/equipe/chamados';
+  import { iniciarLote } from '../../scripts/equipe/chamados-lote';
   // `iniciarDialogos` só serve ao "Dispensar" do resultado; esta tela não tem diálogo.
   iniciarDialogos();
   iniciarChamados();
+  // Só liga se a página trouxe os controles do Admin (nas outras visões eles nem estão no HTML).
+  iniciarLote();
 </script>

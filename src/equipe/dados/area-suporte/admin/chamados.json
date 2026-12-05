@@ -324,5 +324,19 @@
         }
       ]
     }
+  ],
+  "equipe": [
+    {
+      "valor": "cecilia",
+      "rotulo": "Cecília Prado"
+    },
+    {
+      "valor": "bruno",
+      "rotulo": "Bruno Tavares"
+    },
+    {
+      "valor": "marina",
+      "rotulo": "Marina Lopes"
+    }
   ]
 }

@@ -141,5 +141,12 @@ dashboard coloque o padrão do orbita nessas páginas mas tente deixar mais intu
    passo A (página de componentes) e entra em `/equipe/clientes` na tela 6.
 5. **Passo A aprovado pelo dono em 04/12/2026** ("Aprovo o passo A"): tema da Órbita, moldura mais intuitiva e as peças
    interativas em `/equipe/componentes`. O passo B leva as peças ao Início e aos Chamados.
-6. **Para a tela 6 (revisão do passo A, VA-SEC-C9):** `TabelaDados` e `CartaoKpi` aceitam `href` sem conferir; hoje só recebem
+6. **Passo B, testes antigos reapontados (decisão do dono, 05/12/2026):** com os minigráficos ("Ver como tabela") e a fila em
+   `TabelaDados`, duas asserções da tela 4 contavam as tabelas da página inteira. O dono escolheu reapontá-las: os 6 `th` com
+   `scope="col"` são contados só na tabela da fila (`ini-fila-tab`), o caption e o `scope` vêm do componente, e todo `th` da
+   página continua exigindo `scope`. O link da faixa de conta suspensa passou a usar `hrefSeguro` (VB-SEC-C6).
+   **Passo B aprovado pelo dono em 05/12/2026** ("Aprovo o passo B"), com as escolhas apresentadas: "1 selecionado" no
+   singular, gráfico de 30 dias com rótulo a cada 5 dias, contagem dos filtros respeitando IA e responsável, e "Marina Lopes"
+   como pessoa de exemplo na atribuição.
+7. **Para a tela 6 (revisão do passo A, VA-SEC-C9):** `TabelaDados` e `CartaoKpi` aceitam `href` sem conferir; hoje só recebem
    `#…` de JSON de exemplo. Antes de receberem links de dado, aceitar só `#…` ou `/caminho` (nunca `//` nem `javascript:`), com teste.

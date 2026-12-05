@@ -17,8 +17,11 @@ interface Props {
   series: Serie[];
   /** Texto curto de apoio sob o título (o que o gráfico mostra e o período). */
   apoio?: string;
+  /** Mostra no eixo só 1 rótulo a cada N categorias (gráfico com muitos dias); a tabela alternativa traz todos. */
+  passoRotulo?: number;
 }
-const { titulo, categorias, series, apoio } = Astro.props;
+const { titulo, categorias, series, apoio, passoRotulo = 1 } = Astro.props;
+const passo = Math.max(1, Math.floor(passoRotulo));
 const L = 640;
 const A = 260;
 const mEsq = 40;
@@ -75,7 +78,7 @@ const chave = (k: number) => (nS === 1 ? 'unica' : String(Math.min(k, 7)));
               const h = (A - mBase) - yDe(v);
               return <path class={classeSerie(k)} d={caminhoBarra(x0 + k * (geo.larguraBarra + geo.espaco), yDe(v), geo.larguraBarra, h, 4)} />;
             })}
-            <text class="eq-eixo-t" x={centro} y={A - 8} text-anchor="middle">{c}</text>
+            {i % passo === 0 && <text class="eq-eixo-t" x={centro} y={A - 8} text-anchor="middle">{c}</text>}
           </g>
         );
       })}

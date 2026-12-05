@@ -3,7 +3,7 @@
 Este arquivo é lido automaticamente no começo de toda conversa sobre o projeto. Ele diz o que é a Órbita, como
 trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seção "Manter este arquivo").
 
-Última atualização: 04/12/2026 (PLAN-011, tela 5 Chamados aprovada pelo dono, com pedido de visual de dashboard, depois ajustado para o padrão da Órbita mais intuitivo e a ficha de cliente interativa; telas 1 a 4 em `e561782`, `0ce34f3`, `78a4c3c`, `d087512`; C0 em `9f4fed8`).
+Última atualização: 05/12/2026 (PLAN-011, passos A e B do visual de dashboard aprovados pelo dono; tela 5 em `d274fe1`; telas 1 a 4 em `e561782`, `0ce34f3`, `78a4c3c`, `d087512`; C0 em `9f4fed8`).
 
 ---
 
@@ -44,9 +44,9 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
 - **Produção do site:** `npm start` (= `node servidor/iniciar.mjs`, com `HOST`/`PORT` pelo ambiente) depois de `npm run build`.
   **Nunca** iniciar por `node dist/server/entry.mjs` nem expor `npm run preview`: não passam pela guarda do servidor
   (ARES-SEC-035; ver `docs/ciberseguranca.md`, 5.1, sexta rodada). A pasta `servidor/` vai junto com o `dist/`.
-- **Testes do site:** `npm run test:site` (**297** passando; evidência: `audit/evidence/api-tests/plan011/20261204-175221-p5b-test-site.txt`). **Testes das telas da equipe:**
-  `npm run test:equipe` (**58**, sobe o `astro dev` numa porta livre; não roda com outro `astro dev` aberto no projeto; evidência: `audit/evidence/api-tests/plan011/20261204-175222-p5b-test-equipe.txt`). **Testes do servidor:**
-  `npm run test:servidor` (**48** passando contra `npm start`; evidência: `audit/evidence/api-tests/plan011/20261204-175247-p5b-test-servidor.txt`; exige `npm run build`;
+- **Testes do site:** `npm run test:site` (**357** passando; evidência: `audit/evidence/api-tests/plan011/20261205-033122-vB2-test-site.txt`). **Testes das telas da equipe:**
+  `npm run test:equipe` (**70**, sobe o `astro dev` numa porta livre; não roda com outro `astro dev` aberto no projeto; evidência: `audit/evidence/api-tests/plan011/20261205-033124-vB2-test-equipe.txt`). **Testes do servidor:**
+  `npm run test:servidor` (**48** passando contra `npm start`; evidência: `audit/evidence/api-tests/plan011/20261205-033152-vB2-test-servidor.txt`; exige `npm run build`;
   contra o comando antigo continuam vermelhos de propósito, 13 falhas).
 - Estilos com escopo do Astro não pegam em elementos criados por JS: use `:global()`.
 - Edições longas: script Python no scratchpad (heredoc com crase falha no bash).
@@ -148,8 +148,8 @@ caracteres) no `api/.env`, feitos pelo dono. Falta: telas do Portal lendo a API 
 (Componentes) aprovada pelo dono (cores opção A, D-11; densidade única; sem ferramenta nova de acessibilidade); tela 2
 (Moldura) aprovada (área Admin em `/equipe/admin/*`, "Ver como" por `?como=` conferido no servidor); tela 3
 (Entrar, só o exemplo; erro único sempre no passo 2), tela 4 (Início do suporte; total de online não mostrado) e tela 5 (Chamados) aprovadas;
-próximo: o visual de dashboard no padrão da Órbita (tema segue o sistema), mais intuitivo e com mais interação para o admin nas telas 1 a 5 (pedido do dono,
-`docs/design-equipe.md` §4), depois a tela 6 (Clientes). As telas `/equipe/*` agora só existem no `astro dev` (rotas em `src/equipe/rotas.mjs`, páginas em
+o visual de dashboard no padrão da Órbita (passo A, `9b11ccf`) e a interação do admin em Início e Chamados (passo B) aprovados
+(`docs/design-equipe.md` §4); próximo: a tela 6 (Clientes), com a ficha interativa. As telas `/equipe/*` agora só existem no `astro dev` (rotas em `src/equipe/rotas.mjs`, páginas em
 `src/equipe/paginas/`); (2) o **teste manual do
 dono**: criar `EQUIPE_CHAVE_TOTP` e `ADMIN_IPS` no `api/.env`, rodar `primeiro-admin` (QR no console, 10 códigos de
 recuperação), testar `desbloquear --email` e entrar pelas portas 4322 e 4323 (ficha ARES-QA-068), republicar o guia

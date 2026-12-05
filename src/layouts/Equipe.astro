@@ -173,6 +173,7 @@ const avisoAdminNoSuporte = visao === 'admin' && area === 'suporte' && !!rota;
   import { iniciarGraficos } from '../scripts/equipe/grafico';
   import { iniciarFiltrosRapidos } from '../scripts/equipe/filtro-rapido';
   import { iniciarFichasCliente } from '../scripts/equipe/ficha-cliente';
+  import { iniciarTabelas } from '../scripts/equipe/tabela';
 
   const NOMES: Record<string, string> = { suporte: 'Suporte', financeiro: 'Financeiro', admin: 'Admin' };
   const root = document.querySelector<HTMLElement>('[data-equipe]')!;
@@ -219,6 +220,7 @@ const avisoAdminNoSuporte = visao === 'admin' && area === 'suporte' && !!rota;
   iniciarGraficos();
   iniciarFiltrosRapidos();
   iniciarFichasCliente();
+  iniciarTabelas();
   // Formulários de demonstração: nunca enviam.
   document.querySelectorAll('form[data-demo]').forEach((f) => f.addEventListener('submit', (e) => e.preventDefault()));
 </script>

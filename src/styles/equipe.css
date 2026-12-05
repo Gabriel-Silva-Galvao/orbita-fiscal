@@ -1791,3 +1791,119 @@
     stroke: Canvas;
   }
 }
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * Passo B (PLAN-011): Início e Chamados mais interativos para o Admin. Só tokens (nenhuma cor nova).
+ * ---------------------------------------------------------------------------------------------------------------- */
+/* O link do cartão de número (feito na página, com nome completo) tem o mesmo jeito do "Ver ..." do cartão. */
+.eq .eq-kpi .eq-num {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: var(--eq-alvo);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-weight: 600;
+}
+.eq .eq-kpi .eq-num:hover {
+  text-decoration: underline;
+}
+.eq .eq-cartoes-link {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.eq .eq-cartao-link {
+  display: grid;
+  gap: 4px;
+  height: 100%;
+  min-height: var(--eq-alvo);
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--brand);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+}
+.eq .eq-cartao-link span {
+  color: var(--mute);
+  font-size: 0.875rem;
+}
+.eq .eq-cartao-link:hover {
+  border-color: var(--line-strong);
+  border-left-color: var(--brand);
+}
+/* Chips de situação com contagem; o escolhido tem marca (✓), negrito e borda mais forte, não só cor. */
+.eq .eq-chips-situacao {
+  list-style: none;
+}
+.eq .eq-chips-situacao .eq-chip {
+  gap: 4px;
+  text-decoration: none;
+}
+.eq .eq-chip-n {
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+.eq .eq-chips-situacao .eq-chip[aria-current='true'] {
+  border: 2px solid var(--ink);
+  font-weight: 700;
+}
+.eq .eq-chips-situacao .eq-chip[aria-current='true']::before {
+  content: '✓ ';
+}
+/* Barra de ações em lote (Admin): aparece com 1 ou mais chamados marcados. */
+.eq .eq-lote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-left: 4px solid var(--brand);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+}
+.eq .eq-lote[hidden] {
+  display: none;
+}
+.eq .eq-lote-n {
+  align-self: center;
+  font-variant-numeric: tabular-nums;
+}
+.eq .eq-lote .eq-campo {
+  min-width: 200px;
+}
+.eq .eq-tab input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--brand);
+}
+.eq .eq-tab input[type='checkbox']:focus-visible,
+.eq .eq-tab select:focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}
+.eq .eq-tab select {
+  min-height: var(--eq-alvo);
+  max-width: 100%;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+.eq .eq-tab tr[data-selecionada] td {
+  background: var(--bg);
+}
+.eq .eq-kpi-rotulo::first-letter {
+  text-transform: uppercase;
+}

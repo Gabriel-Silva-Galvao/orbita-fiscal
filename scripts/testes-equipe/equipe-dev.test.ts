@@ -465,9 +465,13 @@ test('início: cada número é link com nome completo; a fila é tabela com capt
   assert.deepEqual(numerosDe(h).slice(0, 2), ['4 chamados abertos, abrir a fila', 'Maior espera: 1 dia 3 h, abrir a fila']);
   assert.match(h, /<a class="eq-num" href="\/equipe\/chamados\?como=financeiro"/);
   assert.match(h, /<caption[^>]*>Esperando resposta há mais tempo/);
-  const ths = h.match(/<th(?=[\s>])[^>]*>/g) ?? [];
+  // Reapontado no passo B (decisão do dono, 05/12/2026): os minigráficos têm "Ver como tabela", então os 6 `th` são contados só
+  // na tabela da fila; todo `th` da página continua exigindo `scope`.
+  const fila = h.match(/<table[^>]*id="ini-fila-tab"[\s\S]*?<\/table>/)?.[0] ?? '';
+  const ths = fila.match(/<th(?=[\s>])[^>]*>/g) ?? [];
   assert.equal(ths.length, 6, `th: ${ths.join(" | ")}`);
   for (const th of ths) assert.match(th, /\bscope=["']?col/, th);
+  for (const th of h.match(/<th(?=[\s>])[^>]*>/g) ?? []) assert.match(th, /\bscope=["']?(col|row)/, th);
   assert.match(h, /<td[^>]*><a class="eq-id"[^>]*>1040<\/a><\/td>\s*<td[^>]*>Escritório Lima<\/td>\s*<td[^>]*>Ouro<\/td>/);
   assert.match(h, /Passou de 1 dia útil/);
 });
@@ -717,4 +721,135 @@ test('dashboard: o HTML das telas de exemplo continua sem script inline novo, se
     const inline = [...h.matchAll(/<script(?![^>]*\bsrc=)(?![^>]*type="module")[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
     for (const s of inline) assert.ok(!/eq-kpi|eq-graf|data-eq-/.test(s), `${c}: script inline nosso`);
   }
+});
+
+// ---- Passo B: Início e Chamados mais interativos para o Admin (direção do dono, 04/12/2026) -----------------------------------
+
+const MARCAS_ADMIN_INICIO = ['Chamados por dia', 'Atalhos do admin', 'role="tablist"', 'role="tabpanel"', 'eq-barras', '/equipe/admin/painel', '/equipe/admin/clientes', '/equipe/admin/auditoria', 'eq-cartao-link'];
+const MARCAS_ADMIN_CHAMADOS = [
+  'data-eq-lote', 'data-eq-sel', 'data-eq-linha-resp', 'data-eq-lote-raiz', 'type="checkbox"', 'Selecionar todos os chamados visíveis', 'Selecionar o chamado ',
+  'Responsável pelo chamado ', 'Ações em lote', 'Atribuir a…', 'Marcar como resolvido', 'selecionados', 'Marina Lopes',
+];
+
+test('passo B, início: Suporte e Financeiro não recebem o gráfico, as abas nem os atalhos do Admin no HTML; o Admin recebe', async () => {
+  for (const v of ['suporte', 'financeiro']) {
+    const m = mainDe(await htmlL(`/equipe?como=${v}`));
+    for (const marca of MARCAS_ADMIN_INICIO) assert.ok(!m.includes(marca), `${v}: "${marca}" no HTML`);
+  }
+  const a = mainDe(await htmlL('/equipe?como=admin'));
+  for (const marca of MARCAS_ADMIN_INICIO) assert.ok(a.includes(marca), `admin: falta "${marca}"`);
+  // Os atalhos mantêm a visão e são links normais.
+  for (const d of ['painel', 'clientes', 'auditoria']) assert.match(a, new RegExp(`<a class="eq-cartao-link" href="/equipe/admin/${d}\\?como=admin"`));
+});
+
+test('passo B, início: o Admin tem 2 gráficos de 2 séries (7 e 30 dias), abas ligadas, "Ver como tabela" em cada um e o 30 dias começa escondido', async () => {
+  const a = mainDe(await htmlL('/equipe?como=admin'));
+  const graficos = a.match(/<figure class="eq-graf eq-barras"[\s\S]*?<\/figure>/g) ?? [];
+  assert.equal(graficos.length, 2);
+  for (const g of graficos) {
+    assert.match(g, /<ul class="eq-legenda" aria-label="Legenda">/);
+    assert.match(g, /<summary>Ver como tabela<\/summary>/);
+    assert.match(g, /data-eq-grafico-area tabindex="0" role="group" aria-label="[^"]*Use as setas/);
+    assert.ok(!/<style|style="/.test(g));
+  }
+  assert.match(a, /role="tablist" aria-label="Período do gráfico de chamados"/);
+  assert.match(a, /id="ini-graf-a-semana" aria-controls="ini-graf-p-semana" aria-selected="true" tabindex="0"/);
+  assert.match(a, /id="ini-graf-a-mes" aria-controls="ini-graf-p-mes" aria-selected="false" tabindex="-1"/);
+  assert.match(a, /id="ini-graf-p-mes" aria-labelledby="ini-graf-a-mes"[^>]*hidden/);
+  assert.ok(!/id="ini-graf-p-semana"[^>]*hidden/.test(a));
+  // Tabela alternativa com os 30 dias, mas só 6 rótulos no eixo (a cada 5 dias).
+  assert.equal((graficos[1].match(/<th scope="row">/g) ?? []).length, 30);
+  assert.equal((graficos[1].match(/<text class="eq-eixo-t"[^>]*text-anchor="middle"/g) ?? []).length, 6);
+});
+
+test('passo B, início: todas as visões têm cartões de número com variação (seta e texto), minigráfico e tabela com filtro e ordenação', async () => {
+  for (const [v, n] of [['suporte', 2], ['financeiro', 4], ['admin', 4]] as const) {
+    const h = await htmlL(`/equipe?como=${v}`);
+    const m = mainDe(h);
+    assert.equal((m.match(/<article class="eq-kpi">/g) ?? []).length, n, v);
+    assert.equal((m.match(/class="eq-graf eq-spark"/g) ?? []).length, n, `${v}: minigráficos`);
+    assert.equal((m.match(/class="eq-kpi-delta"/g) ?? []).length, n, `${v}: variações`);
+    assert.match(m, /<span class="eq-kpi-seta" aria-hidden="true">[▲▼■]<\/span><span><span class="sr-only">(Subiu|Caiu|Estável) <\/span>[^<]*vs\. semana passada/);
+    assert.match(m, /<table class="eq-tab" id="ini-fila-tab" data-eq-ordenavel[^>]*>\s*<caption>Esperando resposta há mais tempo, a mais antiga primeiro<\/caption>/);
+    assert.match(m, /<label for="ini-fila-tab-fr">Filtrar nesta lista<\/label>/);
+    assert.match(m, /data-eq-ordenar="numero"/);
+    assert.match(m, /Passou de 1 dia útil/);
+    assert.ok(!/<form[^>]*>[\s\S]{0,300}data-eq-filtrar/.test(m), 'o filtro rápido não está num formulário');
+    assert.ok(!/reembolso/i.test(m) || v !== 'suporte', 'reembolso no Suporte');
+  }
+  // A variação do suporte usa só os números do suporte (2 cartões, nenhum de pedidos).
+  const sup = await htmlL('/equipe?como=suporte');
+  assert.ok(!/revis(ão|ões) manua|a decidir/i.test(mainDe(sup)));
+});
+
+test('passo B, início: os estados de exemplo ficam sem variação nem minigráfico (só o número), e o gráfico do Admin só aparece no normal', async () => {
+  for (const e of ['vazio', 'erro', 'conflito']) {
+    const m = mainDe(await htmlL(`/equipe?como=admin&estado=${e}`));
+    assert.ok(!m.includes('eq-spark') && !m.includes('eq-kpi-delta') && !m.includes('eq-barras'), e);
+    assert.match(m, /<a class="eq-num"/);
+    assert.ok(m.includes('Atalhos do admin'), `${e}: atalhos`);
+  }
+  assert.ok(!mainDe(await htmlL('/equipe?como=admin&estado=sem-permissao')).includes('Atalhos do admin'));
+});
+
+test('passo B, chamados: Suporte e Financeiro não têm caixas, barra de lote, responsável por linha nem gráfico no HTML; o Admin tem', async () => {
+  for (const v of ['suporte', 'financeiro']) {
+    const m = mainDe(await htmlL(`/equipe/chamados?como=${v}&chamado=1041`));
+    for (const marca of MARCAS_ADMIN_CHAMADOS) assert.ok(!m.includes(marca), `${v}: "${marca}" no HTML`);
+    assert.ok(!/<select[^>]*aria-label="Responsável/.test(m), v);
+    assert.ok(!m.includes('Marina Lopes'), `${v}: lista da equipe`);
+    assert.ok(m.includes('Cecília Prado'), `${v}: o responsável continua como texto`);
+  }
+  const a = mainDe(await htmlL('/equipe/chamados?como=admin'));
+  for (const marca of MARCAS_ADMIN_CHAMADOS.filter((x) => x !== 'selecionados')) assert.ok(a.includes(marca), `admin: falta "${marca}"`);
+  assert.equal((a.match(/<input type="checkbox" data-eq-sel /g) ?? []).length, 7, 'uma caixa por chamado');
+  assert.equal((a.match(/aria-label="Responsável pelo chamado \d+"/g) ?? []).length, 7);
+  assert.match(a, /<select data-eq-linha-resp data-eq-chamado-id="1041" aria-label="Responsável pelo chamado 1041"><option value="sem">Sem responsável<\/option><option value="cecilia" selected>/);
+});
+
+test('passo B, chamados: a barra de lote nasce escondida, diz "N selecionados" e tem os dois botões; "selecionar todos" tem nome; aviso aria-live', async () => {
+  const a = mainDe(await htmlL('/equipe/chamados?como=admin'));
+  assert.match(a, /<div class="eq-lote" data-eq-lote hidden role="region" aria-label="Ações em lote">\s*<strong class="eq-lote-n" data-eq-lote-contagem>0 selecionados<\/strong>/);
+  assert.match(a, /<label for="ch-lote-quem">Atribuir a…<\/label>\s*<select id="ch-lote-quem" data-eq-lote-quem>/);
+  assert.match(a, /<button type="button" class="eq-bt" data-eq-lote-atribuir>Atribuir<\/button>/);
+  assert.match(a, /<button type="button" class="eq-bt" data-eq-lote-resolver>Marcar como resolvido<\/button>/);
+  assert.match(a, /<th scope="col"><input type="checkbox" data-eq-sel-todos aria-label="Selecionar todos os chamados visíveis"><\/th>/);
+  assert.match(a, /<p class="sr-only" role="status" aria-live="polite" data-eq-lote-aviso><\/p>/);
+  assert.match(a, /<section class="eq-bloco" aria-labelledby="ch-fila"[^>]*data-eq-lote-raiz/);
+  const sup = mainDe(await htmlL('/equipe/chamados?como=suporte'));
+  assert.ok(!/data-eq-lote-raiz/.test(sup));
+});
+
+test('passo B, chamados: chips de situação com a contagem do JSON da visão, o escolhido marcado (aria-current) e os filtros mantidos', async () => {
+  for (const v of ['suporte', 'financeiro', 'admin']) {
+    const m = mainDe(await htmlL(`/equipe/chamados?como=${v}`));
+    const chips = [...m.matchAll(/<a class="eq-chip" href="([^"]+)"( aria-current="true")?>([^<]*?) <span class="eq-chip-n">\((\d+)\)<\/span>/g)];
+    assert.deepEqual(chips.map((c) => [c[3], Number(c[4])]), [['Todas', 7], ['Aberto', 3], ['Em atendimento', 1], ['Aguardando cliente', 1], ['Resolvido', 1], ['Fechado', 1]], v);
+    assert.deepEqual(chips.map((c) => Boolean(c[2])), [true, false, false, false, false, false], v);
+  }
+  const f = await htmlL('/equipe/chamados?como=suporte&situacao=aberto&ia=gemini');
+  const m = mainDe(f);
+  assert.match(m, /<a class="eq-chip" href="\/equipe\/chamados\?como=suporte&(#38|amp);ia=gemini">Todas <span class="eq-chip-n">\(1\)<\/span>/);
+  assert.match(m, /<a class="eq-chip" href="[^"]*situacao=aberto[^"]*ia=gemini" aria-current="true">Aberto <span class="eq-chip-n">\(1\)<\/span>/);
+  assert.match(m, /<a class="eq-chip" href="[^"]*situacao=resolvido[^"]*">Resolvido <span class="eq-chip-n">\(0\)<\/span>/);
+  // Sem fila (estado de exemplo) os chips não aparecem, para não mostrar contagem de uma lista que não está na tela.
+  for (const e of ['vazio', 'erro', 'carregando']) assert.ok(!mainDe(await htmlL(`/equipe/chamados?como=admin&estado=${e}`)).includes('eq-chip-n'), e);
+});
+
+test('passo B: a tabela do Início não escreve o texto hostil do cliente em atributo e o link da linha é só #trecho ou /caminho', async () => {
+  const h = await htmlL('/equipe?como=admin');
+  const m = mainDe(h);
+  assert.ok(m.includes('Plugin &lt;b&gt;x&lt;/b&gt; não abre'));
+  assert.ok(!m.includes('<b>x</b>'));
+  const links = [...m.matchAll(/<a[^>]*\shref="([^"]*)"/g)].map((x) => x[1]);
+  for (const href of links) assert.match(href, /^(#[\w:.-]+|\/(?!\/)[^\\\s]*)$/, `href fora do padrão: ${href}`);
+});
+
+test('passo B: com sessão real o Início e os Chamados seguem sem nada do Admin (o arquivo da visão é sempre suporte)', async () => {
+  // Sem PUBLIC_EQUIPE_API_URL a maquete aceita ?como=admin; o corte por visão é o mesmo que vale com sessão real (visaoDaRequisicao).
+  const sup = await htmlL('/equipe?como=lixo');
+  const m = mainDe(sup);
+  for (const marca of MARCAS_ADMIN_INICIO) assert.ok(!m.includes(marca), marca);
+  const ch = mainDe(await htmlL('/equipe/chamados?como=lixo'));
+  for (const marca of MARCAS_ADMIN_CHAMADOS) assert.ok(!ch.includes(marca), marca);
 });

@@ -51,11 +51,17 @@ test('tela 4: carimbo "Atualizado às" tem aria-live e há botão "Atualizar" (f
 });
 
 test('tela 4: tabela com caption e th scope; cada número é <a> com aria-label', () => {
+  // Reapontado no passo B (decisão do dono, 05/12/2026): a fila virou `TabelaDados`, então caption e `th scope` vêm do
+  // componente; a página tem que usá-lo com as 6 colunas. O HTML renderizado é conferido em equipe-dev.test.ts.
   const t = ler(PAGINA);
-  assert.match(t, /<caption>/);
-  const ths = t.match(/<th[\s>][^>]*>/g) ?? [];
-  assert.ok(ths.length >= 6);
+  const tab = ler('src/components/equipe/TabelaDados.astro');
+  assert.match(tab, /<caption>/);
+  const ths = tab.match(/<th[\s>][^>]*>/g) ?? [];
+  assert.ok(ths.length >= 1);
   for (const th of ths) assert.match(th, /scope="col"/);
+  assert.match(t, /<TabelaDados id="ini-fila-tab" legenda=\{.+?\} colunas=\{COLUNAS\}/);
+  const colunas = t.match(/const COLUNAS = \[([\s\S]*?)\n\];/)?.[1] ?? '';
+  assert.equal((colunas.match(/\{ chave: '/g) ?? []).length, 6);
   assert.match(t, /<a class="eq-num"[^>]*aria-label=/);
 });
 

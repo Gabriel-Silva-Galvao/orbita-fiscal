@@ -8,6 +8,7 @@
  */
 import Pilula from './Pilula.astro';
 import FiltroRapido from './FiltroRapido.astro';
+import { hrefSeguro } from '../../scripts/equipe/href-seguro';
 
 interface Coluna {
   chave: string;
@@ -18,6 +19,12 @@ interface Coluna {
   link?: boolean;
   /** O valor é a chave de uma pílula em `pilulas`. */
   pilula?: boolean;
+  /** Texto longo (assunto): a célula pode quebrar linha. */
+  livre?: boolean;
+  /** Campo da linha que vale na ordenação (ex.: minutos de espera), em vez do texto mostrado. */
+  ordemChave?: string;
+  /** Campo da linha com a chave de uma pílula mostrada depois do valor (ex.: marca de prazo). */
+  marcaChave?: string;
 }
 type Celula = string | number;
 interface Linha {
@@ -58,10 +65,17 @@ const { id, legenda, colunas, linhas, pilulas = {}, ordenavel = false, filtroRap
             {colunas.map((c) => {
               const bruto = l[c.chave];
               const p = c.pilula && typeof bruto === 'string' ? pilulas[bruto] : undefined;
-              const valor = c.tipo === 'data' ? String(l[`${c.chave}Iso`] ?? bruto ?? '') : String(p?.rotulo ?? bruto ?? '');
+              const base = c.ordemChave ? l[c.ordemChave] : undefined;
+              const valor = base !== undefined ? String(base) : c.tipo === 'data' ? String(l[`${c.chave}Iso`] ?? bruto ?? '') : String(p?.rotulo ?? bruto ?? '');
+              const marcaBruta = c.marcaChave ? l[c.marcaChave] : undefined;
+              const marca = typeof marcaBruta === 'string' ? pilulas[marcaBruta] : undefined;
+              // `data-valor` só existe para a ordenação (colunas ordenáveis) e sem `<` nem `>`: o texto do cliente não vira marcação no atributo.
+              // VA-SEC-C9: o link da linha só vale se for `#trecho` ou `/caminho` do site; senão a célula mostra só o texto.
+              const href = c.link ? hrefSeguro(l.href) : null;
               return (
-                <td data-valor={valor}>
-                  {p ? <Pilula rotulo={p.rotulo} tom={p.tom} forma={p.forma} /> : c.link && l.href ? <a class="eq-id" href={l.href}>{bruto}</a> : bruto}
+                <td class={c.livre ? 'eq-livre' : undefined} data-valor={ordenavel && c.ordenavel ? valor.replace(/[<>]/g, '') : undefined}>
+                  {p ? <Pilula rotulo={p.rotulo} tom={p.tom} forma={p.forma} /> : href ? <a class="eq-id" href={href}>{bruto}</a> : bruto}
+                  {marca && <Pilula rotulo={marca.rotulo} tom={marca.tom} forma={marca.forma} />}
                 </td>
               );
             })}

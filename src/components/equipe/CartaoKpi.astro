@@ -1,10 +1,12 @@
 ---
 /**
  * Cartão de número (KPI) (PLAN-011, passo A): rótulo, valor grande, variação contra o período anterior com SETA e TEXTO (nunca só
- * cor), minigráfico opcional e link opcional ("Ver ..."). O contexto ("vs. semana passada") é sempre escrito.
+ * cor), minigráfico opcional e link opcional ("Ver ..."). `href` só aceita `#trecho` ou `/caminho` (VA-SEC-C9). O slot `link` deixa a
+ * página escrever o próprio link (ex.: com `aria-label` completo); quem o usa confere o endereço com `hrefSeguro`. O contexto ("vs. semana passada") é sempre escrito.
  */
 import Sparkline from './Sparkline.astro';
 import { textoDelta, tomDoDelta } from '../../scripts/equipe/grafico';
+import { hrefSeguro } from '../../scripts/equipe/href-seguro';
 
 interface Props {
   rotulo: string;
@@ -23,6 +25,8 @@ interface Props {
   linkTexto?: string;
 }
 const { rotulo, valor, delta, serie, href, linkTexto } = Astro.props;
+// VA-SEC-C9: só `#trecho` ou `/caminho` do site viram link; o resto mostra só o texto.
+const hrefOk = hrefSeguro(href);
 const d = delta ? textoDelta(delta.valor) : undefined;
 const tom = d && delta ? tomDoDelta(d.sentido, delta.melhorQuando) : 'neutro';
 ---
@@ -37,5 +41,6 @@ const tom = d && delta ? tomDoDelta(d.sentido, delta.melhorQuando) : 'neutro';
     </p>
   )}
   {serie && <Sparkline valores={serie.valores} rotulos={serie.rotulos} serie={serie.nome} titulo={`${rotulo}: ${serie.nome}`} />}
-  {href && linkTexto && <a class="eq-kpi-link" href={href}>{linkTexto}</a>}
+  {hrefOk && linkTexto && <a class="eq-kpi-link" href={hrefOk}>{linkTexto}</a>}
+  <slot name="link" />
 </article>

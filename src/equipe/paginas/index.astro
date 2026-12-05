@@ -9,15 +9,24 @@
  * - "Atualizar" é um formulário GET que recarrega a página: sem recarga automática, sem timer, sem rede. O carimbo é a região
  *   `aria-live`, o único lugar anunciado.
  * - `?estado=` (lista fechada): vazio, carregando, erro (só o bloco da fila), sem permissão e conflito (idem).
+ * - Passo B (direção do dono, 04/12/2026): cada número é um `CartaoKpi` (variação contra a semana passada e minigráfico, só com
+ *   `?estado=normal`) e a fila é uma `TabelaDados` (ordena e "Filtrar nesta lista"). Só no Admin (dado só no JSON do Admin e
+ *   `SoPara`): gráfico "Chamados por dia" com abas 7/30 dias e o cartão "Atalhos do admin". Suporte e Financeiro não recebem
+ *   nada disso no HTML. Link de dado passa por `hrefSeguro` (VA-SEC-C9).
  * - Fora da tela, por decisão provisória: quantos estão online (conceito 4.4 diz fora do Início; D-12 diz total). Menor dado até
  *   o dono decidir.
  */
 import Equipe from '../../layouts/Equipe.astro';
 import BannerAmbiente from '../../components/equipe/BannerAmbiente.astro';
 import Estado from '../../components/equipe/Estado.astro';
-import Pilula from '../../components/equipe/Pilula.astro';
+import CartaoKpi from '../../components/equipe/CartaoKpi.astro';
+import TabelaDados from '../../components/equipe/TabelaDados.astro';
+import GraficoBarras from '../../components/equipe/GraficoBarras.astro';
+import Abas from '../../components/equipe/Abas.astro';
+import SoPara from '../../components/equipe/SoPara.astro';
 import { modoReal } from '../../scripts/equipe-api';
 import { comVisao, estadoDe, visaoDaRequisicao } from '../../scripts/equipe/visao';
+import { hrefSeguro } from '../../scripts/equipe/href-seguro';
 import vocabulario from '../dados/componentes.json';
 import textosEstados from '../dados/comum/inicio-estados.json';
 export const prerender = false;
@@ -29,6 +38,8 @@ interface Numero {
   nome: string;
   href: string;
   vazio: { valor: string; nome: string };
+  delta: { valor: number; contra: string; melhorQuando: 'subir' | 'descer' | 'neutro' };
+  serie: { nome: string; valores: number[]; rotulos: string[] };
 }
 interface Linha {
   id: string;
@@ -40,9 +51,19 @@ interface Linha {
   esperaMin: number;
   passouReferencia: boolean;
 }
+interface Grafico {
+  titulo: string;
+  apoio: string;
+  categorias: string[];
+  series: { nome: string; valores: number[] }[];
+}
 interface Inicio {
   numeros: Numero[];
   fila: { legenda: string; linhas: Linha[] };
+  /** Só no JSON do Admin. */
+  graficos?: { titulo: string; semana: Grafico; mes: Grafico };
+  /** Só no JSON do Admin. */
+  atalhos?: { titulo: string; texto: string; itens: { id: string; rotulo: string; texto: string; href: string }[] };
 }
 
 const CAMINHO = '/equipe';
@@ -69,6 +90,28 @@ const carimbo = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-d
 const linkChamados = comVisao('/equipe/chamados', visao);
 const repetir = comVisao(CAMINHO, visao);
 const blocoFila = estado === 'carregando' ? 'carregando' : estado === 'erro' ? 'erro' : estado === 'conflito' ? 'conflito' : null;
+const maiuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+// O rótulo do cartão fica como no dado ("revisões manuais"); a primeira letra sobe só no CSS (`.eq-kpi-rotulo::first-letter`).
+const COLUNAS = [
+  { chave: 'id', rotulo: 'Nº', tipo: 'numero' as const, ordenavel: true, link: true },
+  { chave: 'cliente', rotulo: 'Cliente', ordenavel: true },
+  { chave: 'plano', rotulo: 'Plano', ordenavel: true },
+  { chave: 'assunto', rotulo: 'Assunto', livre: true },
+  { chave: 'situacao', rotulo: 'Situação', ordenavel: true, pilula: true },
+  { chave: 'espera', rotulo: 'Espera', tipo: 'numero' as const, ordenavel: true, ordemChave: 'esperaMin', marcaChave: 'marca' },
+];
+const pilulasFila = { ...pilulas, passou: { rotulo: 'Passou de 1 dia útil', tom: 'warn', forma: 'triangulo' } };
+const linhasFila = dados.fila.linhas.map((l) => ({
+  href: linkChamados,
+  id: l.id,
+  cliente: l.cliente,
+  plano: l.plano,
+  assunto: l.assunto,
+  situacao: l.situacao,
+  espera: l.espera,
+  esperaMin: l.esperaMin,
+  marca: l.passouReferencia ? 'passou' : undefined,
+}));
 const textoDe = (k: 'vazio' | 'carregando' | 'erro' | 'sem-permissao' | 'conflito') => e[k] as { titulo: string; texto: string; codigo?: string };
 ---
 
@@ -105,21 +148,52 @@ const textoDe = (k: 'vazio' | 'carregando' | 'erro' | 'sem-permissao' | 'conflit
         {estado === 'carregando' ? (
           <Estado id="ini-n-est" tipo="carregando" titulo="Carregando os números" texto="Buscando os totais do dia." />
         ) : (
-          <ul class="eq-numeros">
+          <div class="eq-kpis">
             {dados.numeros.map((n) => {
               const vazio = estado === 'vazio';
+              // Variação e minigráfico só com os números de verdade; nos outros estados o número aparece sozinho.
+              const completo = estado === 'normal';
+              const nome = vazio ? n.vazio.nome : n.nome;
+              const destino = hrefSeguro(n.href);
               return (
-                <li>
-                  <a class="eq-num" href={comVisao(n.href, visao)} aria-label={vazio ? n.vazio.nome : n.nome} data-numero={n.id}>
-                    <b>{vazio ? n.vazio.valor : n.valor}</b>
-                    <span>{n.rotulo}</span>
-                  </a>
-                </li>
+                <CartaoKpi rotulo={n.rotulo} valor={vazio ? n.vazio.valor : n.valor} delta={completo ? n.delta : undefined} serie={completo ? n.serie : undefined}>
+                  {destino && <a class="eq-num" href={comVisao(destino, visao)} aria-label={nome} data-numero={n.id} slot="link">{maiuscula(nome.split(', ').pop() ?? '')}</a>}
+                </CartaoKpi>
               );
             })}
-          </ul>
+          </div>
         )}
       </section>
+
+      <SoPara para="admin">
+        {estado === 'normal' && dados.graficos && (
+          <section class="eq-bloco" aria-labelledby="ini-graf-t">
+            <h2 id="ini-graf-t">{dados.graficos.titulo}</h2>
+            <Abas grupo="ini-graf" rotulo="Período do gráfico de chamados" abas={[{ id: 'semana', rotulo: '7 dias' }, { id: 'mes', rotulo: '30 dias' }]}>
+              <div role="tabpanel" id="ini-graf-p-semana" aria-labelledby="ini-graf-a-semana" tabindex="0">
+                <GraficoBarras titulo={dados.graficos.semana.titulo} apoio={dados.graficos.semana.apoio} categorias={dados.graficos.semana.categorias} series={dados.graficos.semana.series} />
+              </div>
+              <div role="tabpanel" id="ini-graf-p-mes" aria-labelledby="ini-graf-a-mes" hidden tabindex="0">
+                <GraficoBarras titulo={dados.graficos.mes.titulo} apoio={dados.graficos.mes.apoio} categorias={dados.graficos.mes.categorias} series={dados.graficos.mes.series} passoRotulo={5} />
+              </div>
+            </Abas>
+          </section>
+        )}
+        {dados.atalhos && (
+          <section class="eq-bloco" aria-labelledby="ini-at-t">
+            <h2 id="ini-at-t">{dados.atalhos.titulo}</h2>
+            <p class="eq-nota">{dados.atalhos.texto}</p>
+            <ul class="eq-cartoes-link">
+              {dados.atalhos.itens.map((a) => {
+                const destino = hrefSeguro(a.href);
+                return destino ? (
+                  <li><a class="eq-cartao-link" href={comVisao(destino, visao)}><strong>{a.rotulo}</strong><span>{a.texto}</span></a></li>
+                ) : null;
+              })}
+            </ul>
+          </section>
+        )}
+      </SoPara>
 
       <section class="eq-bloco" aria-labelledby="ini-fila" aria-busy={estado === 'carregando' ? 'true' : undefined}>
         <h2 id="ini-fila">Esperando resposta há mais tempo</h2>
@@ -137,39 +211,7 @@ const textoDe = (k: 'vazio' | 'carregando' | 'erro' | 'sem-permissao' | 'conflit
           <Estado id="ini-fila-est" tipo="vazio" titulo={textoDe('vazio').titulo} texto={`${textoDe('vazio').texto} Última atualização às ${carimbo}.`} />
         ) : (
           <>
-            <div class="eq-tab-wrap" role="region" aria-label={`Rolagem: ${dados.fila.legenda}`} tabindex="0">
-              <table class="eq-tab">
-                <caption>{dados.fila.legenda}, a mais antiga primeiro</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Nº</th>
-                    <th scope="col">Cliente</th>
-                    <th scope="col">Plano</th>
-                    <th scope="col">Assunto</th>
-                    <th scope="col">Situação</th>
-                    <th scope="col">Espera</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {dados.fila.linhas.map((l) => {
-                    const p = pilulas[l.situacao];
-                    return (
-                      <tr>
-                        <td><a class="eq-id" href={linkChamados} aria-label={`Abrir o chamado ${l.id}`}>{l.id}</a></td>
-                        <td>{l.cliente}</td>
-                        <td>{l.plano}</td>
-                        <td class="eq-livre">{l.assunto}</td>
-                        <td>{p ? <Pilula rotulo={p.rotulo} tom={p.tom} forma={p.forma} /> : l.situacao}</td>
-                        <td>
-                          {l.espera}
-                          {l.passouReferencia && <Pilula rotulo="Passou de 1 dia útil" tom="warn" forma="triangulo" />}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <TabelaDados id="ini-fila-tab" legenda={`${dados.fila.legenda}, a mais antiga primeiro`} colunas={COLUNAS} linhas={linhasFila} pilulas={pilulasFila} ordenavel filtroRapido />
             <p class="eq-nota">Mostrando 1 a {dados.fila.linhas.length} · até 5 na fila do Início, sem total exato. A marca "Passou de 1 dia útil" é só uma referência interna, não uma promessa ao cliente.</p>
           </>
         )}

@@ -10,6 +10,32 @@
       "vazio": {
         "valor": "0",
         "nome": "0 chamados abertos, abrir a fila"
+      },
+      "delta": {
+        "valor": 33.3,
+        "contra": "vs. semana passada",
+        "melhorQuando": "descer"
+      },
+      "serie": {
+        "nome": "Chamados abertos por dia",
+        "valores": [
+          3,
+          2,
+          4,
+          3,
+          5,
+          3,
+          4
+        ],
+        "rotulos": [
+          "28/11",
+          "29/11",
+          "30/11",
+          "01/12",
+          "02/12",
+          "03/12",
+          "04/12"
+        ]
       }
     },
     {
@@ -21,6 +47,32 @@
       "vazio": {
         "valor": "—",
         "nome": "Maior espera: nenhuma, abrir a fila"
+      },
+      "delta": {
+        "valor": 12.5,
+        "contra": "vs. semana passada",
+        "melhorQuando": "descer"
+      },
+      "serie": {
+        "nome": "Maior espera, em horas",
+        "valores": [
+          20,
+          18,
+          24,
+          22,
+          19,
+          25,
+          27
+        ],
+        "rotulos": [
+          "28/11",
+          "29/11",
+          "30/11",
+          "01/12",
+          "02/12",
+          "03/12",
+          "04/12"
+        ]
       }
     },
     {
@@ -32,6 +84,32 @@
       "vazio": {
         "valor": "0",
         "nome": "0 reembolsos a decidir, abrir os pedidos"
+      },
+      "delta": {
+        "valor": -33.3,
+        "contra": "vs. semana passada",
+        "melhorQuando": "descer"
+      },
+      "serie": {
+        "nome": "Pedidos a decidir por dia",
+        "valores": [
+          3,
+          2,
+          4,
+          3,
+          2,
+          3,
+          2
+        ],
+        "rotulos": [
+          "28/11",
+          "29/11",
+          "30/11",
+          "01/12",
+          "02/12",
+          "03/12",
+          "04/12"
+        ]
       }
     },
     {
@@ -43,6 +121,32 @@
       "vazio": {
         "valor": "0",
         "nome": "0 revisões manuais, abrir os pedidos"
+      },
+      "delta": {
+        "valor": 0,
+        "contra": "vs. semana passada",
+        "melhorQuando": "neutro"
+      },
+      "serie": {
+        "nome": "Revisões por dia",
+        "valores": [
+          1,
+          0,
+          2,
+          1,
+          1,
+          0,
+          1
+        ],
+        "rotulos": [
+          "28/11",
+          "29/11",
+          "30/11",
+          "01/12",
+          "02/12",
+          "03/12",
+          "04/12"
+        ]
       }
     }
   ],
@@ -88,6 +192,180 @@
         "espera": "40 min",
         "esperaMin": 40,
         "passouReferencia": false
+      }
+    ]
+  },
+  "graficos": {
+    "titulo": "Chamados por dia",
+    "semana": {
+      "titulo": "Chamados por dia, últimos 7 dias",
+      "apoio": "Abertos e resolvidos por dia",
+      "categorias": [
+        "28/11",
+        "29/11",
+        "30/11",
+        "01/12",
+        "02/12",
+        "03/12",
+        "04/12"
+      ],
+      "series": [
+        {
+          "nome": "Abertos",
+          "valores": [
+            3,
+            2,
+            4,
+            3,
+            5,
+            3,
+            4
+          ]
+        },
+        {
+          "nome": "Resolvidos",
+          "valores": [
+            4,
+            1,
+            3,
+            4,
+            4,
+            4,
+            3
+          ]
+        }
+      ]
+    },
+    "mes": {
+      "titulo": "Chamados por dia, últimos 30 dias",
+      "apoio": "Abertos e resolvidos por dia; o eixo mostra um rótulo a cada 5 dias",
+      "categorias": [
+        "05/11",
+        "06/11",
+        "07/11",
+        "08/11",
+        "09/11",
+        "10/11",
+        "11/11",
+        "12/11",
+        "13/11",
+        "14/11",
+        "15/11",
+        "16/11",
+        "17/11",
+        "18/11",
+        "19/11",
+        "20/11",
+        "21/11",
+        "22/11",
+        "23/11",
+        "24/11",
+        "25/11",
+        "26/11",
+        "27/11",
+        "28/11",
+        "29/11",
+        "30/11",
+        "01/12",
+        "02/12",
+        "03/12",
+        "04/12"
+      ],
+      "series": [
+        {
+          "nome": "Abertos",
+          "valores": [
+            3,
+            4,
+            2,
+            5,
+            3,
+            1,
+            0,
+            4,
+            5,
+            3,
+            2,
+            4,
+            2,
+            1,
+            1,
+            3,
+            4,
+            5,
+            3,
+            2,
+            2,
+            0,
+            1,
+            3,
+            2,
+            4,
+            3,
+            5,
+            3,
+            4
+          ]
+        },
+        {
+          "nome": "Resolvidos",
+          "valores": [
+            2,
+            3,
+            3,
+            4,
+            4,
+            2,
+            1,
+            3,
+            4,
+            4,
+            3,
+            3,
+            3,
+            2,
+            0,
+            2,
+            3,
+            4,
+            4,
+            3,
+            3,
+            1,
+            1,
+            4,
+            1,
+            3,
+            4,
+            4,
+            4,
+            3
+          ]
+        }
+      ]
+    }
+  },
+  "atalhos": {
+    "titulo": "Atalhos do admin",
+    "texto": "Áreas que só o Admin abre. Cada atalho leva à tela de exemplo.",
+    "itens": [
+      {
+        "id": "painel",
+        "rotulo": "Painel do admin",
+        "texto": "Números gerais e o estado do serviço.",
+        "href": "/equipe/admin/painel"
+      },
+      {
+        "id": "clientes",
+        "rotulo": "Clientes (admin)",
+        "texto": "Lista completa com a ficha de cada conta.",
+        "href": "/equipe/admin/clientes"
+      },
+      {
+        "id": "auditoria",
+        "rotulo": "Auditoria",
+        "texto": "Quem fez o quê, em ordem de data.",
+        "href": "/equipe/admin/auditoria"
       }
     ]
   }

@@ -266,6 +266,8 @@ scripts em `src/scripts/equipe/`, sem dependência e sem `innerHTML`):
 | Menu lateral recolhível | botão com `aria-expanded`; recolhido só ícones, nomes continuam para o leitor de tela; estado não guardado (`lateral.ts`). |
 | `FichaCliente` | cartão do cliente: nome, plano e situação, "Copiar" e-mail e id (toast, com campo de reserva se a área de transferência faltar), abas Conta, Assinatura, Plugin e Histórico, seções `details`, linha do tempo e ações de exemplo (`ficha-cliente.ts`). Usada na tela 6. |
 
+**Passo B (Início e Chamados, mais interação para o Admin).** O número vira `CartaoKpi` com variação e minigráfico (só com os números que a visão já vê); a fila do Início é `TabelaDados` (ordena e "Filtrar nesta lista"). Só no Admin: gráfico "Chamados por dia" com abas 7/30 dias, cartão "Atalhos do admin", e em Chamados a seleção por linha com "selecionar todos os visíveis", a barra de ações em lote ("N selecionados", "Atribuir a…", "Marcar como resolvido") e o responsável por linha; tudo mostra só um aviso de exemplo (`chamados-lote.ts`). O recorte é no servidor (`SoPara` mais dado só no JSON do Admin): Suporte e Financeiro não recebem esses controles no HTML. Os chips de situação com contagem valem para todas as visões. Link de dado em `TabelaDados` e `CartaoKpi` passa por `hrefSeguro` (`#trecho` ou `/caminho`; o resto vira texto).
+
 Tokens `--warn`, `--danger` e `--info` existem só em `equipe.css` (bloco 1, Q-P7 aguardando o dono: opção A com vermelho ou
 opção B no padrão atual da marca); não estão em `tokens.json`. Tema: mesma chave `of-theme` do Portal e do `Base.astro`.
 

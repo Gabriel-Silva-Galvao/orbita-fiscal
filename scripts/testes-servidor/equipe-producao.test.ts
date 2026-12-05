@@ -113,6 +113,9 @@ const MARCADORES = [
   // Visual de dashboard, passo A: peças compartilhadas e dados de exemplo (KPI, gráficos, ficha do cliente) não podem ir para o dist/.
   'Heloísa Ramos', 'heloisa.ramos', 'Ver como tabela', 'Filtrar nesta lista', 'eq-kpi', 'eq-graf', 'data-eq-ficha-cliente', 'Chamados por dia, últimos 7 dias',
   'Mostrar aviso de sucesso', 'Menu lateral recolhível', 'Ítalo Barreto', 'eq-toasts', 'data-eq-lateral',
+  // Passo B: interação do Admin em Início e Chamados (dados, textos e controles de exemplo) não vai para o dist/.
+  'Atalhos do admin', 'Responsável pelo chamado', 'Selecionar todos os chamados visíveis', 'data-eq-lote', 'data-eq-sel', 'data-eq-linha-resp',
+  'Marina Lopes', 'Período do gráfico de chamados', 'eq-cartao-link', 'Nada foi alterado de verdade',
 ];
 
 function arquivosDe(dir: string): string[] {

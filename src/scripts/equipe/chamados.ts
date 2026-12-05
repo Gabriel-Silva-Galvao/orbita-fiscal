@@ -30,6 +30,16 @@ export function filtrar<T extends LinhaFiltravel>(linhas: readonly T[], f: Filtr
   );
 }
 
+/**
+ * Quantos chamados há em cada situação (e o total em "todas"), respeitando os filtros de IA e de responsável (a situação é o que
+ * os chips trocam). Só conta o que está na lista; situação fora de `valores` não entra em nenhuma. Passo B (PLAN-011).
+ */
+export function contarPorSituacao<T extends LinhaFiltravel>(linhas: readonly T[], valores: readonly string[], f: Filtros): Record<string, number> {
+  const saida: Record<string, number> = {};
+  for (const v of valores) saida[v] = filtrar(linhas, { ...f, situacao: v }).length;
+  return saida;
+}
+
 /** "12/5.000". */
 export function textoContador(tamanho: number, max = RESPOSTA_MAX): string {
   return `${tamanho.toLocaleString('pt-BR')}/${max.toLocaleString('pt-BR')}`;

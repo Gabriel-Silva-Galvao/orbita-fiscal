@@ -10,6 +10,32 @@
       "vazio": {
         "valor": "0",
         "nome": "0 chamados abertos, abrir a fila"
+      },
+      "delta": {
+        "valor": 33.3,
+        "contra": "vs. semana passada",
+        "melhorQuando": "descer"
+      },
+      "serie": {
+        "nome": "Chamados abertos por dia",
+        "valores": [
+          3,
+          2,
+          4,
+          3,
+          5,
+          3,
+          4
+        ],
+        "rotulos": [
+          "28/11",
+          "29/11",
+          "30/11",
+          "01/12",
+          "02/12",
+          "03/12",
+          "04/12"
+        ]
       }
     },
     {
@@ -21,6 +47,32 @@
       "vazio": {
         "valor": "—",
         "nome": "Maior espera: nenhuma, abrir a fila"
+      },
+      "delta": {
+        "valor": 12.5,
+        "contra": "vs. semana passada",
+        "melhorQuando": "descer"
+      },
+      "serie": {
+        "nome": "Maior espera, em horas",
+        "valores": [
+          20,
+          18,
+          24,
+          22,
+          19,
+          25,
+          27
+        ],
+        "rotulos": [
+          "28/11",
+          "29/11",
+          "30/11",
+          "01/12",
+          "02/12",
+          "03/12",
+          "04/12"
+        ]
       }
     },
     {
@@ -32,6 +84,32 @@
       "vazio": {
         "valor": "0",
         "nome": "0 reembolsos a decidir, abrir os pedidos"
+      },
+      "delta": {
+        "valor": -33.3,
+        "contra": "vs. semana passada",
+        "melhorQuando": "descer"
+      },
+      "serie": {
+        "nome": "Pedidos a decidir por dia",
+        "valores": [
+          3,
+          2,
+          4,
+          3,
+          2,
+          3,
+          2
+        ],
+        "rotulos": [
+          "28/11",
+          "29/11",
+          "30/11",
+          "01/12",
+          "02/12",
+          "03/12",
+          "04/12"
+        ]
       }
     },
     {
@@ -43,6 +121,32 @@
       "vazio": {
         "valor": "0",
         "nome": "0 revisões manuais, abrir os pedidos"
+      },
+      "delta": {
+        "valor": 0,
+        "contra": "vs. semana passada",
+        "melhorQuando": "neutro"
+      },
+      "serie": {
+        "nome": "Revisões por dia",
+        "valores": [
+          1,
+          0,
+          2,
+          1,
+          1,
+          0,
+          1
+        ],
+        "rotulos": [
+          "28/11",
+          "29/11",
+          "30/11",
+          "01/12",
+          "02/12",
+          "03/12",
+          "04/12"
+        ]
       }
     }
   ],
