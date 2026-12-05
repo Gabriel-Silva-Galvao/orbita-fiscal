@@ -186,3 +186,18 @@ dashboard coloque o padrão do orbita nessas páginas mas tente deixar mais intu
     antes de devolver (falha se a auditoria falhar), sem IP, páginas nem navegador, limite por pessoa. **Decisão do dono quando
     ligar:** números pequenos de online (madrugada) somados à "última conexão" da ficha podem indicar quem está online; proposta
     "menos de 5".
+11. **Tela 9 (Equipe e papéis) aprovada pelo dono em 05/12/2026** ("Aprovo a tela 9"), com os padrões do plano: matriz de papéis só
+    de leitura (sim/não em texto); o único Admin sem o app recupera o acesso por comando no servidor (texto na tela). Tabela da
+    equipe (2º fator só app), convites com papel fixo no botão, mudar papel (`<select>` nativo), resetar 2º fator, encerrar sessões e
+    remover (foco em Cancelar), todos com motivo e reautenticação; na própria linha, recusas "não pode mudar o próprio papel", "não
+    dá para remover o único Admin" e o próprio 2º fator (comando no servidor). `DialogoMotivo` ganhou `<slot />` e `focoCancelar`.
+    Revisão de segurança: P9-SEC-C13 (a validar no PLAN-013) — o reset pela web promete **link de uso único, 24 h, sem entrar até
+    lá** (nunca "registra o app no próximo acesso", que deixaria quem sabe a senha registrar o próprio app); usar o convite
+    `refazer_fator`. Aplicadas também C5 (`dialogo.ts` lê só `textarea[name="motivo"]`), C6 (id do e-mail do convite) e C11
+    (marcadores só do JSON no teste do `dist/`).
+    **Para o PLAN-013:** ações só no `admin.` com `ADMIN_IPS`; reautenticação no servidor ligada à pessoa e ao papel novo (o papel
+    escolhido entra no pedido); contagem de Admins dentro da mesma transação (teste de dois Admins se rebaixando juntos); ninguém
+    muda o próprio papel; papel da lista permitida; convite guardado só como hash, 24 h, uso único atômico, papel vindo do convite;
+    sessões apagadas ao mudar papel ou remover; auditoria na mesma transação, inclusive das recusas; limites e `no-store`.
+    **Em aberto com o dono (não alterado):** os e-mails da equipe ficam como `usuario` + `dominioEquipe` (`orbita.exemplo`) porque
+    `equipe-dados.test.ts` só aceita `@exemplo.com.br`; proposta: aceitar e-mails da equipe em `@orbita.test` nessa regra.

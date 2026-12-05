@@ -1,0 +1,283 @@
+---
+/**
+ * Corpo da tela de Equipe e papéis da área Admin (PLAN-011, tela 9). Dados de exemplo, só no `astro dev`.
+ *
+ * - Só a visão `admin` carrega o JSON (`area-admin/admin/equipe.json`); para as outras a moldura nem renderiza este conteúdo
+ *   ("Seu papel não abre esta tela") e nada daqui é lido.
+ * - Toda ação (convidar, mudar papel, remover, resetar o segundo fator, encerrar sessões) abre o diálogo de motivo e, SEMPRE, a
+ *   reautenticação (`eq-reauth`, escrita aqui no modelo, sem depender de dado). O resultado é só um aviso de exemplo.
+ * - O papel do convite vem do botão escolhido antes (nenhum texto livre de papel); mudar papel usa uma lista nativa.
+ * - As recusas ("único Admin", "próprio papel") ficam visíveis na linha da pessoa; os botões correspondentes ficam desligados.
+ * - A matriz de papéis é uma tabela só de leitura, com "sim" e "não" escritos.
+ */
+import CartaoKpi from './CartaoKpi.astro';
+import DialogoMotivo from './DialogoMotivo.astro';
+import DialogoReauth from './DialogoReauth.astro';
+import FiltroRapido from './FiltroRapido.astro';
+import Pilula from './Pilula.astro';
+import TabelaDados from './TabelaDados.astro';
+import { visaoDe } from '../../scripts/equipe/visao';
+import vocabulario from '../../equipe/dados/componentes.json';
+
+interface Papel {
+  id: string;
+  rotulo: string;
+  tom: string;
+  forma: string;
+}
+interface Pessoa {
+  id: string;
+  nome: string;
+  usuario: string;
+  papel: string;
+  fator: string;
+  ultimoAcesso: string;
+  ultimoAcessoIso: string;
+  voce?: boolean;
+}
+interface Convite {
+  id: string;
+  usuario: string;
+  papel: string;
+  estado: string;
+  enviado: string;
+  enviadoIso: string;
+  validoAte: string;
+}
+interface Dados {
+  dominioEquipe: string;
+  textos: Record<'leitura' | 'semCadastro' | 'reautenticacao' | 'recusaUnicoAdmin' | 'recusaProprioPapel' | 'segundoFator' | 'procedimentoUnicoAdmin' | 'matrizLeitura', string>;
+  papeis: Papel[];
+  pessoas: Pessoa[];
+  convites: Convite[];
+  matriz: { acao: string; suporte: string; financeiro: string; admin: string }[];
+}
+const visao = visaoDe((Astro.locals as Record<string, unknown>).visaoEquipe);
+const arquivos = import.meta.glob('../../equipe/dados/area-admin/admin/equipe.json', { import: 'default' });
+const carregar = visao === 'admin' ? arquivos['../../equipe/dados/area-admin/admin/equipe.json'] : undefined;
+if (!carregar) throw new Error('Sem dados de equipe para esta visão.');
+const dados = (await (carregar as () => Promise<Dados>)()) as Dados;
+
+const motivo = vocabulario.motivo;
+// E-mail de equipe de exemplo: usuário + domínio fictício; o JSON guarda as duas partes separadas.
+const emailDe = (u: string) => `${u}@${dados.dominioEquipe}`;
+const papelDe = (id: string) => dados.papeis.find((p) => p.id === id) ?? dados.papeis[0];
+const admins = dados.pessoas.filter((p) => p.papel === 'admin').length;
+const pendentes = dados.convites.filter((c) => c.estado === 'pendente').length;
+const fatores: Record<string, string> = { app: 'App autenticador' };
+const pilulasConvite: Record<string, { rotulo: string; tom: string; forma: string }> = {
+  pendente: { rotulo: 'Pendente', tom: 'warn', forma: 'triangulo' },
+  vencido: { rotulo: 'Vencido', tom: 'danger', forma: 'losango' },
+  usado: { rotulo: 'Usado', tom: 'brand', forma: 'circulo' },
+};
+const colunasConvites = [
+  { chave: 'email', rotulo: 'E-mail', ordenavel: true },
+  { chave: 'papel', rotulo: 'Papel', ordenavel: true },
+  { chave: 'estado', rotulo: 'Situação', ordenavel: true, pilula: true },
+  { chave: 'enviado', rotulo: 'Enviado em', tipo: 'data' as const, ordenavel: true },
+  { chave: 'validoAte', rotulo: 'Vale até' },
+];
+const linhasConvites = dados.convites.map((c) => ({ email: emailDe(c.usuario), papel: papelDe(c.papel).rotulo, estado: c.estado, enviado: c.enviado, enviadoIso: c.enviadoIso, validoAte: c.validoAte }));
+// Ação desligada (recusa de exemplo): o único Admin não sai e ninguém muda o próprio papel.
+const unicoAdmin = (p: Pessoa) => p.papel === 'admin' && admins === 1;
+---
+
+<section class="eq-bloco" aria-labelledby="eqp-resumo-t">
+  <h2 id="eqp-resumo-t">Resumo da equipe</h2>
+  <div class="eq-kpis">
+    <CartaoKpi rotulo="Pessoas com acesso" valor={String(dados.pessoas.length)} />
+    <CartaoKpi rotulo="Admins" valor={String(admins)} />
+    <CartaoKpi rotulo="Convites pendentes" valor={String(pendentes)} />
+  </div>
+  <p class="eq-nota">{dados.textos.leitura}</p>
+</section>
+
+<section class="eq-bloco" aria-labelledby="eqp-time-t" data-eq-eqp-time>
+  <h2 id="eqp-time-t">Quem tem acesso</h2>
+  <p class="eq-nota">{dados.textos.reautenticacao} {dados.textos.segundoFator}</p>
+  <div class="eq-tabela" data-eq-tabela>
+    <FiltroRapido tabela="eqp-tab-time" total={dados.pessoas.length} />
+    <div class="eq-tab-wrap" role="region" aria-label="Rolagem: Pessoas da equipe" tabindex="0">
+      <table class="eq-tab eq-eqp-tab" id="eqp-tab-time" data-eq-ordenavel>
+        <caption>Pessoas da equipe</caption>
+        <thead>
+          <tr>
+            <th scope="col"><button type="button" class="eq-ordem" data-eq-ordenar="texto" data-eq-nome="nome">Nome</button></th>
+            <th scope="col"><button type="button" class="eq-ordem" data-eq-ordenar="texto" data-eq-nome="e-mail">E-mail</button></th>
+            <th scope="col"><button type="button" class="eq-ordem" data-eq-ordenar="texto" data-eq-nome="papel">Papel</button></th>
+            <th scope="col">Segundo fator</th>
+            <th scope="col"><button type="button" class="eq-ordem" data-eq-ordenar="data" data-eq-nome="último acesso">Último acesso</button></th>
+            <th scope="col">Ações</th>
+          </tr>
+        </thead>
+        <tbody>
+          {dados.pessoas.map((p) => {
+            const papel = papelDe(p.papel);
+            const trocaBloqueada = Boolean(p.voce);
+            const removerBloqueado = unicoAdmin(p) || Boolean(p.voce);
+            return (
+              <tr data-eq-eqp-pessoa={p.id}>
+                <td data-valor={p.nome.replace(/[<>]/g, '')}>{p.nome}{p.voce && <> <Pilula rotulo="Você" tom="neutro" forma="vazado" /></>}</td>
+                <td data-valor={emailDe(p.usuario)}>{emailDe(p.usuario)}</td>
+                <td data-valor={papel.rotulo}><Pilula rotulo={papel.rotulo} tom={papel.tom} forma={papel.forma} /></td>
+                <td>{fatores[p.fator] ?? 'App autenticador'}</td>
+                <td data-valor={p.ultimoAcessoIso}>{p.ultimoAcesso}</td>
+                <td class="eq-livre">
+                  <div class="eq-eqp-acoes">
+                    <div class="eq-eqp-papel">
+                      <label class="sr-only" for={`eqp-sel-${p.id}`}>Novo papel de {p.nome}</label>
+                      <select id={`eqp-sel-${p.id}`} class="eq-sel" disabled={trocaBloqueada} aria-describedby={trocaBloqueada ? `eqp-rec-papel-${p.id}` : undefined}>
+                        {dados.papeis.map((o) => <option value={o.id} selected={o.id === p.papel}>{o.rotulo}</option>)}
+                      </select>
+                      <button type="button" class="eq-bt" data-eq-abrir={`eqp-dlg-papel-${p.id}`} disabled={trocaBloqueada} aria-label={`Mudar o papel de ${p.nome}`}>Mudar papel</button>
+                    </div>
+                    <div class="eq-acoes">
+                      <button type="button" class="eq-bt" data-eq-abrir={p.voce ? undefined : `eqp-dlg-fator-${p.id}`} disabled={Boolean(p.voce)} aria-label={`Resetar o segundo fator de ${p.nome}`} aria-describedby={p.voce ? `eqp-rec-fator-${p.id}` : undefined}>Resetar 2º fator</button>
+                      <button type="button" class="eq-bt" data-eq-abrir={`eqp-dlg-sessoes-${p.id}`} aria-label={`Encerrar as sessões de ${p.nome}`}>Encerrar sessões</button>
+                      <button type="button" class="eq-bt perigo" data-eq-abrir={`eqp-dlg-remover-${p.id}`} disabled={removerBloqueado} aria-label={`Remover o acesso de ${p.nome}`} aria-describedby={removerBloqueado ? `eqp-rec-remover-${p.id}` : undefined}>Remover</button>
+                    </div>
+                    {p.voce && <p class="eq-eqp-recusa" id={`eqp-rec-fator-${p.id}`} data-eq-eqp-recusa="proprio-fator"><Pilula rotulo="Recusado" tom="danger" forma="losango" /> O seu próprio segundo fator não se reseta por aqui: sem o app, o único Admin usa o comando no servidor.</p>}
+                    {trocaBloqueada && <p class="eq-eqp-recusa" id={`eqp-rec-papel-${p.id}`} data-eq-eqp-recusa="proprio-papel"><Pilula rotulo="Recusado" tom="danger" forma="losango" /> {dados.textos.recusaProprioPapel}</p>}
+                    {removerBloqueado && <p class="eq-eqp-recusa" id={`eqp-rec-remover-${p.id}`} data-eq-eqp-recusa="unico-admin"><Pilula rotulo="Recusado" tom="danger" forma="losango" /> {unicoAdmin(p) ? dados.textos.recusaUnicoAdmin : dados.textos.recusaProprioPapel}</p>}
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+    <p class="eq-nota" data-eq-filtro-vazio hidden>Nenhum item corresponde ao filtro. Apague parte do texto para ver a lista de novo.</p>
+    <p class="sr-only" role="status" aria-live="polite" data-eq-ordem-aviso></p>
+  </div>
+  <div class="eq-resultados" aria-live="polite" data-eq-resultados></div>
+  <template data-eq-modelo-resultado>
+    <div class="eq-resultado" data-tom="ok">
+      <p data-eq-resultado-texto></p>
+      <button type="button" class="eq-bt" data-eq-dispensar>Dispensar</button>
+    </div>
+  </template>
+</section>
+
+<section class="eq-bloco" aria-labelledby="eqp-conv-t" data-eq-eqp-convites>
+  <h2 id="eqp-conv-t">Convites</h2>
+  <p class="eq-nota">{dados.textos.semCadastro} Escolha o papel antes: ele fica fixo no convite.</p>
+  <ul class="eq-lista-h" aria-label="Convidar por papel">
+    {dados.papeis.map((o) => (
+      <li><button type="button" class="eq-bt principal" data-eq-abrir={`eqp-dlg-convite-${o.id}`}>Convidar como {o.rotulo}</button></li>
+    ))}
+  </ul>
+  <TabelaDados id="eqp-tab-convites" legenda="Convites enviados" colunas={colunasConvites} linhas={linhasConvites} pilulas={pilulasConvite} ordenavel />
+</section>
+
+<section class="eq-bloco" aria-labelledby="eqp-mat-t" data-eq-eqp-matriz>
+  <h2 id="eqp-mat-t">O que cada papel pode</h2>
+  <p class="eq-nota">{dados.textos.matrizLeitura}</p>
+  <div class="eq-tab-wrap" role="region" aria-label="Rolagem: Matriz de papéis" tabindex="0">
+    <table class="eq-tab">
+      <caption>Matriz de papéis: o que cada papel pode fazer (só leitura)</caption>
+      <thead>
+        <tr>
+          <th scope="col">Ação</th>
+          {dados.papeis.map((o) => <th scope="col">{o.rotulo}</th>)}
+        </tr>
+      </thead>
+      <tbody>
+        {dados.matriz.map((l) => (
+          <tr>
+            <th scope="row">{l.acao}</th>
+            {(['suporte', 'financeiro', 'admin'] as const).map((k) => <td class="eq-eqp-sn" data-sn={l[k].startsWith('sim') ? 'sim' : 'nao'}>{l[k]}</td>)}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="eq-bloco" aria-labelledby="eqp-unico-t">
+  <h2 id="eqp-unico-t">Se o único Admin perder o app</h2>
+  <p class="eq-nota">{dados.textos.procedimentoUnicoAdmin}</p>
+</section>
+
+{dados.papeis.map((o) => (
+  <DialogoMotivo
+    id={`eqp-dlg-convite-${o.id}`}
+    titulo={`Convidar para o papel ${o.rotulo}`}
+    verbo="Enviar convite"
+    chips={motivo.chips}
+    aviso={motivo.aviso}
+    min={motivo.min}
+    max={motivo.max}
+    seguinte="eqp-reauth"
+    resultadoOk={`Exemplo: convite para o papel ${o.rotulo} criado, vale 24 h. Nada foi enviado. Fica na auditoria.`}
+  >
+    <p>Papel do convite: <strong>{o.rotulo}</strong> (fixo; para outro papel, feche e escolha outro botão).</p>
+    <div class="eq-campo">
+      <label for={`eqp-dlg-convite-${o.id}-email`}>E-mail da pessoa</label>
+      <input id={`eqp-dlg-convite-${o.id}-email`} name="email" type="email" autocomplete="off" maxlength="120" placeholder="pessoa@orbita.exemplo" />
+    </div>
+  </DialogoMotivo>
+))}
+
+{dados.pessoas.map((p) => (
+  <>
+    {!p.voce && (
+      <DialogoMotivo
+        id={`eqp-dlg-papel-${p.id}`}
+        titulo={`Mudar o papel de ${p.nome}`}
+        verbo="Mudar papel"
+        chips={motivo.chips}
+        aviso={motivo.aviso}
+        min={motivo.min}
+        max={motivo.max}
+        seguinte="eqp-reauth"
+        resultadoOk={`Exemplo: papel de ${p.nome} alterado para o escolhido na lista; as sessões abertas terminam. Nada foi alterado de verdade. Fica na auditoria.`}
+      />
+    )}
+    {!p.voce && (
+      <DialogoMotivo
+        id={`eqp-dlg-fator-${p.id}`}
+        titulo={`Resetar o segundo fator de ${p.nome}`}
+        verbo="Resetar segundo fator"
+        chips={motivo.chips}
+        aviso={motivo.aviso}
+        min={motivo.min}
+        max={motivo.max}
+        seguinte="eqp-reauth"
+        resultadoOk={`Exemplo: segundo fator de ${p.nome} resetado; a pessoa recebe um link de uso único, válido por 24 h, para registrar o app de novo, e até lá não entra. Nada foi alterado de verdade. Fica na auditoria.`}
+      />
+    )}
+    <DialogoMotivo
+      id={`eqp-dlg-sessoes-${p.id}`}
+      titulo={`Encerrar as sessões de ${p.nome}`}
+      verbo="Encerrar sessões"
+      chips={motivo.chips}
+      aviso={motivo.aviso}
+      min={motivo.min}
+      max={motivo.max}
+      seguinte="eqp-reauth"
+      resultadoOk={`Exemplo: sessões de ${p.nome} encerradas; a pessoa entra de novo com senha e app. Nada foi alterado de verdade. Fica na auditoria.`}
+    />
+    {!(p.voce || unicoAdmin(p)) && (
+      <DialogoMotivo
+        id={`eqp-dlg-remover-${p.id}`}
+        titulo={`Remover o acesso de ${p.nome}`}
+        verbo="Remover acesso"
+        chips={motivo.chips}
+        aviso={motivo.aviso}
+        min={motivo.min}
+        max={motivo.max}
+        seguinte="eqp-reauth"
+        resultadoOk={`Exemplo: acesso de ${p.nome} removido e as sessões encerradas. Nada foi alterado de verdade. Fica na auditoria.`}
+        perigo
+        focoCancelar
+      />
+    )}
+  </>
+))}
+<DialogoReauth id="eqp-reauth" titulo="Confirme que é você" validade="Vale 5 min" codigoDeExemplo="123456" resultadoSolto="Reautenticado por 5 min (exemplo). Fica na auditoria." />
+
+<script>
+  import { iniciarDialogos } from '../../scripts/equipe/dialogo';
+  iniciarDialogos();
+</script>

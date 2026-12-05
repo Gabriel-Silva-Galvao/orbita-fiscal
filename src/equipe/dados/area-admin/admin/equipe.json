@@ -1,0 +1,39 @@
+{
+  "textos": {
+    "leitura": "Dados de exemplo: pessoas fictícias. Nada é enviado nem guardado; cada ação só mostra um resultado de exemplo.",
+    "semCadastro": "Não há cadastro aberto: só convite do Admin, que vale 24 h e só pode ser usado uma vez.",
+    "reautenticacao": "Toda ação desta tela pede um motivo e, em seguida, a senha e o código do app de novo.",
+    "recusaUnicoAdmin": "Não dá para remover o único Admin. Convide outro Admin antes.",
+    "recusaProprioPapel": "Você não pode mudar o próprio papel. Peça a outro Admin.",
+    "segundoFator": "O segundo fator da equipe é só o app autenticador.",
+    "procedimentoUnicoAdmin": "Se o único Admin perder o app, o acesso volta por um comando no servidor (resetar-fator), executado por quem tem o servidor. Não existe botão para isso nesta tela.",
+    "matrizLeitura": "A matriz é só leitura: o papel de cada pessoa muda na tabela de cima, nunca aqui."
+  },
+  "dominioEquipe": "orbita.exemplo",
+  "papeis": [
+    { "id": "suporte", "rotulo": "Suporte", "tom": "info", "forma": "circulo" },
+    { "id": "financeiro", "rotulo": "Financeiro", "tom": "warn", "forma": "triangulo" },
+    { "id": "admin", "rotulo": "Admin", "tom": "brand", "forma": "losango" }
+  ],
+  "pessoas": [
+    { "id": "u_cecilia", "nome": "Cecília Prado", "usuario": "cecilia", "papel": "admin", "fator": "app", "ultimoAcesso": "hoje, 09:12", "ultimoAcessoIso": "2026-12-05T09:12:00-03:00", "voce": true },
+    { "id": "u_ana", "nome": "Ana Souza", "usuario": "ana", "papel": "suporte", "fator": "app", "ultimoAcesso": "hoje, 09:42", "ultimoAcessoIso": "2026-12-05T09:42:00-03:00" },
+    { "id": "u_rafael", "nome": "Rafael Dias", "usuario": "rafael", "papel": "financeiro", "fator": "app", "ultimoAcesso": "04/12, 17:30", "ultimoAcessoIso": "2026-12-04T17:30:00-03:00" },
+    { "id": "u_helio", "nome": "Hélio Matos", "usuario": "helio", "papel": "suporte", "fator": "app", "ultimoAcesso": "03/12, 11:05", "ultimoAcessoIso": "2026-12-03T11:05:00-03:00" }
+  ],
+  "convites": [
+    { "id": "cv_1", "usuario": "paula", "papel": "suporte", "estado": "pendente", "enviado": "05/12, 08:30", "enviadoIso": "2026-12-05T08:30:00-03:00", "validoAte": "06/12, 08:30" },
+    { "id": "cv_2", "usuario": "tulio", "papel": "financeiro", "estado": "vencido", "enviado": "01/12, 10:00", "enviadoIso": "2026-12-01T10:00:00-03:00", "validoAte": "02/12, 10:00" },
+    { "id": "cv_3", "usuario": "helio", "papel": "suporte", "estado": "usado", "enviado": "28/11, 14:20", "enviadoIso": "2026-11-28T14:20:00-03:00", "validoAte": "29/11, 14:20" }
+  ],
+  "matriz": [
+    { "acao": "Buscar cliente e ver a ficha resumida", "suporte": "sim", "financeiro": "sim", "admin": "sim" },
+    { "acao": "Ler e responder chamados, com nota interna", "suporte": "sim", "financeiro": "sim", "admin": "sim" },
+    { "acao": "Ver assinatura e faturas", "suporte": "não", "financeiro": "sim", "admin": "sim" },
+    { "acao": "Ver a lista de pedidos de reembolso e decidir", "suporte": "não", "financeiro": "sim", "admin": "sim" },
+    { "acao": "Ver perguntas e dias de uso do plugin", "suporte": "não", "financeiro": "sim, só no pedido de reembolso", "admin": "sim" },
+    { "acao": "Ver o CPF/CNPJ inteiro", "suporte": "não", "financeiro": "não", "admin": "sim, com motivo e senha de novo" },
+    { "acao": "Suspender ou apagar conta", "suporte": "não", "financeiro": "não", "admin": "sim" },
+    { "acao": "Painel, equipe, auditoria e segurança", "suporte": "não", "financeiro": "não", "admin": "sim" }
+  ]
+}

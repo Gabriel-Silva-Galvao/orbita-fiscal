@@ -90,8 +90,11 @@ function avisarAutorizado(id: string): void {
   document.dispatchEvent(new CustomEvent('eq-autorizado', { detail: { id } }));
 }
 
+const MOTIVO = 'textarea[name="motivo"]';
+
 function enviarMotivo(form: HTMLFormElement): void {
-  const campo = form.querySelector<HTMLTextAreaElement>('textarea');
+  // P9-SEC-C5: sempre o campo do motivo, mesmo que o diálogo traga outros campos (slot).
+  const campo = form.querySelector<HTMLTextAreaElement>(MOTIVO);
   if (!campo) return;
   const c = contarMotivo(campo.value);
   mostrarMensagem(form, campo, c.valido ? '' : c.mensagem);
@@ -114,7 +117,7 @@ function enviarMotivo(form: HTMLFormElement): void {
   }
   if (dialogo) {
     // Sem reautenticação depois: a ação de exemplo termina aqui (resultado na página e aviso para quem escuta).
-    const area = dialogo.querySelector<HTMLTextAreaElement>('textarea');
+    const area = dialogo.querySelector<HTMLTextAreaElement>(MOTIVO);
     if (area) area.value = '';
     dialogo.querySelector<HTMLElement>('[data-eq-contador]')?.replaceChildren(document.createTextNode(textoDoContador('')));
     fechar(dialogo);
@@ -146,7 +149,7 @@ function enviarReauth(form: HTMLFormElement): void {
   // Se havia um motivo aberto por baixo, a ação termina: fecha e limpa o motivo.
   const motivo = document.querySelector<HTMLDialogElement>('dialog[data-eq-motivo-dlg][open]');
   if (motivo) {
-    const area = motivo.querySelector<HTMLTextAreaElement>('textarea');
+    const area = motivo.querySelector<HTMLTextAreaElement>(MOTIVO);
     if (area) area.value = '';
     motivo.querySelector<HTMLElement>('[data-eq-contador]')?.replaceChildren(document.createTextNode(textoDoContador('')));
     fechar(motivo);
@@ -181,7 +184,7 @@ export function iniciarDialogos(): void {
     const chip = alvo.closest<HTMLElement>('[data-eq-chip]');
     if (chip) {
       const form = chip.closest('form');
-      const area = form?.querySelector<HTMLTextAreaElement>('textarea');
+      const area = form?.querySelector<HTMLTextAreaElement>(MOTIVO);
       if (form && area) {
         area.value = acrescentar(area.value, chip.dataset.eqChip ?? '');
         area.dispatchEvent(new Event('input', { bubbles: true }));

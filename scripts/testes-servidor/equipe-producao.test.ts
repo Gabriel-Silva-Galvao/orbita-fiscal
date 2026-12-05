@@ -124,6 +124,10 @@ const MARCADORES = [
   'O uso do plugin é só contexto', 'Sem foto de uso', 'Recusar só no computador', 'Outro pedido com o mesmo CPF/CNPJ', 'O cliente vai ler:',
   // Tela 8 (Painel): componente, dados e frases fixas não vão para o dist/.
   'data-eq-pn-numeros', 'pn-dlg-online', 'Reembolsos com valor', 'Online nas últimas 24 h', 'Pico de pessoas online por dia', 'não tem lista de quem está online',
+  // Tela 9 (Equipe e papéis): componente, dados e frases fixas não vão para o dist/.
+  'eqp-reauth', 'eqp-tab-time', 'Hélio Matos', 'ana@orbita.exemplo', 'Convidar como', 'único Admin perder o app', 'data-eq-eqp-',
+  // P9-SEC-C11: marcadores que só existem no JSON (pegam o arquivo de dados num pacote, não só o HTML).
+  'dominioEquipe', 'u_cecilia', 'recusaProprioPapel',
 ];
 
 function arquivosDe(dir: string): string[] {

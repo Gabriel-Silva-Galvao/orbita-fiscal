@@ -2127,3 +2127,34 @@
   display: grid;
   gap: 8px;
 }
+
+/* Equipe e papéis da área Admin (tela 9): só tokens */
+.eq .eq-eqp-acoes {
+  display: grid;
+  gap: 8px;
+  min-width: 260px;
+}
+.eq .eq-eqp-papel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.eq .eq-eqp-papel select {
+  min-width: 140px;
+}
+.eq .eq-eqp-recusa {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  color: var(--mute);
+  font-size: 0.8125rem;
+}
+.eq .eq-eqp-sn[data-sn='sim'] {
+  color: var(--ink);
+}
+.eq .eq-eqp-sn[data-sn='nao'] {
+  color: var(--mute);
+}

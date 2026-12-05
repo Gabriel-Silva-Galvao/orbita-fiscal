@@ -1153,3 +1153,50 @@ test('painel (tela 8): suporte, financeiro e visão inválida não abrem e não 
     for (const s of [...MARCAS_PAINEL, 'Quem está online', 'receita do mês', 'America/Sao_Paulo', 'Online agora']) assert.ok(!h.includes(s), `${como} vazou "${s}"`);
   }
 });
+
+// ---- Tela 9: Equipe e papéis -------------------------------------------------------------------------------------------
+
+const MARCAS_EQUIPE = ['data-eq-eqp-time', 'data-eq-eqp-convites', 'data-eq-eqp-matriz', 'eqp-reauth', 'Hélio Matos', 'Convidar como', 'único Admin perder o app'];
+
+test('equipe (tela 9): o admin vê a tabela, os convites nos 3 estados, a matriz com sim/não e as duas recusas de exemplo', async () => {
+  const h = await htmlL('/equipe/admin/equipe?como=admin');
+  const m = mainDe(h);
+  for (const s of MARCAS_EQUIPE) assert.ok(m.includes(s) || h.includes(s), s);
+  assert.ok(m.includes('Rafael Dias') && m.includes('ana@orbita'));
+  assert.ok(m.includes('Cecília Prado'));
+  assert.ok(m.includes('Não dá para remover o único Admin') && m.includes('Você não pode mudar o próprio papel'));
+  for (const s of ['Pendente', 'Vencido', 'Usado']) assert.ok(m.includes(s), s);
+  assert.match(m, /<caption>Matriz de papéis[^<]*<\/caption>/);
+  assert.ok((m.match(/data-sn="sim"/g) ?? []).length > 0 && (m.match(/data-sn="nao"/g) ?? []).length > 0);
+  assert.ok(!/\/equipe\/v1\//.test(h));
+});
+
+test('equipe (tela 9): toda ação abre o motivo e depois a reautenticação fixa; remover começa em Cancelar; papel por <select> nativo', async () => {
+  const h = await htmlL('/equipe/admin/equipe?como=admin');
+  assert.match(h, /<dialog id="eqp-reauth"/);
+  const motivos = h.match(/data-eq-motivo data-eq-seguinte="eqp-reauth"/g) ?? [];
+  const dialogos = h.match(/<dialog[^>]*id="eqp-dlg-/g) ?? [];
+  assert.ok(dialogos.length >= 10);
+  assert.equal(motivos.length, dialogos.length, 'todo diálogo de ação encadeia a reautenticação');
+  assert.equal((h.match(/<dialog[^>]*id="eqp-dlg-convite-/g) ?? []).length, 3, 'um convite por papel, papel fixo');
+  assert.ok(!/id="eqp-dlg-remover-u_cecilia"|id="eqp-dlg-papel-u_cecilia"/.test(h), 'sem diálogo para as ações recusadas');
+  const remover = h.match(/<dialog[^>]*id="eqp-dlg-remover-u_rafael"[\s\S]*?<\/dialog>/)?.[0] ?? '';
+  assert.match(remover, /data-eq-fechar[^>]*autofocus|autofocus[^>]*data-eq-fechar/);
+  assert.ok(!/<textarea[^>]*autofocus/.test(remover), 'o foco inicial não vai para o campo');
+  assert.ok(/<select[^>]*id="eqp-sel-u_rafael"/.test(h));
+});
+
+test('equipe (tela 9): suporte, financeiro e visão inválida não abrem e não recebem nada da tela', async () => {
+  for (const como of ['suporte', 'financeiro', 'lixo']) {
+    const h = await htmlL(`/equipe/admin/equipe?como=${como}`);
+    assert.ok(h.includes('Seu papel não abre esta tela'), como);
+    for (const s of [...MARCAS_EQUIPE, 'Rafael Dias', 'ana@orbita', 'Cecília Prado', 'o único Admin']) assert.ok(!h.includes(s), `${como} vazou "${s}"`);
+  }
+});
+
+test('P9-SEC-C6: equipe (admin) sem id repetido no HTML', async () => {
+  const h = await html('/equipe/admin/equipe?como=admin');
+  const ids = [...h.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+  const repetidos = ids.filter((id, i) => ids.indexOf(id) !== i);
+  assert.deepEqual([...new Set(repetidos)], []);
+});

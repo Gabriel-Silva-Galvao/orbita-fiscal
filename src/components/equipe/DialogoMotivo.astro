@@ -18,8 +18,10 @@ interface Props {
   /** Texto do resultado persistente quando a ação de exemplo termina. */
   resultadoOk: string;
   perigo?: boolean;
+  /** Ação que não dá para desfazer: o foco inicial vai para Cancelar, não para o campo. */
+  focoCancelar?: boolean;
 }
-const { id, titulo, verbo, chips, aviso, min, max, seguinte, resultadoOk, perigo = false } = Astro.props;
+const { id, titulo, verbo, chips, aviso, min, max, seguinte, resultadoOk, perigo = false, focoCancelar = false } = Astro.props;
 ---
 
 <dialog
@@ -37,6 +39,7 @@ const { id, titulo, verbo, chips, aviso, min, max, seguinte, resultadoOk, perigo
       <button type="button" class="eq-dlg-x" data-eq-fechar aria-label="Fechar">×</button>
     </div>
     <form novalidate data-eq-demo data-eq-motivo data-eq-seguinte={seguinte}>
+      <slot />
       <div class="eq-campo">
         <label for={`${id}-m`}>Motivo</label>
         <textarea
@@ -44,7 +47,7 @@ const { id, titulo, verbo, chips, aviso, min, max, seguinte, resultadoOk, perigo
           name="motivo"
           rows="4"
           maxlength={max}
-          autofocus
+          autofocus={!focoCancelar}
           autocomplete="off"
           aria-describedby={`${id}-c ${id}-a ${id}-e`}
         ></textarea>
@@ -56,7 +59,7 @@ const { id, titulo, verbo, chips, aviso, min, max, seguinte, resultadoOk, perigo
       </fieldset>
       <p class="eq-aviso-aud" id={`${id}-a`}>{aviso}</p>
       <div class="eq-acoes fim">
-        <button type="button" class="eq-bt" data-eq-fechar>Cancelar</button>
+        <button type="button" class="eq-bt" data-eq-fechar autofocus={focoCancelar}>Cancelar</button>
         <button type="submit" class:list={['eq-bt', perigo ? 'perigo' : 'principal']}>{verbo}</button>
       </div>
     </form>
