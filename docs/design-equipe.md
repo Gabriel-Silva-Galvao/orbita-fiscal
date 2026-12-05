@@ -201,3 +201,24 @@ dashboard coloque o padrão do orbita nessas páginas mas tente deixar mais intu
     sessões apagadas ao mudar papel ou remover; auditoria na mesma transação, inclusive das recusas; limites e `no-store`.
     **Em aberto com o dono (não alterado):** os e-mails da equipe ficam como `usuario` + `dominioEquipe` (`orbita.exemplo`) porque
     `equipe-dados.test.ts` só aceita `@exemplo.com.br`; proposta: aceitar e-mails da equipe em `@orbita.test` nessa regra.
+12. **Tela 10 (Auditoria e Segurança) aprovada pelo dono em 05/12/2026** ("Aprovo a tela 10"), com os padrões do plano: exportar CSV
+    só para o Admin; pedido de dados pela LGPD (D-16) respondido por e-mail pelo Admin; alertas por e-mail na hora, agrupados a cada
+    10 min. Auditoria: faixa da cadeia `role="status"` (conferida / quebrada na linha N; `?estado=quebrada` só no exemplo), filtros de
+    ação, pessoa e período de listas fechadas, 6 linhas por página com "Página N de M" anunciado, cliente só por id, linha
+    `ver_auditoria`; "Exportar CSV" com motivo e reautenticação, 31 dias no máximo, aviso de fórmula, sem gerar arquivo. Segurança:
+    tentativas de login (sem IP; "IP novo" só em texto), bloqueios, sessões da equipe, "Encerrar sessões da equipe" (foco em
+    Cancelar, motivo e reautenticação), avisos de configuração só com o estado, alertas e o link do painel (`rel="noreferrer"`).
+    Revisão de segurança (`AUDIT-PLAN011-P10-security.json`): 15 candidatos, 0 confirmados, 1 a validar no PLAN-013 (P10-SEC-C15:
+    o gerador do CSV neutraliza também células que começam com tabulação ou retorno de linha e põe toda célula entre aspas).
+    Aplicadas C14 ("Cadeia conferida" não promete que nada foi apagado; ARES-QA-075), C13 (o aviso do motivo pede para não escrever
+    e-mail), C9 (área fora da lista vira "Área desconhecida") e C5.
+    **Para o PLAN-013:** ações só no `admin.` com `ADMIN_IPS` e `no-store`; registro só de acréscimo; toda leitura da lista grava
+    `ver_auditoria` na mesma transação (se a gravação falhar, a leitura falha); faixa da cadeia só pelo resultado de
+    `conferir_auditoria` (sem `?estado=`), cadeia com chave (HMAC) e âncora externa; página inteira com teto e paginação por chave;
+    CSV por POST com motivo e reautenticação no servidor ligada ao período, teto de 31 dias nas datas, colunas fixas sem IP, aparelho
+    nem e-mail de cliente, limite de pedidos e a linha `exportar_auditoria` gravada antes do arquivo; Segurança sem IP de ninguém nem
+    identificador digitado, avisos de configuração só sim/não, encerrar sessões mantém a de quem pede e audita na mesma transação;
+    D-16 confere que quem pede controla a conta, filtra só pelo id do cliente e audita a extração; e-mails de alerta sem IP nem dado
+    de cliente; motivo com e-mail ou CPF/CNPJ recusado ou mascarado no servidor.
+    **Em aberto com o dono (não alterado):** com auditoria e segurança refeitas, as entradas de LEGADO e a exceção do link claude.ai
+    em `equipe-estatico.test.ts` podem sair (lista só encolhe); depende da decisão do dono.

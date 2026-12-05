@@ -1,0 +1,202 @@
+---
+/**
+ * Corpo da tela de Auditoria da área Admin (PLAN-011, tela 10). Dados de exemplo, só no `astro dev`.
+ *
+ * - Só a visão `admin` carrega o JSON (`area-admin/admin/auditoria.json`); para as outras a moldura nem renderiza este conteúdo
+ *   ("Seu papel não abre esta tela") e nada daqui é lido.
+ * - O cliente aparece só pelo id. Filtros são listas fechadas (ação, pessoa, período), conferidas no servidor contra o JSON; nenhum
+ *   texto da URL é repetido na página. A paginação é por link e o texto "Página N de M" fica numa região `aria-live`.
+ * - A faixa da cadeia (`role="status"`) é "conferida" ou "quebrada na linha N"; `?estado=` (lista fechada) escolhe o exemplo.
+ * - Exportar CSV abre motivo e, SEMPRE, a reautenticação (`aud-reauth`, escrita aqui, sem depender de dado). Nenhum arquivo é gerado.
+ */
+import CartaoKpi from './CartaoKpi.astro';
+import DialogoMotivo from './DialogoMotivo.astro';
+import DialogoReauth from './DialogoReauth.astro';
+import Estado from './Estado.astro';
+import TabelaDados from './TabelaDados.astro';
+import { daLista, visaoDe } from '../../scripts/equipe/visao';
+import vocabulario from '../../equipe/dados/componentes.json';
+
+interface Linha {
+  id: string;
+  quando: string;
+  quandoIso: string;
+  diasAtras: number;
+  quem: string;
+  acao: string;
+  alvo: string;
+  motivo: string;
+}
+interface Dados {
+  textos: Record<'leitura' | 'cadeiaConferida' | 'cadeiaQuebrada' | 'filtros' | 'csvLimite' | 'csvFormula' | 'csvReauth' | 'csvSemArquivo' | 'guarda', string>;
+  cadeia: { linhas: number; quebradaNaLinha: number };
+  porPagina: number;
+  acoes: { id: string; rotulo: string }[];
+  pessoas: { id: string; nome: string; papel: string }[];
+  periodos: { id: string; rotulo: string; dias: number }[];
+  periodosCsv: { id: string; rotulo: string }[];
+  linhas: Linha[];
+}
+const visao = visaoDe((Astro.locals as Record<string, unknown>).visaoEquipe);
+const arquivos = import.meta.glob('../../equipe/dados/area-admin/admin/auditoria.json', { import: 'default' });
+const carregar = visao === 'admin' ? arquivos['../../equipe/dados/area-admin/admin/auditoria.json'] : undefined;
+if (!carregar) throw new Error('Sem dados de auditoria para esta visão.');
+const dados = (await (carregar as () => Promise<Dados>)()) as Dados;
+
+const motivo = vocabulario.motivo;
+const busca = Astro.url.searchParams;
+// Todo valor da URL passa por lista fechada; o que não está na lista cai no padrão e nada do que veio é repetido na página.
+const acao = daLista(busca.get('acao'), ['todas', ...dados.acoes.map((a) => a.id)], 'todas');
+const pessoa = daLista(busca.get('pessoa'), ['todas', ...dados.pessoas.map((p) => p.id)], 'todas');
+const periodo = daLista(busca.get('periodo'), dados.periodos.map((p) => p.id), 'todos');
+const cadeia = daLista(busca.get('estado'), ['conferida', 'quebrada'] as const, 'conferida');
+
+const pessoaDe = (id: string) => dados.pessoas.find((p) => p.id === id);
+const dias = dados.periodos.find((p) => p.id === periodo)?.dias ?? 9999;
+const filtradas = dados.linhas.filter((l) => (acao === 'todas' || l.acao === acao) && (pessoa === 'todas' || l.quem === pessoa) && l.diasAtras <= dias);
+const paginas = Math.max(1, Math.ceil(filtradas.length / dados.porPagina));
+const pagina = daLista(busca.get('pagina'), Array.from({ length: paginas }, (_, i) => String(i + 1)), '1');
+const atual = Number(pagina);
+const visiveis = filtradas.slice((atual - 1) * dados.porPagina, atual * dados.porPagina);
+const linhas = visiveis.map((l) => ({
+  quando: l.quando,
+  quandoIso: l.quandoIso,
+  quem: `${pessoaDe(l.quem)?.nome ?? 'Pessoa removida'} (${pessoaDe(l.quem)?.papel ?? 'sem papel'})`,
+  acao: l.acao,
+  alvo: l.alvo,
+  motivo: l.motivo,
+}));
+const colunas = [
+  { chave: 'quando', rotulo: 'Quando', tipo: 'data' as const },
+  { chave: 'quem', rotulo: 'Quem' },
+  { chave: 'acao', rotulo: 'Ação' },
+  { chave: 'alvo', rotulo: 'Sobre' },
+  { chave: 'motivo', rotulo: 'Motivo', livre: true },
+];
+// Só valores já conferidos entram nos endereços (nunca o texto cru da URL).
+const endereco = (n: number) => {
+  const p = new URLSearchParams({ como: 'admin' });
+  if (acao !== 'todas') p.set('acao', acao);
+  if (pessoa !== 'todas') p.set('pessoa', pessoa);
+  if (periodo !== 'todos') p.set('periodo', periodo);
+  if (cadeia === 'quebrada') p.set('estado', 'quebrada');
+  if (n > 1) p.set('pagina', String(n));
+  return `/equipe/admin/auditoria?${p.toString()}`;
+};
+const exemploCadeia = (e: 'conferida' | 'quebrada') => `/equipe/admin/auditoria?como=admin&estado=${e}`;
+const pessoasAtivas = new Set(dados.linhas.filter((l) => l.diasAtras <= 7).map((l) => l.quem)).size;
+const naSemana = dados.linhas.filter((l) => l.diasAtras <= 7).length;
+---
+
+<section class="eq-bloco" aria-labelledby="aud-resumo-t">
+  <h2 id="aud-resumo-t">Auditoria</h2>
+  <p class="eq-nota">{dados.textos.leitura} {dados.textos.guarda}</p>
+  <div class="eq-kpis">
+    <CartaoKpi rotulo="Linhas no registro" valor={dados.cadeia.linhas.toLocaleString('pt-BR')} />
+    <CartaoKpi rotulo="Ações nos últimos 7 dias" valor={String(naSemana)} />
+    <CartaoKpi rotulo="Pessoas que agiram em 7 dias" valor={String(pessoasAtivas)} />
+  </div>
+  <div class="eq-aud-cadeia" role="status" data-eq-aud-cadeia={cadeia} data-tom={cadeia === 'quebrada' ? 'danger' : 'brand'}>
+    {cadeia === 'quebrada' ? (
+      <>
+        <strong>Cadeia quebrada na linha {dados.cadeia.quebradaNaLinha.toLocaleString('pt-BR')}.</strong>
+        <span>{dados.textos.cadeiaQuebrada}</span>
+      </>
+    ) : (
+      <>
+        <strong>Cadeia conferida.</strong>
+        <span>{dados.textos.cadeiaConferida}</span>
+      </>
+    )}
+  </div>
+  <p class="eq-nota">Exemplo da faixa: <a href={exemploCadeia('conferida')}>cadeia conferida</a> ou <a href={exemploCadeia('quebrada')}>cadeia quebrada</a>.</p>
+</section>
+
+<section class="eq-bloco" aria-labelledby="aud-lista-t" data-eq-aud-lista>
+  <h2 id="aud-lista-t">Tudo o que a equipe viu e fez</h2>
+  <p class="eq-nota">{dados.textos.filtros}</p>
+  <form class="eq-aud-filtros" method="get" action="/equipe/admin/auditoria" aria-label="Filtros da auditoria">
+    <input type="hidden" name="como" value="admin" />
+    {cadeia === 'quebrada' && <input type="hidden" name="estado" value="quebrada" />}
+    <div class="eq-campo">
+      <label for="aud-f-acao">Ação</label>
+      <select id="aud-f-acao" name="acao" class="eq-sel">
+        <option value="todas" selected={acao === 'todas'}>Todas as ações</option>
+        {dados.acoes.map((a) => <option value={a.id} selected={a.id === acao}>{a.id}</option>)}
+      </select>
+    </div>
+    <div class="eq-campo">
+      <label for="aud-f-pessoa">Pessoa</label>
+      <select id="aud-f-pessoa" name="pessoa" class="eq-sel">
+        <option value="todas" selected={pessoa === 'todas'}>Todas as pessoas</option>
+        {dados.pessoas.map((p) => <option value={p.id} selected={p.id === pessoa}>{p.nome}</option>)}
+      </select>
+    </div>
+    <div class="eq-campo">
+      <label for="aud-f-periodo">Período</label>
+      <select id="aud-f-periodo" name="periodo" class="eq-sel">
+        {dados.periodos.map((p) => <option value={p.id} selected={p.id === periodo}>{p.rotulo}</option>)}
+      </select>
+    </div>
+    <div class="eq-acoes">
+      <button type="submit" class="eq-bt principal">Filtrar</button>
+      <a class="eq-bt" href={cadeia === 'quebrada' ? exemploCadeia('quebrada') : '/equipe/admin/auditoria?como=admin'}>Limpar filtros</a>
+    </div>
+  </form>
+
+  {visiveis.length === 0 ? (
+    <Estado id="aud-vazio" tipo="vazio" titulo="Nenhuma linha neste filtro" texto="Mude a ação, a pessoa ou o período, ou limpe os filtros." anunciar />
+  ) : (
+    <TabelaDados id="aud-tab" legenda="Registro de auditoria da equipe" colunas={colunas} linhas={linhas} />
+  )}
+
+  <nav class="eq-aud-paginas" aria-label="Páginas da auditoria">
+    {atual > 1 ? <a class="eq-bt" href={endereco(atual - 1)} rel="prev">Anterior</a> : <span class="eq-bt eq-aud-off" aria-disabled="true">Anterior</span>}
+    <p class="eq-contagem" role="status" aria-live="polite" data-eq-aud-pagina>Página {atual} de {paginas} · {filtradas.length} linhas</p>
+    {atual < paginas ? <a class="eq-bt" href={endereco(atual + 1)} rel="next">Próxima</a> : <span class="eq-bt eq-aud-off" aria-disabled="true">Próxima</span>}
+  </nav>
+</section>
+
+<section class="eq-bloco" aria-labelledby="aud-csv-t" data-eq-aud-csv>
+  <h2 id="aud-csv-t">Exportar em CSV</h2>
+  <p class="eq-nota">{dados.textos.csvReauth} {dados.textos.csvLimite}</p>
+  <p class="eq-nota" data-eq-aud-formula>{dados.textos.csvFormula}</p>
+  <p class="eq-nota">{dados.textos.csvSemArquivo}</p>
+  <div class="eq-acoes">
+    <button type="button" class="eq-bt principal" data-eq-abrir="aud-dlg-csv">Exportar CSV</button>
+  </div>
+  <div class="eq-resultados" aria-live="polite" data-eq-resultados></div>
+  <template data-eq-modelo-resultado>
+    <div class="eq-resultado" data-tom="ok">
+      <p data-eq-resultado-texto></p>
+      <button type="button" class="eq-bt" data-eq-dispensar>Dispensar</button>
+    </div>
+  </template>
+</section>
+
+<DialogoMotivo
+  id="aud-dlg-csv"
+  titulo="Exportar a auditoria em CSV"
+  verbo="Exportar"
+  chips={motivo.chips}
+  aviso={motivo.aviso}
+  min={motivo.min}
+  max={motivo.max}
+  seguinte="aud-reauth"
+  resultadoOk="Exemplo: exportação pedida e registrada como exportar_auditoria. Nenhum arquivo foi gerado nem baixado. Fica na auditoria."
+>
+  <p>{dados.textos.csvLimite}</p>
+  <div class="eq-campo">
+    <label for="aud-csv-periodo">Período do arquivo</label>
+    <select id="aud-csv-periodo" name="periodoCsv" class="eq-sel">
+      {dados.periodosCsv.map((p) => <option value={p.id}>{p.rotulo}</option>)}
+    </select>
+  </div>
+  <p class="eq-nota">{dados.textos.csvFormula}</p>
+</DialogoMotivo>
+<DialogoReauth id="aud-reauth" titulo="Confirme que é você" validade="Vale 5 min" codigoDeExemplo="123456" resultadoSolto="Reautenticado por 5 min (exemplo). Fica na auditoria." />
+
+<script>
+  import { iniciarDialogos } from '../../scripts/equipe/dialogo';
+  iniciarDialogos();
+</script>

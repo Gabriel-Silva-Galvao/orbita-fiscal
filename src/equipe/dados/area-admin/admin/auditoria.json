@@ -1,0 +1,63 @@
+{
+  "aviso": "Exemplo para a revisão visual: pessoas e ids fictícios. O cliente aparece só pelo id, nunca pelo e-mail.",
+  "textos": {
+    "leitura": "Tudo o que a equipe viu e fez. Ninguém edita nem apaga estas linhas, nem o Admin. O cliente aparece só pelo id.",
+    "cadeiaConferida": "Cadeia conferida: cada linha guardada bate com a anterior. A conferência não prova que nada sumiu do fim do registro nem cobre as linhas que já saíram pela guarda de 5 anos.",
+    "cadeiaQuebrada": "A conferência achou uma linha que não bate com a anterior. Não altere nada; chame quem cuida do servidor.",
+    "filtros": "Os filtros são listas fechadas: escolha ação, pessoa e período. Não há busca por texto livre.",
+    "csvLimite": "O período do arquivo vai até 31 dias. Para mais, exporte em partes.",
+    "csvFormula": "Aviso de fórmula: células que começam com igual, mais, menos, arroba, tabulação ou retorno de linha podem virar fórmula numa planilha. O arquivo põe toda célula entre aspas e marca essas com uma aspa simples na frente, mas abra-o só em programa de confiança e nunca habilite macros.",
+    "csvReauth": "Exportar pede motivo e, sempre, a reautenticação. A exportação também vira uma linha (exportar_auditoria) neste registro.",
+    "csvSemArquivo": "Neste exemplo nenhum arquivo é gerado nem baixado.",
+    "guarda": "O registro é guardado por 5 anos (decisão de 30/11/2026)."
+  },
+  "cadeia": { "linhas": 1842, "quebradaNaLinha": 1207 },
+  "porPagina": 6,
+  "acoes": [
+    { "id": "aprovar_reembolso", "rotulo": "Aprovar reembolso" },
+    { "id": "recusar_reembolso", "rotulo": "Recusar reembolso" },
+    { "id": "mudar_papel", "rotulo": "Mudar papel" },
+    { "id": "ver_ficha", "rotulo": "Ver ficha do cliente" },
+    { "id": "mostrar_documento", "rotulo": "Mostrar documento inteiro" },
+    { "id": "resetar_fator", "rotulo": "Resetar segundo fator" },
+    { "id": "encerrar_sessoes", "rotulo": "Encerrar sessões" },
+    { "id": "exportar_auditoria", "rotulo": "Exportar auditoria" },
+    { "id": "ver_auditoria", "rotulo": "Ver a auditoria" }
+  ],
+  "pessoas": [
+    { "id": "u_cecilia", "nome": "Cecília Prado", "papel": "Admin" },
+    { "id": "u_ana", "nome": "Ana Souza", "papel": "Suporte" },
+    { "id": "u_rafael", "nome": "Rafael Dias", "papel": "Financeiro" },
+    { "id": "u_helio", "nome": "Hélio Matos", "papel": "Suporte" }
+  ],
+  "periodos": [
+    { "id": "todos", "rotulo": "Todo o registro", "dias": 9999 },
+    { "id": "24h", "rotulo": "Últimas 24 horas", "dias": 1 },
+    { "id": "7d", "rotulo": "Últimos 7 dias", "dias": 7 },
+    { "id": "31d", "rotulo": "Últimos 31 dias", "dias": 31 }
+  ],
+  "periodosCsv": [
+    { "id": "7d", "rotulo": "Últimos 7 dias" },
+    { "id": "31d", "rotulo": "Últimos 31 dias (o máximo)" }
+  ],
+  "linhas": [
+    { "id": "a_1842", "quando": "hoje, 09:50", "quandoIso": "2026-12-05T09:50:00-03:00", "diasAtras": 0, "quem": "u_cecilia", "acao": "ver_auditoria", "alvo": "registro de auditoria", "motivo": "Conferência semanal do registro" },
+    { "id": "a_1841", "quando": "hoje, 09:44", "quandoIso": "2026-12-05T09:44:00-03:00", "diasAtras": 0, "quem": "u_ana", "acao": "ver_ficha", "alvo": "cliente c_20418", "motivo": "Chamado #1042: dúvida sobre cobrança" },
+    { "id": "a_1840", "quando": "hoje, 09:15", "quandoIso": "2026-12-05T09:15:00-03:00", "diasAtras": 0, "quem": "u_cecilia", "acao": "mostrar_documento", "alvo": "cliente c_20377", "motivo": "Pedido do cliente: conferir o CNPJ da nota" },
+    { "id": "a_1839", "quando": "04/12, 17:32", "quandoIso": "2026-12-04T17:32:00-03:00", "diasAtras": 1, "quem": "u_rafael", "acao": "aprovar_reembolso", "alvo": "cliente c_20301", "motivo": "Dentro do prazo de 7 dias, sem uso do plugin" },
+    { "id": "a_1838", "quando": "04/12, 16:10", "quandoIso": "2026-12-04T16:10:00-03:00", "diasAtras": 1, "quem": "u_rafael", "acao": "recusar_reembolso", "alvo": "cliente c_20290", "motivo": "Fora do prazo de 7 dias" },
+    { "id": "a_1837", "quando": "04/12, 11:02", "quandoIso": "2026-12-04T11:02:00-03:00", "diasAtras": 1, "quem": "u_cecilia", "acao": "mudar_papel", "alvo": "pessoa u_helio", "motivo": "Hélio passa a atender só o suporte" },
+    { "id": "a_1836", "quando": "03/12, 15:48", "quandoIso": "2026-12-03T15:48:00-03:00", "diasAtras": 2, "quem": "u_helio", "acao": "ver_ficha", "alvo": "cliente c_20255", "motivo": "Chamado #1038: troca da forma de pagamento" },
+    { "id": "a_1835", "quando": "03/12, 11:05", "quandoIso": "2026-12-03T11:05:00-03:00", "diasAtras": 2, "quem": "u_cecilia", "acao": "resetar_fator", "alvo": "pessoa u_helio", "motivo": "Celular novo: o app antigo foi perdido" },
+    { "id": "a_1834", "quando": "02/12, 14:20", "quandoIso": "2026-12-02T14:20:00-03:00", "diasAtras": 3, "quem": "u_ana", "acao": "ver_ficha", "alvo": "cliente c_20199", "motivo": "Chamado #1031: cliente sem acesso ao plugin" },
+    { "id": "a_1833", "quando": "02/12, 10:30", "quandoIso": "2026-12-02T10:30:00-03:00", "diasAtras": 3, "quem": "u_rafael", "acao": "aprovar_reembolso", "alvo": "cliente c_20188", "motivo": "Cobrança em duplicidade confirmada" },
+    { "id": "a_1832", "quando": "01/12, 16:45", "quandoIso": "2026-12-01T16:45:00-03:00", "diasAtras": 4, "quem": "u_cecilia", "acao": "exportar_auditoria", "alvo": "registro de auditoria", "motivo": "Relatório mensal, últimos 31 dias" },
+    { "id": "a_1831", "quando": "01/12, 09:12", "quandoIso": "2026-12-01T09:12:00-03:00", "diasAtras": 4, "quem": "u_ana", "acao": "ver_ficha", "alvo": "cliente c_20150", "motivo": "Chamado #1027: dúvida sobre o plano" },
+    { "id": "a_1830", "quando": "29/11, 17:00", "quandoIso": "2026-11-29T17:00:00-03:00", "diasAtras": 6, "quem": "u_cecilia", "acao": "encerrar_sessoes", "alvo": "pessoa u_rafael", "motivo": "Notebook emprestado a outra pessoa" },
+    { "id": "a_1829", "quando": "28/11, 13:25", "quandoIso": "2026-11-28T13:25:00-03:00", "diasAtras": 7, "quem": "u_rafael", "acao": "recusar_reembolso", "alvo": "cliente c_20102", "motivo": "Pedido repetido do mesmo cliente" },
+    { "id": "a_1828", "quando": "25/11, 10:10", "quandoIso": "2026-11-25T10:10:00-03:00", "diasAtras": 10, "quem": "u_helio", "acao": "ver_ficha", "alvo": "cliente c_20077", "motivo": "Chamado #1012: erro ao conectar o plugin" },
+    { "id": "a_1827", "quando": "20/11, 15:40", "quandoIso": "2026-11-20T15:40:00-03:00", "diasAtras": 15, "quem": "u_cecilia", "acao": "mostrar_documento", "alvo": "cliente c_20031", "motivo": "Pedido do cliente: corrigir o documento" },
+    { "id": "a_1826", "quando": "12/11, 09:05", "quandoIso": "2026-11-12T09:05:00-03:00", "diasAtras": 23, "quem": "u_rafael", "acao": "aprovar_reembolso", "alvo": "cliente c_19980", "motivo": "Cancelamento dentro do prazo de 7 dias" },
+    { "id": "a_1825", "quando": "03/11, 12:00", "quandoIso": "2026-11-03T12:00:00-03:00", "diasAtras": 32, "quem": "u_cecilia", "acao": "mudar_papel", "alvo": "pessoa u_rafael", "motivo": "Rafael passa a cuidar dos reembolsos" }
+  ]
+}

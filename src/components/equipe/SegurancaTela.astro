@@ -1,0 +1,152 @@
+---
+/**
+ * Corpo da tela de Segurança da área Admin (PLAN-011, tela 10). Dados de exemplo, só no `astro dev`.
+ *
+ * - Só a visão `admin` carrega o JSON (`area-admin/admin/seguranca.json`); para as outras a moldura nem renderiza este conteúdo
+ *   ("Seu papel não abre esta tela") e nada daqui é lido.
+ * - Só informação da equipe: sem endereço de rede, sem dado de cliente, sem valor de chave. "IP novo" é só um sinal escrito.
+ * - "Encerrar sessões da equipe" abre motivo e, SEMPRE, a reautenticação (`sg-reauth`, escrita aqui, sem depender de dado).
+ */
+import CartaoKpi from './CartaoKpi.astro';
+import DialogoMotivo from './DialogoMotivo.astro';
+import DialogoReauth from './DialogoReauth.astro';
+import Pilula from './Pilula.astro';
+import TabelaDados from './TabelaDados.astro';
+import { visaoDe } from '../../scripts/equipe/visao';
+import vocabulario from '../../equipe/dados/componentes.json';
+
+type Pil = Record<string, { rotulo: string; tom: string; forma: string }>;
+interface Dados {
+  textos: Record<'leitura' | 'tentativas' | 'bloqueios' | 'sessoes' | 'encerrarReauth' | 'avisos' | 'alertas', string>;
+  tentativas: { id: string; quando: string; quandoIso: string; conta: string; area: string; resultado: string; sinal: string }[];
+  resultados: Pil;
+  bloqueios: { id: string; conta: string; area: string; desde: string; desdeIso: string; ate: string; estado: string; motivo: string }[];
+  estadosBloqueio: Pil;
+  sessoes: { id: string; pessoa: string; area: string; aberta: string; abertaIso: string; expira: string; fator: string; voce?: boolean }[];
+  avisosConfig: { id: string; nivel: string; titulo: string; texto: string }[];
+  niveis: Pil;
+}
+const visao = visaoDe((Astro.locals as Record<string, unknown>).visaoEquipe);
+const arquivos = import.meta.glob('../../equipe/dados/area-admin/admin/seguranca.json', { import: 'default' });
+const carregar = visao === 'admin' ? arquivos['../../equipe/dados/area-admin/admin/seguranca.json'] : undefined;
+if (!carregar) throw new Error('Sem dados de segurança para esta visão.');
+const dados = (await (carregar as () => Promise<Dados>)()) as Dados;
+
+const motivo = vocabulario.motivo;
+const areas: Record<string, string> = { suporte: 'Suporte', admin: 'Admin' };
+// P10-SEC-C9: área fora da lista não vira "Suporte"; a chave vem do dado, então só chaves próprias do objeto.
+const areaDe = (a: string) => (Object.hasOwn(areas, a) ? areas[a] : 'Área desconhecida');
+const falhas = dados.tentativas.filter((t) => t.resultado !== 'ok').length;
+const bloqueiosAtivos = dados.bloqueios.filter((b) => b.estado === 'ativo').length;
+const atencao = dados.avisosConfig.filter((a) => a.nivel !== 'ok').length;
+
+const colTentativas = [
+  { chave: 'quando', rotulo: 'Quando', tipo: 'data' as const, ordenavel: true },
+  { chave: 'conta', rotulo: 'Conta', ordenavel: true },
+  { chave: 'area', rotulo: 'Área', ordenavel: true },
+  { chave: 'resultado', rotulo: 'Resultado', ordenavel: true, pilula: true },
+  { chave: 'sinal', rotulo: 'Sinal', ordenavel: true },
+];
+const linhasTentativas = dados.tentativas.map((t) => ({ ...t, area: areaDe(t.area) }));
+const colBloqueios = [
+  { chave: 'conta', rotulo: 'Conta', ordenavel: true },
+  { chave: 'area', rotulo: 'Área', ordenavel: true },
+  { chave: 'desde', rotulo: 'Desde', tipo: 'data' as const, ordenavel: true },
+  { chave: 'ate', rotulo: 'Até' },
+  { chave: 'estado', rotulo: 'Situação', ordenavel: true, pilula: true },
+  { chave: 'motivo', rotulo: 'Motivo', livre: true },
+];
+const linhasBloqueios = dados.bloqueios.map((b) => ({ ...b, area: areaDe(b.area) }));
+const colSessoes = [
+  { chave: 'pessoa', rotulo: 'Pessoa', ordenavel: true },
+  { chave: 'area', rotulo: 'Área', ordenavel: true },
+  { chave: 'aberta', rotulo: 'Aberta em', tipo: 'data' as const, ordenavel: true },
+  { chave: 'expira', rotulo: 'Expira' },
+  { chave: 'fator', rotulo: 'Segundo fator' },
+];
+const linhasSessoes = dados.sessoes.map((s) => ({ ...s, pessoa: s.voce ? `${s.pessoa} (você)` : s.pessoa, area: areaDe(s.area) }));
+---
+
+<section class="eq-bloco" aria-labelledby="sg-resumo-t">
+  <h2 id="sg-resumo-t">Segurança da equipe</h2>
+  <p class="eq-nota">{dados.textos.leitura}</p>
+  <div class="eq-kpis">
+    <CartaoKpi rotulo="Tentativas em 24 horas" valor={String(dados.tentativas.length)} />
+    <CartaoKpi rotulo="Tentativas que falharam" valor={String(falhas)} />
+    <CartaoKpi rotulo="Bloqueios ativos" valor={String(bloqueiosAtivos)} />
+    <CartaoKpi rotulo="Sessões abertas" valor={String(dados.sessoes.length)} />
+    <CartaoKpi rotulo="Avisos de configuração" valor={String(atencao)} />
+  </div>
+</section>
+
+<section class="eq-bloco" aria-labelledby="sg-tent-t" data-eq-sg-tentativas>
+  <h2 id="sg-tent-t">Tentativas de login</h2>
+  <p class="eq-nota">{dados.textos.tentativas}</p>
+  <TabelaDados id="sg-tab-tentativas" legenda="Tentativas de login da equipe" colunas={colTentativas} linhas={linhasTentativas} pilulas={dados.resultados} ordenavel filtroRapido />
+</section>
+
+<section class="eq-bloco" aria-labelledby="sg-bloq-t" data-eq-sg-bloqueios>
+  <h2 id="sg-bloq-t">Bloqueios</h2>
+  <p class="eq-nota">{dados.textos.bloqueios}</p>
+  <TabelaDados id="sg-tab-bloqueios" legenda="Bloqueios de conta da equipe" colunas={colBloqueios} linhas={linhasBloqueios} pilulas={dados.estadosBloqueio} ordenavel />
+</section>
+
+<section class="eq-bloco" aria-labelledby="sg-ses-t" data-eq-sg-sessoes>
+  <h2 id="sg-ses-t">Sessões abertas da equipe</h2>
+  <p class="eq-nota">{dados.textos.sessoes} {dados.textos.encerrarReauth}</p>
+  <TabelaDados id="sg-tab-sessoes" legenda="Sessões abertas da equipe" colunas={colSessoes} linhas={linhasSessoes} ordenavel />
+  <div class="eq-acoes">
+    <button type="button" class="eq-bt perigo" data-eq-abrir="sg-dlg-sessoes">Encerrar sessões da equipe</button>
+  </div>
+  <div class="eq-resultados" aria-live="polite" data-eq-resultados></div>
+  <template data-eq-modelo-resultado>
+    <div class="eq-resultado" data-tom="ok">
+      <p data-eq-resultado-texto></p>
+      <button type="button" class="eq-bt" data-eq-dispensar>Dispensar</button>
+    </div>
+  </template>
+</section>
+
+<section class="eq-bloco" aria-labelledby="sg-cfg-t" data-eq-sg-avisos>
+  <h2 id="sg-cfg-t">Avisos de configuração</h2>
+  <p class="eq-nota">{dados.textos.avisos}</p>
+  <ul class="eq-sg-avisos">
+    {dados.avisosConfig.map((a) => {
+      const n = dados.niveis[a.nivel] ?? dados.niveis.atencao;
+      return (
+        <li data-eq-sg-aviso={a.nivel}>
+          <Pilula rotulo={n.rotulo} tom={n.tom} forma={n.forma} />
+          <div>
+            <strong>{a.titulo}</strong>
+            <p class="eq-nota">{a.texto}</p>
+          </div>
+        </li>
+      );
+    })}
+  </ul>
+</section>
+
+<section class="eq-bloco" aria-labelledby="sg-alt-t">
+  <h2 id="sg-alt-t">Alertas por e-mail</h2>
+  <p class="eq-nota">{dados.textos.alertas}</p>
+</section>
+
+<DialogoMotivo
+  id="sg-dlg-sessoes"
+  titulo="Encerrar as sessões da equipe"
+  verbo="Encerrar sessões"
+  chips={motivo.chips}
+  aviso={motivo.aviso}
+  min={motivo.min}
+  max={motivo.max}
+  seguinte="sg-reauth"
+  resultadoOk="Exemplo: as sessões da equipe, menos a sua, foram encerradas; cada pessoa entra de novo com senha e app. Nada foi alterado de verdade. Fica na auditoria."
+  perigo
+  focoCancelar
+/>
+<DialogoReauth id="sg-reauth" titulo="Confirme que é você" validade="Vale 5 min" codigoDeExemplo="123456" resultadoSolto="Reautenticado por 5 min (exemplo). Fica na auditoria." />
+
+<script>
+  import { iniciarDialogos } from '../../scripts/equipe/dialogo';
+  iniciarDialogos();
+</script>

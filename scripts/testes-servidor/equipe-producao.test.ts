@@ -128,6 +128,10 @@ const MARCADORES = [
   'eqp-reauth', 'eqp-tab-time', 'Hélio Matos', 'ana@orbita.exemplo', 'Convidar como', 'único Admin perder o app', 'data-eq-eqp-',
   // P9-SEC-C11: marcadores que só existem no JSON (pegam o arquivo de dados num pacote, não só o HTML).
   'dominioEquipe', 'u_cecilia', 'recusaProprioPapel',
+  // Tela 10 (Auditoria e Segurança): componentes, dados e frases fixas não vão para o dist/.
+  'aud-dlg-csv', 'sg-dlg-sessoes', 'data-eq-aud-cadeia', 'data-eq-sg-tentativas', 'Cadeia quebrada na linha', 'Tentativas de login da equipe',
+  // Só no JSON (pegam o arquivo de dados num pacote, não só o HTML).
+  'quebradaNaLinha', 'periodosCsv', 'avisosConfig', 'estadosBloqueio', 'Conta que não existe', 'Relatório mensal, últimos 31 dias',
 ];
 
 function arquivosDe(dir: string): string[] {

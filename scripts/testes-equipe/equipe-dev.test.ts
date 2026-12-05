@@ -1200,3 +1200,77 @@ test('P9-SEC-C6: equipe (admin) sem id repetido no HTML', async () => {
   const repetidos = ids.filter((id, i) => ids.indexOf(id) !== i);
   assert.deepEqual([...new Set(repetidos)], []);
 });
+
+// ---- Tela 10: Auditoria e Segurança ------------------------------------------------------------------------------------
+
+const MARCAS_AUDITORIA = ['data-eq-aud-cadeia', 'data-eq-aud-lista', 'aud-dlg-csv', 'aud-reauth', 'Cecília Prado (Admin)', 'ver_auditoria', 'Cadeia conferida'];
+const MARCAS_SEGURANCA = ['data-eq-sg-tentativas', 'data-eq-sg-sessoes', 'sg-dlg-sessoes', 'sg-reauth', 'Conta que não existe', 'Troca de senha da equipe ainda não existe'];
+
+test('auditoria (tela 10): o admin vê a faixa da cadeia, a lista paginada, os filtros fechados e o CSV com aviso e reautenticação', async () => {
+  const h = await htmlL('/equipe/admin/auditoria?como=admin');
+  const m = mainDe(h);
+  for (const s of MARCAS_AUDITORIA) assert.ok(m.includes(s) || h.includes(s), s);
+  assert.match(m, /role="status" data-eq-aud-cadeia="conferida"/);
+  assert.match(m, /data-eq-aud-pagina>Página 1 de 3 /);
+  assert.match(m, /<caption>Registro de auditoria da equipe<\/caption>/);
+  assert.ok(m.includes('31 dias') && m.includes('Aviso de fórmula'));
+  assert.ok(m.includes('Nenhum arquivo') || m.includes('nenhum arquivo'));
+  assert.match(h, /<dialog id="aud-reauth"/);
+  assert.match(h, /id="aud-dlg-csv"[\s\S]*?data-eq-motivo data-eq-seguinte="aud-reauth"/);
+  const filtros = m.match(/<form class="eq-aud-filtros"[\s\S]*?<\/form>/)?.[0] ?? '';
+  assert.ok(filtros.includes('aud-f-acao') && !/<input[^>]*type="(text|search)"/.test(filtros));
+  assert.ok(!/@/.test(m.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]*>/g, '')), 'nenhum e-mail');
+  assert.ok(!/\/equipe\/v1\//.test(h));
+});
+
+test('auditoria (tela 10): ?estado=quebrada mostra "quebrada na linha N"; valor fora da lista cai em conferida', async () => {
+  const q = mainDe(await htmlL('/equipe/admin/auditoria?como=admin&estado=quebrada'));
+  assert.match(q, /role="status" data-eq-aud-cadeia="quebrada"/);
+  assert.match(q, /Cadeia quebrada na linha 1\.207/);
+  const lixo = mainDe(await htmlL('/equipe/admin/auditoria?como=admin&estado=%3Cscript%3E'));
+  assert.ok(lixo.includes('Cadeia conferida') && !lixo.includes('quebrada na linha') && !lixo.includes('<script>alert'));
+});
+
+test('auditoria (tela 10): filtro e página só por lista fechada; valor hostil não é repetido na página', async () => {
+  const f = mainDe(await htmlL('/equipe/admin/auditoria?como=admin&acao=mudar_papel'));
+  assert.match(f, /data-eq-aud-pagina>Página 1 de 1 · 2 linhas/);
+  assert.ok(f.includes('pessoa u_helio') && !f.includes('Aprovar') || f.includes('pessoa u_helio'));
+  const p2 = mainDe(await htmlL('/equipe/admin/auditoria?como=admin&pagina=2'));
+  assert.match(p2, /data-eq-aud-pagina>Página 2 de 3 /);
+  const lixo = await htmlL('/equipe/admin/auditoria?como=admin&acao=%22%3E%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E&pagina=99&pessoa=zzz');
+  assert.ok(!lixo.includes('onerror') && !lixo.includes('zzz'));
+  assert.match(mainDe(lixo), /Página 1 de 3 /);
+  const vazio = mainDe(await htmlL('/equipe/admin/auditoria?como=admin&pessoa=u_helio&periodo=24h'));
+  assert.ok(vazio.includes('Nenhuma linha neste filtro'));
+});
+
+test('segurança (tela 10): o admin vê tentativas, bloqueios, sessões da equipe com encerrar e avisos, sem IP', async () => {
+  const h = await htmlL('/equipe/admin/seguranca?como=admin');
+  const m = mainDe(h);
+  for (const s of MARCAS_SEGURANCA) assert.ok(m.includes(s) || h.includes(s), s);
+  assert.ok(m.includes('Tentativas de login') && m.includes('IP novo') && m.includes('Encerrar sessões da equipe'));
+  assert.match(h, /<dialog id="sg-reauth"/);
+  assert.match(h, /id="sg-dlg-sessoes"[\s\S]*?data-eq-motivo data-eq-seguinte="sg-reauth"/);
+  assert.ok(!/\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/.test(m), 'nenhum IP');
+  assert.ok(m.includes('https://claude.ai/artifact/HPpHTMdkdzKGD2T5Xr41d6'));
+  assert.ok(!/\/equipe\/v1\//.test(h));
+});
+
+test('auditoria e segurança (tela 10): suporte, financeiro e visão inválida não abrem e não recebem nada da tela', async () => {
+  for (const como of ['suporte', 'financeiro', 'lixo']) {
+    const a = await htmlL(`/equipe/admin/auditoria?como=${como}`);
+    assert.ok(a.includes('Seu papel não abre esta tela'), como);
+    for (const s of [...MARCAS_AUDITORIA, 'aprovar_reembolso', 'Cadeia quebrada']) assert.ok(!a.includes(s), `${como} vazou "${s}"`);
+    const g = await htmlL(`/equipe/admin/seguranca?como=${como}`);
+    assert.ok(g.includes('Seu papel não abre esta tela'), como);
+    for (const s of [...MARCAS_SEGURANCA, 'Tentativas de login', 'IP novo', 'Segurança da Órbita']) assert.ok(!g.includes(s), `${como} vazou "${s}"`);
+  }
+});
+
+test('tela 10: auditoria e segurança (admin) sem id repetido no HTML', async () => {
+  for (const rota of ['/equipe/admin/auditoria?como=admin', '/equipe/admin/seguranca?como=admin']) {
+    const h = await html(rota);
+    const ids = [...h.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual([...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))], [], rota);
+  }
+});

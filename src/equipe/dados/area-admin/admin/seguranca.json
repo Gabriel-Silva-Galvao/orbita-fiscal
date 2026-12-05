@@ -1,0 +1,52 @@
+{
+  "aviso": "Exemplo para a revisão visual: só informação da equipe. Nada de endereço de cliente, senha ou código.",
+  "textos": {
+    "leitura": "Só a equipe aparece aqui. Nenhum dado de cliente, nenhum endereço de rede, nenhuma senha nem código.",
+    "tentativas": "Tentativas de login da equipe nas últimas 24 horas. O sinal \"IP novo\" quer dizer que a rede de origem nunca tinha sido vista para aquela conta; o endereço não é mostrado.",
+    "bloqueios": "O bloqueio é por conta, área e rede de origem (5 erros em 15 minutos). Quem desbloqueia é o comando do servidor, não esta tela.",
+    "sessoes": "Sessões abertas da equipe. Encerrar todas faz cada pessoa entrar de novo com senha e app; a sua sessão atual continua.",
+    "encerrarReauth": "Encerrar as sessões da equipe pede motivo e, sempre, a reautenticação.",
+    "avisos": "Avisos de configuração da API da equipe. Só o estado aparece, nunca o valor de uma chave.",
+    "alertas": "Alertas por e-mail ao Admin: login de rede nova, muitas buscas e ação fora do horário. Padrão: na hora, agrupados a cada 10 minutos."
+  },
+  "tentativas": [
+    { "id": "t_9", "quando": "hoje, 09:42", "quandoIso": "2026-12-05T09:42:00-03:00", "conta": "Ana Souza", "area": "suporte", "resultado": "ok", "sinal": "—" },
+    { "id": "t_8", "quando": "hoje, 09:12", "quandoIso": "2026-12-05T09:12:00-03:00", "conta": "Cecília Prado", "area": "admin", "resultado": "ok", "sinal": "—" },
+    { "id": "t_7", "quando": "hoje, 03:21", "quandoIso": "2026-12-05T03:21:00-03:00", "conta": "Hélio Matos", "area": "suporte", "resultado": "falha_fator", "sinal": "IP novo" },
+    { "id": "t_6", "quando": "hoje, 03:19", "quandoIso": "2026-12-05T03:19:00-03:00", "conta": "Hélio Matos", "area": "suporte", "resultado": "falha_senha", "sinal": "IP novo" },
+    { "id": "t_5", "quando": "04/12, 22:50", "quandoIso": "2026-12-04T22:50:00-03:00", "conta": "Conta que não existe", "area": "suporte", "resultado": "falha_senha", "sinal": "Fora do horário" },
+    { "id": "t_4", "quando": "04/12, 17:30", "quandoIso": "2026-12-04T17:30:00-03:00", "conta": "Rafael Dias", "area": "suporte", "resultado": "ok", "sinal": "—" },
+    { "id": "t_3", "quando": "04/12, 14:02", "quandoIso": "2026-12-04T14:02:00-03:00", "conta": "Rafael Dias", "area": "suporte", "resultado": "bloqueado", "sinal": "—" },
+    { "id": "t_2", "quando": "04/12, 13:58", "quandoIso": "2026-12-04T13:58:00-03:00", "conta": "Rafael Dias", "area": "suporte", "resultado": "falha_senha", "sinal": "—" }
+  ],
+  "resultados": {
+    "ok": { "rotulo": "Entrou", "tom": "brand", "forma": "circulo" },
+    "falha_senha": { "rotulo": "Senha errada", "tom": "warn", "forma": "triangulo" },
+    "falha_fator": { "rotulo": "Segundo fator errado", "tom": "warn", "forma": "triangulo" },
+    "bloqueado": { "rotulo": "Bloqueado", "tom": "danger", "forma": "losango" }
+  },
+  "bloqueios": [
+    { "id": "b_1", "conta": "Rafael Dias", "area": "suporte", "desde": "04/12, 14:00", "desdeIso": "2026-12-04T14:00:00-03:00", "ate": "04/12, 14:15", "estado": "expirado", "motivo": "5 erros de senha em 15 minutos" },
+    { "id": "b_2", "conta": "Hélio Matos", "area": "suporte", "desde": "hoje, 03:22", "desdeIso": "2026-12-05T03:22:00-03:00", "ate": "hoje, 03:37", "estado": "expirado", "motivo": "Erros do segundo fator com a senha certa" }
+  ],
+  "estadosBloqueio": {
+    "ativo": { "rotulo": "Ativo", "tom": "danger", "forma": "losango" },
+    "expirado": { "rotulo": "Expirado", "tom": "neutro", "forma": "vazado" }
+  },
+  "sessoes": [
+    { "id": "s_1", "pessoa": "Cecília Prado", "area": "admin", "aberta": "hoje, 09:12", "abertaIso": "2026-12-05T09:12:00-03:00", "expira": "hoje, 17:12", "fator": "App autenticador", "voce": true },
+    { "id": "s_2", "pessoa": "Ana Souza", "area": "suporte", "aberta": "hoje, 09:42", "abertaIso": "2026-12-05T09:42:00-03:00", "expira": "hoje, 17:42", "fator": "App autenticador" },
+    { "id": "s_3", "pessoa": "Rafael Dias", "area": "suporte", "aberta": "hoje, 08:30", "abertaIso": "2026-12-05T08:30:00-03:00", "expira": "hoje, 16:30", "fator": "App autenticador" }
+  ],
+  "avisosConfig": [
+    { "id": "c_1", "nivel": "ok", "titulo": "Lista de redes do admin. definida", "texto": "A variável ADMIN_IPS tem valor e é conferida a cada pedido." },
+    { "id": "c_2", "nivel": "ok", "titulo": "Chave do segundo fator presente", "texto": "A chave do segundo fator tem o tamanho mínimo." },
+    { "id": "c_3", "nivel": "atencao", "titulo": "Cookies sem domínio definitivo", "texto": "O domínio definitivo ainda não foi comprado; revise os cookies da equipe antes da produção." },
+    { "id": "c_4", "nivel": "atencao", "titulo": "Troca de senha da equipe ainda não existe", "texto": "Prevista para a Fase 3 (ficha ARES-QA-083); até lá, quem sabe a senha de uma conta pode trancá-la." }
+  ],
+  "niveis": {
+    "ok": { "rotulo": "Em ordem", "tom": "brand", "forma": "circulo" },
+    "atencao": { "rotulo": "Atenção", "tom": "warn", "forma": "triangulo" },
+    "falha": { "rotulo": "Falha", "tom": "danger", "forma": "losango" }
+  }
+}

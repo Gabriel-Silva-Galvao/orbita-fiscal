@@ -2158,3 +2158,59 @@
 .eq .eq-eqp-sn[data-sn='nao'] {
   color: var(--mute);
 }
+
+/* Auditoria e Segurança da área Admin (tela 10): só tokens */
+.eq .eq-aud-cadeia {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  padding: 10px 14px;
+  border: 1px solid var(--line-strong);
+  border-left-width: 4px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+}
+.eq .eq-aud-cadeia[data-tom='danger'] {
+  border-color: var(--danger);
+}
+.eq .eq-aud-cadeia[data-tom='brand'] {
+  border-color: var(--brand);
+}
+.eq .eq-aud-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+}
+.eq .eq-aud-filtros .eq-campo {
+  min-width: 180px;
+}
+.eq .eq-aud-paginas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.eq .eq-aud-off {
+  color: var(--mute);
+  cursor: not-allowed;
+}
+.eq .eq-sg-avisos {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.eq .eq-sg-avisos li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: flex-start;
+}
+.eq .eq-sg-avisos p {
+  margin: 0;
+}

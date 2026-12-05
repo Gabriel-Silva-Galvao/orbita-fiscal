@@ -75,7 +75,7 @@
     "titulo": "Recusar pedido R-118",
     "verbo": "Recusar pedido",
     "chips": ["Chamado #1042", "Pedido do cliente", "Duplicidade"],
-    "aviso": "Fica na auditoria. Não escreva CPF, senha ou dado de cartão.",
+    "aviso": "Fica na auditoria. Não escreva e-mail, CPF, senha ou dado de cartão.",
     "min": 3,
     "max": 300
   },
