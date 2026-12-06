@@ -41,6 +41,8 @@ ESPERADO: dict[str, tuple[bool, bool, bool, bool]] = {
     "ver_assinatura_faturas": (False, True, True, True),
     "chamados_ler_responder": (True, True, True, True),
     "encerrar_sessoes_cliente": (True, True, True, True),
+    # PLAN-012 Q-01: ler lista e detalhe de reembolsos; Financeiro/Admin em suporte.; ninguem em admin. (D-01).
+    "ver_reembolsos": (False, True, True, False),
     "decidir_reembolso": (False, True, True, False),
     "suspender_reativar_apagar": (False, False, False, True),
     "equipe_auditoria_seguranca_painel": (False, False, False, True),
@@ -60,6 +62,7 @@ REGRAS_ESPERADAS: dict[str, tuple[bool, str]] = {
     "ver_assinatura_faturas": (False, "nao"),
     "chamados_ler_responder": (False, "nao"),
     "encerrar_sessoes_cliente": (False, "obrigatorio"),
+    "ver_reembolsos": (False, "nao"),
     "decidir_reembolso": (True, "obrigatorio"),
     "suspender_reativar_apagar": (True, "obrigatorio"),
     "equipe_auditoria_seguranca_painel": (True, "obrigatorio"),

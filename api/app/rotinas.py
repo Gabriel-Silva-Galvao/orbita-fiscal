@@ -17,6 +17,7 @@ from typing import Callable
 
 from app.config import get_settings
 from app.db import Banco
+from app.equipe import limites
 from app.servicos import acesso_plugin, demo, emails
 
 log = logging.getLogger("orbita.rotinas")
@@ -54,6 +55,7 @@ def limpeza(banco: Banco, agora: float) -> dict:
         "demo_marcas": demo.limpar_marcas(banco, agora),
         "demos": demo.limpar_demos(banco, agora),  # ARES-QA-040: Demo de conta excluída, guarda de 24 meses
         "equipe_login": limpar_login_equipe(banco, agora),  # PLAN-010 (DN-12)
+        "equipe_uso": limites.limpar(banco, agora),  # PLAN-012 (Q-05): guarda de 2 dias
     }
     return feito
 

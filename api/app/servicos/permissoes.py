@@ -64,6 +64,8 @@ ACOES: Mapping[str, Regra] = MappingProxyType(
         "chamados_ler_responder": _regra(_TODOS, _ADM, False, "nao"),
         "encerrar_sessoes_cliente": _regra(_TODOS, _ADM, False, "obrigatorio"),
         # Reembolso vive no suporte.; no admin. nem o Admin decide (D-01).
+        # PLAN-012 Q-01: ler a fila e o detalhe (leitura auditada, sem reauth nem motivo). Só no `suporte.`, mesma regra de área.
+        "ver_reembolsos": _regra(_FIN_ADM, None, False, "nao"),
         "decidir_reembolso": _regra(_FIN_ADM, None, True, "obrigatorio"),
         "suspender_reativar_apagar": _regra(None, _ADM, True, "obrigatorio"),
         "equipe_auditoria_seguranca_painel": _regra(None, _ADM, True, "obrigatorio"),

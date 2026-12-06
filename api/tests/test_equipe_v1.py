@@ -437,6 +437,7 @@ def test_eu_devolve_as_acoes_do_papel_na_area(equipe_como, papel, area):
     assert ("decidir_reembolso" in a) == (papel in ("financeiro", "admin") and area == "suporte")
     assert ("suspender_reativar_apagar" in a) == (papel == "admin" and area == "admin")
     assert ("ver_assinatura_faturas" in a) == (papel != "suporte")
+    assert ("ver_reembolsos" in a) == (papel in ("financeiro", "admin") and area == "suporte")  # PLAN-012 Q-01
     assert "ver_plugin_uso" not in a or (papel == "admin" and area == "admin")
 
 

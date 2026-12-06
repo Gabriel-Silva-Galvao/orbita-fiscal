@@ -39,9 +39,9 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
   em produção, em banco com usuário real e na segunda vez. Migração atual: **12**.
 - **Conta de teste:** `fetch` em `/auth/cadastro` e `/auth/codigo` (o `codigo_dev` vem na resposta no
   desenvolvimento); `POST /billing/assinatura` com Pix e `POST /billing/assinatura/simular-pagamento`.
-- **Testes da API** (**1632** em 05/12/2026, no C1 do PLAN-012: 1631 passaram e 1 xfail esperado (QA-061), o OpenAPI da equipe sem 401/403/413/429; evidência
-  `audit/evidence/pytest/20261205-222846-plan012-c1b-suite`; corridas, 42 passando, em
-  `audit/evidence/pytest/20261205-223422-plan012-c1b-corridas`; antes, no TV do PLAN-011, 1601): em `api/`,
+- **Testes da API** (**1698** em 06/12/2026, no C2 do PLAN-012: 1697 passaram e 1 xfail esperado (QA-061), o OpenAPI da equipe sem 401/403/413/429; evidência
+  `audit/evidence/pytest/20261206-140238-plan012-c2b-suite`; corridas, 42 passando, em
+  `audit/evidence/pytest/20261206-140824-plan012-c2b-corridas`; no C1, 1632; antes, no TV do PLAN-011, 1601): em `api/`,
   `.venv/Scripts/python -m pytest -q -p no:cacheprovider --basetemp="$TEMP/orbita-pt-$RANDOM$RANDOM" -W ignore`
   (sempre um `basetemp` novo; reaproveitar dá erro no Windows).
 - **Produção do site:** `npm start` (= `node servidor/iniciar.mjs`, com `HOST`/`PORT` pelo ambiente) depois de `npm run build`.

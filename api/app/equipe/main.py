@@ -39,7 +39,7 @@ def create_equipe_app(banco: Banco | None = None, asaas: AsaasClient | None = No
     app.add_middleware(ConfereOrigem, permitidas=set(origens), exigir_origem=True)  # só o navegador fala com a equipe (F1-T6)
     app.add_middleware(
         CORSMiddleware, allow_origins=origens, allow_credentials=True,
-        allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["content-type"],  # `x-motivo` saiu (D-08): o motivo vai no corpo
+        allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["content-type", "idempotency-key"],  # `x-motivo` saiu (D-08): o motivo vai no corpo; PLAN-012: chave da decisão
     )
     # Por último = mais por fora: os cabeçalhos de segurança valem até para o preflight do CORS, que o CORSMiddleware
     # responde sozinho (200 e 400 "Disallowed CORS origin") sem chamar o resto da pilha (ARES-QA-076).

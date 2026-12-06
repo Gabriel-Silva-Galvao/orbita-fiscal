@@ -12,9 +12,41 @@ import httpx
 USER_AGENT = "Orbita/0.1"
 
 
+# PLAN-012 (QA-095): falha CERTA = o pedido não chegou ao Asaas (não conectou); nada foi executado.
+_NAO_CHEGOU = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+
+
+# 4xx que, numa escrita, não provam que nada foi feito (decisão do dono, 06/12/2026): tempo, conflito, trava, cedo demais, limite.
+_AMBIGUOS_4XX = frozenset({408, 409, 423, 425, 429})
+
+
+def _erros_do_corpo(r: httpx.Response) -> list[dict[str, str]]:
+    """Lista de erros de uma resposta >= 400, sempre bem formada. Qualquer forma estranha (não JSON, lista, escalar, item sem
+    `code`) cai no erro genérico `http_<status>`."""
+    try:
+        corpo = r.json()
+    except ValueError:
+        corpo = None
+    itens = corpo.get("errors") if isinstance(corpo, dict) else None
+    if isinstance(itens, list):
+        bons = [
+            {"code": i["code"], "description": i["description"] if isinstance(i.get("description"), str) else "Sem detalhes."}
+            for i in itens if isinstance(i, dict) and isinstance(i.get("code"), str) and i["code"]
+        ]
+        if bons:
+            return bons
+    return [{"code": f"http_{r.status_code}", "description": r.text[:200] or "Sem detalhes."}]
+
+
 class AsaasError(Exception):
-    def __init__(self, status: int, erros: list[dict[str, str]]):
+    """`ambiguo=True` (padrão, falha segura): o Asaas pode ter executado o pedido (tempo esgotado depois de enviar, conexão caída,
+    5xx e 408/409/423/425/429 numa escrita, resposta ilegível). Para um estorno, quem chama NÃO trata como "não aconteceu" nem
+    repete sozinho: confere o estado antes (reconciliação).
+    `ambiguo=False`: certo de que não houve efeito (não conectou, outro 4xx, qualquer erro de leitura)."""
+
+    def __init__(self, status: int, erros: list[dict[str, str]], ambiguo: bool = True):
         self.status = status
+        self.ambiguo = ambiguo
         self.erros = erros
         self.codigo = erros[0]["code"] if erros else "unknown"
         self.descricao = erros[0]["description"] if erros else "Erro desconhecido no Asaas."
@@ -28,20 +60,23 @@ class AsaasClient:
         self.http = http or httpx.Client(timeout=20)
 
     def _req(self, metodo: str, caminho: str, json: dict | None = None, params: dict | None = None) -> Any:
+        escrita = metodo.upper() != "GET"  # leitura nunca tem efeito: falha de GET é sempre certa (ambiguo=False)
         try:
             r = self.http.request(metodo, f"{self.base_url}{caminho}", json=json, params=params, headers=self.headers)
+        except _NAO_CHEGOU as e:
+            # Asaas fora do ar ou endereço errado, antes de enviar: certo que nada foi feito.
+            raise AsaasError(503, [{"code": "asaas_indisponivel", "description": f"Não foi possível falar com o Asaas agora ({type(e).__name__}). Tente de novo em instantes."}], ambiguo=False)
         except httpx.HTTPError as e:
-            # Asaas fora do ar ou endereço errado: vira um erro claro em vez de um 500 genérico.
-            raise AsaasError(503, [{"code": "asaas_indisponivel", "description": f"Não foi possível falar com o Asaas agora ({type(e).__name__}). Tente de novo em instantes."}])
+            # Pode ter chegado (tempo esgotado depois de enviar, conexão caída): ambíguo. Só o TIPO do erro vai na mensagem.
+            raise AsaasError(504, [{"code": "asaas_sem_resposta", "description": f"O Asaas não respondeu a tempo ({type(e).__name__}). O pedido pode ter sido feito."}], ambiguo=escrita)
         if r.status_code >= 400:
-            try:
-                erros = r.json().get("errors") or []
-            except ValueError:
-                erros = []
-            if not erros:
-                erros = [{"code": f"http_{r.status_code}", "description": r.text[:200] or "Sem detalhes."}]
-            raise AsaasError(r.status_code, erros)
-        return r.json()
+            # 4xx comum: o Asaas recusou, sem efeito. 5xx e 408/409/423/425/429 numa escrita: pode ter executado (ambíguo).
+            raise AsaasError(r.status_code, _erros_do_corpo(r), ambiguo=escrita and (r.status_code >= 500 or r.status_code in _AMBIGUOS_4XX))
+        try:
+            return r.json()
+        except ValueError:
+            # A resposta chegou mas não é JSON: numa escrita não dá para saber o que o Asaas fez.
+            raise AsaasError(502, [{"code": "asaas_resposta_invalida", "description": "O Asaas respondeu de um jeito inesperado."}], ambiguo=escrita)
 
     # Clientes
     def criar_cliente(self, **dados: Any) -> dict:
