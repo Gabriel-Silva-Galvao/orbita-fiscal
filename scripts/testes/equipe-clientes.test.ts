@@ -149,7 +149,7 @@ test('tela 6: nenhum arquivo escreve HTML, usa rede, eval, armazenamento nem scr
     assert.doesNotMatch(t, /\beval\(|new Function|localStorage|sessionStorage/, `${f}: eval ou armazenamento`);
     assert.doesNotMatch(t, /\sstyle=|href="javascript:/, `${f}: estilo inline ou javascript:`);
   }
-  for (const f of [...PAGINAS, ...COMPONENTES.filter((c) => !c.includes('ClientesTela'))]) assert.doesNotMatch(semComentarios(ler(f)), /<script/, `${f}: script próprio`);
+  for (const f of [...PAGINAS, ...COMPONENTES.filter((c) => !c.includes('ClientesTela'))]) assert.doesNotMatch(semComentarios(ler(f)), /<script/i, `${f}: script próprio`);
 });
 
 test('tela 6: o único timer é o que esconde o documento (60 s), em cliente-acoes.ts; os demais arquivos não têm timer', () => {

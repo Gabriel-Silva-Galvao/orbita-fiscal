@@ -58,6 +58,7 @@ Componentes (`/equipe/componentes`), decididas pelo dono:
 1. **Cores de situação (Q-P7, D-11): opção A.** Tokens `--warn`, `--danger` (vermelho) e `--info` só no escopo da equipe
    (`src/styles/equipe.css`, sob `.eq`), fora de `tokens.json` e `tokens.css`. Promover ao design system é decisão futura.
 2. **Densidade:** uma só (linha de 36 px no computador, 44 px abaixo de 768 px), sem alternador.
+   **Aprovação implícita da tela 1:** o dono escolheu a opção A (D-11) em 04/12/2026 («Decisão do dono (04/12/2026): opção A, com vermelho», no registro da revisão C1 do PLAN-011) e seguiu para a tela 2; não há a frase «Aprovo a tela 1».
 3. **Acessibilidade (Q-P4):** sem ferramenta nova; testes estáticos, script de contraste e passada manual com teclado e
    NVDA na tela 12.
 4. **Nomes de exemplo:** mantidos.
@@ -253,7 +254,7 @@ cliente literal · 10 nenhum dado real.
 
 | Tela | Resultado | Ressalvas |
 |---|---|---|
-| 1 Componentes | aprovada | — |
+| 1 Componentes | aprovada (implícita) | Aprovação implícita: o dono escolheu a opção A (D-11) em 04/12/2026 («Decisão do dono (04/12/2026): opção A, com vermelho», RT do C1) e seguiu para a tela 2; não há a frase «Aprovo a tela 1». |
 | 2 Moldura | aprovada | Título agora dentro de `<main id="conteudo">`; uma faixa de exemplo por página, com o seletor "Estado". |
 | 3 Entrar | aprovada | `<main id="conteudo">` (o "Pular para o conteúdo" agora tem destino); faixa "Dados de exemplo". |
 | 4 Início | aprovada | — |

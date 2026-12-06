@@ -87,7 +87,7 @@ test('tela 5: a página não tem #d98a00, hex, script inline, set:html, innerHTM
   assert.doesNotMatch(t, /setInterval|setTimeout|requestAnimationFrame|fetch\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon/);
   assert.doesNotMatch(t, /<h1[\s>]/);
   // O único <script> é o bundle do Astro (sem atributos): só liga o contador e o resultado de exemplo.
-  assert.deepEqual(t.match(/<script\b[^>]*>/g), ['<script>']);
+  assert.deepEqual(t.match(/<script\b[^>]*>/gi), ['<script>']);
   assert.doesNotMatch(t, /<iframe|<object|<embed/);
 });
 

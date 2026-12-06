@@ -3,7 +3,7 @@
 Este arquivo é lido automaticamente no começo de toda conversa sobre o projeto. Ele diz o que é a Órbita, como
 trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seção "Manter este arquivo").
 
-Última atualização: 05/12/2026 (PLAN-011, tela 12 (Revisão final) aprovada pelo dono, as 12 telas aprovadas; tela 11 em `345b5d8`; tela 10 em `3478de7`; tela 9 em `b17be9c`; tela 8 em `e83cbc0`; tela 7 em `065b91c`; tela 6 em `37537e8`; passos A e B do visual de dashboard em `9b11ccf` e `3be55ef`; tela 5 em `d274fe1`; telas 1 a 4 em `e561782`, `0ce34f3`, `78a4c3c`, `d087512`; C0 em `9f4fed8`).
+Última atualização: 05/12/2026 (PLAN-012 em andamento, C0 com as correções do PLAN-011; `origin/main` = `87e4adb`, enviado em 05/12/2026 com o OK do dono, antes `1476825`. PLAN-011, tela 12 (Revisão final) aprovada pelo dono, as 12 telas aprovadas; tela 11 em `345b5d8`; tela 10 em `3478de7`; tela 9 em `b17be9c`; tela 8 em `e83cbc0`; tela 7 em `065b91c`; tela 6 em `37537e8`; passos A e B do visual de dashboard em `9b11ccf` e `3be55ef`; tela 5 em `d274fe1`; telas 1 a 4 em `e561782`, `0ce34f3`, `78a4c3c`, `d087512`; C0 em `9f4fed8`).
 
 ---
 
@@ -36,17 +36,17 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
   `python -m app.equipe.comando primeiro-admin --email … --nome …` (ver `docs/admin.md`, seção 9).
 - **Conta de teste:** `fetch` em `/auth/cadastro` e `/auth/codigo` (o `codigo_dev` vem na resposta no
   desenvolvimento); `POST /billing/assinatura` com Pix e `POST /billing/assinatura/simular-pagamento`.
-- **Testes da API** (**1601** em 04/12/2026: 1600 passaram e 1 xfail esperado (QA-061), o OpenAPI da equipe sem 401/403/413/429; evidência
-  `audit/evidence/pytest/20261204-132104-plan010-rem3-tv-suite`; corridas, 42 passando, em
-  `audit/evidence/pytest/20261204-132642-plan010-rem3-tv-corridas`): em `api/`,
+- **Testes da API** (**1601** em 05/12/2026: 1600 passaram e 1 xfail esperado (QA-061), o OpenAPI da equipe sem 401/403/413/429; evidência
+  `audit/evidence/pytest/20261205-201900-plan011-tv-suite`; corridas, 42 passando, em
+  `audit/evidence/pytest/20261205-202439-plan011-tv-corridas`): em `api/`,
   `.venv/Scripts/python -m pytest -q -p no:cacheprovider --basetemp="$TEMP/orbita-pt-$RANDOM$RANDOM" -W ignore`
   (sempre um `basetemp` novo; reaproveitar dá erro no Windows).
 - **Produção do site:** `npm start` (= `node servidor/iniciar.mjs`, com `HOST`/`PORT` pelo ambiente) depois de `npm run build`.
   **Nunca** iniciar por `node dist/server/entry.mjs` nem expor `npm run preview`: não passam pela guarda do servidor
   (ARES-SEC-035; ver `docs/ciberseguranca.md`, 5.1, sexta rodada). A pasta `servidor/` vai junto com o `dist/`.
-- **Testes do site:** `npm run test:site` (**442** passando; evidência: `audit/evidence/api-tests/plan011/20261205-192514-v12c-test-site.txt`). **Testes das telas da equipe:**
-  `npm run test:equipe` (**120**, sobe o `astro dev` numa porta livre; não roda com outro `astro dev` aberto no projeto; evidência: `audit/evidence/api-tests/plan011/20261205-192515-v12c-test-equipe.txt`). **Testes do servidor:**
-  `npm run test:servidor` (**48** passando contra `npm start`; evidência: `audit/evidence/api-tests/plan011/20261205-192541-v12c-test-servidor.txt`; exige `npm run build`;
+- **Testes do site:** `npm run test:site` (**442** passando no TV do PLAN-011; evidência: `audit/evidence/api-tests/plan011/20261205-201900-tv-test-site.txt`). **Testes das telas da equipe:**
+  `npm run test:equipe` (**120**, sobe o `astro dev` numa porta livre; não roda com outro `astro dev` aberto no projeto; evidência: `audit/evidence/api-tests/plan011/20261205-201901-tv-test-equipe.txt`; o build do TV está em `…/20261205-201925-tv-build.txt`). **Testes do servidor:**
+  `npm run test:servidor` (**48** passando contra `npm start`; evidência: `audit/evidence/api-tests/plan011/20261205-201929-tv-test-servidor.txt`; exige `npm run build`;
   contra o comando antigo continuam vermelhos de propósito, 13 falhas).
 - Estilos com escopo do Astro não pegam em elementos criados por JS: use `:global()`.
 - Edições longas: script Python no scratchpad (heredoc com crase falha no bash).
@@ -90,7 +90,7 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
   equipe, a rotina aprova por prazo.
 - Plugin: download de demonstração, status ativo/inativo, contagem de perguntas por IA e downloads; cada reembolso
   grava a foto de uso do plugin.
-- Segurança: fase encerrada em 27/11/2026 (`docs/ciberseguranca.md`, seção 8). 172 fichas no registro (QA-090 e QA-091 da tela 12 do PLAN-011: R11 e R12 do conceito, `futura`; QA-087 a QA-089 do REVIEW-019; SEC-048 e QA-084 a QA-086 do REVIEW-018; QA-044 a QA-049 do REVIEW-015; QA-050 a QA-056 da F1-T4 e QA-057 a QA-068 da F1-T10 do PLAN-010: R6, R13, banco compartilhado `futura`, topologia de cookies e resíduos; SEC-046 e QA-069 a QA-079 do REVIEW-016, mais a OBS-010, de processo; SEC-047 e QA-080 a QA-083 do REVIEW-017). Em 03/12/2026
+- Segurança: fase encerrada em 27/11/2026 (`docs/ciberseguranca.md`, seção 8). 178 fichas no registro (QA-092 a QA-097 da revisão REVIEW-020 do PLAN-011, no C0 do PLAN-012: QA-092, QA-096 e QA-097 corrigidas, QA-093 e QA-094 `futura` para o PLAN-013, QA-095 `futura` para este plano; QA-090 e QA-091 da tela 12 do PLAN-011: R11 e R12 do conceito, `futura`; QA-087 a QA-089 do REVIEW-019; SEC-048 e QA-084 a QA-086 do REVIEW-018; QA-044 a QA-049 do REVIEW-015; QA-050 a QA-056 da F1-T4 e QA-057 a QA-068 da F1-T10 do PLAN-010: R6, R13, banco compartilhado `futura`, topologia de cookies e resíduos; SEC-046 e QA-069 a QA-079 do REVIEW-016, mais a OBS-010, de processo; SEC-047 e QA-080 a QA-083 do REVIEW-017). Em 03/12/2026
   (PLAN-009, bloco S) a SEC-035 (redirect do servidor estático) e a SEC-004 (`?next=`) foram corrigidas (commit `8355b5d`) e
   **verificadas no REVIEW-014** (3 concordâncias). A SEC-004 só chega ao site publicado depois de `npm run build`; a SEC-035
   só depois de a produção iniciar por `npm start`. Na remediação (ciclo 1) foram corrigidas a SEC-045 (ex-assinante
@@ -144,7 +144,7 @@ O plano Demo aparece ao lado de Bronze/Prata/Ouro só com `PUBLIC_DEMO_HABILITAD
 pública emite credencial (depende do OAuth). Para ligar o Demo: `DEMO_HABILITADO=true` e `ANTIABUSO_CHAVE` (≥ 32
 caracteres) no `api/.env`, feitos pelo dono. Falta: telas do Portal lendo a API (a revisão REVIEW-015 e a revisão final já fecharam o PLAN-009).
 
-**Próximo passo (04/12/2026):** (1) **PLAN-011**, telas da equipe com dados de exemplo, **em andamento**: C0 feito, tela 1
+**Próximo passo (05/12/2026):** (0) **PLAN-012** em andamento (Clientes + Reembolsos reais, ligação à API da equipe); o C0 corrige o PLAN-011 (varredura da matriz por papel, URL sem esquema, `<script` sem distinguir maiúsculas, e o diálogo de reautenticação sem campo de senha no modo real). Teste do modo real: `npm run test:equipe-real`. (1) **PLAN-011** (concluído, TV em `audit/evidence/pytest/20261205-201900-plan011-tv-suite`: 1601 = 1600 passando + 1 xfail; corridas, 42, em `…/20261205-202439-plan011-tv-corridas`), telas da equipe com dados de exemplo: C0 feito, tela 1
 (Componentes) aprovada pelo dono (cores opção A, D-11; densidade única; sem ferramenta nova de acessibilidade); tela 2
 (Moldura) aprovada (área Admin em `/equipe/admin/*`, "Ver como" por `?como=` conferido no servidor); tela 3
 (Entrar, só o exemplo; erro único sempre no passo 2), tela 4 (Início do suporte; total de online não mostrado) e tela 5 (Chamados) aprovadas;

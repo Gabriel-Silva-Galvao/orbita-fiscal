@@ -194,7 +194,7 @@ test('passo B: Início usa CartaoKpi e TabelaDados, e o gráfico e os atalhos s�
   const fora = t.replace(adm, '');
   assert.doesNotMatch(fora, /<GraficoBarras|<Abas\b|dados\.atalhos/);
   assert.match(t, /hrefSeguro\(/);
-  assert.doesNotMatch(semComentarios(t), /<script|is:inline|set:html|innerHTML|setTimeout|setInterval|fetch\(/);
+  assert.doesNotMatch(semComentarios(t), /<script|is:inline|set:html|innerHTML|setTimeout|setInterval|fetch\(/i);
 });
 
 test('passo B: em Chamados, caixas, barra de lote e responsável por linha ficam só em SoPara do Admin', () => {

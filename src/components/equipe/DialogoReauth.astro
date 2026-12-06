@@ -3,7 +3,10 @@
  * Aviso de reautenticação (PLAN-011, tela 1): diálogo que pede senha e código, mostra por quanto tempo vale e dá um
  * erro único (não diz qual dos dois falhou). Aberto sobre o diálogo de motivo, retoma a ação sem perder o motivo.
  * EXEMPLO: aceita qualquer senha preenchida com o código de exemplo. Nada é enviado nem guardado.
+ * SESSÃO REAL (PLAN-012, C0): sem campo de senha nem de código; só o aviso e o botão de confirmar desligado, até a
+ * reautenticação real ser ligada tela a tela (Clientes e Reembolsos, depois as outras).
  */
+
 interface Props {
   id: string;
   titulo: string;
@@ -12,6 +15,9 @@ interface Props {
   resultadoSolto: string;
 }
 const { id, titulo, validade, codigoDeExemplo, resultadoSolto } = Astro.props;
+// A moldura (Equipe.astro) grava o modo em `Astro.locals.eqReal` antes do conteúdo. Falha fechada: sem esse valor
+// (ou com qualquer outro que não `false`), o diálogo trata como sessão real e não desenha campo nenhum.
+const real = (Astro.locals as Record<string, unknown>).eqReal !== false;
 ---
 
 <dialog id={id} class="eq-dlg" aria-labelledby={`${id}-t`} data-eq-dialogo data-lenis-prevent>
@@ -20,40 +26,52 @@ const { id, titulo, validade, codigoDeExemplo, resultadoSolto } = Astro.props;
       <h2 id={`${id}-t`}>{titulo}</h2>
       <button type="button" class="eq-dlg-x" data-eq-fechar aria-label="Fechar">×</button>
     </div>
-    <form
-      novalidate
-      data-eq-demo
-      data-eq-reauth
-      data-eq-codigo-exemplo={codigoDeExemplo}
-      data-eq-resultado-reauth={resultadoSolto}
-    >
-      <p class="eq-validade" id={`${id}-v`}>
-        Digite a senha e o código do app para continuar. {validade}.
-      </p>
-      <div class="eq-campo">
-        <label for={`${id}-s`}>Senha</label>
-        <input id={`${id}-s`} name="senha" type="password" autocomplete="off" autofocus maxlength="128" aria-describedby={`${id}-v ${id}-e`} />
-      </div>
-      <div class="eq-campo">
-        <label for={`${id}-k`}>Código do app autenticador</label>
-        <input
-          id={`${id}-k`}
-          name="codigo"
-          type="text"
-          inputmode="numeric"
-          pattern="[0-9]{6}"
-          maxlength="6"
-          autocomplete="off"
-          data-eq-codigo
-          aria-describedby={`${id}-x ${id}-e`}
-        />
-        <p class="eq-nota" id={`${id}-x`}>Neste exemplo vale o código {codigoDeExemplo} e qualquer senha preenchida.</p>
-      </div>
-      <p class="eq-msg" id={`${id}-e`} data-eq-msg aria-live="polite"></p>
-      <div class="eq-acoes fim">
-        <button type="button" class="eq-bt" data-eq-fechar>Cancelar</button>
-        <button type="submit" class="eq-bt principal">Confirmar</button>
-      </div>
-    </form>
+    {
+      real ? (
+        <form novalidate data-eq-reauth-real>
+          <p class="eq-validade" id={`${id}-v`}>A confirmação com senha ainda não está ligada nesta tela.</p>
+          <div class="eq-acoes fim">
+            <button type="button" class="eq-bt" data-eq-fechar>Cancelar</button>
+            <button type="submit" class="eq-bt principal" disabled>Confirmar</button>
+          </div>
+        </form>
+      ) : (
+      <form
+        novalidate
+        data-eq-demo
+        data-eq-reauth
+        data-eq-codigo-exemplo={codigoDeExemplo}
+        data-eq-resultado-reauth={resultadoSolto}
+      >
+        <p class="eq-validade" id={`${id}-v`}>
+          Digite a senha e o código do app para continuar. {validade}.
+        </p>
+        <div class="eq-campo">
+          <label for={`${id}-s`}>Senha</label>
+          <input id={`${id}-s`} name="senha" type="password" autocomplete="off" autofocus maxlength="128" aria-describedby={`${id}-v ${id}-e`} />
+        </div>
+        <div class="eq-campo">
+          <label for={`${id}-k`}>Código do app autenticador</label>
+          <input
+            id={`${id}-k`}
+            name="codigo"
+            type="text"
+            inputmode="numeric"
+            pattern="[0-9]{6}"
+            maxlength="6"
+            autocomplete="off"
+            data-eq-codigo
+            aria-describedby={`${id}-x ${id}-e`}
+          />
+          <p class="eq-nota" id={`${id}-x`}>Neste exemplo vale o código {codigoDeExemplo} e qualquer senha preenchida.</p>
+        </div>
+        <p class="eq-msg" id={`${id}-e`} data-eq-msg aria-live="polite"></p>
+        <div class="eq-acoes fim">
+          <button type="button" class="eq-bt" data-eq-fechar>Cancelar</button>
+          <button type="submit" class="eq-bt principal">Confirmar</button>
+        </div>
+      </form>
+      )
+    }
   </div>
 </dialog>

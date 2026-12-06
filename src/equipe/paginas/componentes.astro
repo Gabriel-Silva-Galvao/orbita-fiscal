@@ -29,6 +29,9 @@ import { estadoDe, daLista } from '../../scripts/equipe/visao';
 export const prerender = false;
 
 const CAMINHO = '/equipe/componentes';
+// PLAN-012 C0 (QA-097): esta página não usa a moldura Equipe.astro, então grava aqui o modo que o DialogoReauth lê. Sem
+// importar equipe-api (regra dos importadores): qualquer valor na variável da API conta como sessão real (falha fechada).
+(Astro.locals as Record<string, unknown>).eqReal = Boolean(import.meta.env.PUBLIC_EQUIPE_API_URL);
 const estado = estadoDe(Astro.url.searchParams.get('estado'));
 const opcoesFiltro = dados.tabela.filtro.opcoes;
 const filtroAtual = daLista(

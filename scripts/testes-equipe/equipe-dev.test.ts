@@ -154,6 +154,12 @@ test('/equipe/ana.svg e /equipe/mauro.svg -> 200', async () => {
 // ---- Tela 2: moldura, "Ver como" validado no servidor, menu e recorte por visão ---------------------------------------
 
 const html = async (caminho: string) => (await pegar(caminho)).text();
+// PLAN-012 C0 (revisão C0-1): antes de tirar os blocos <script> sem distinguir maiúsculas, confere que todos estão em minúsculas,
+// para um <SCRIPT> escrito à mão não escapar das verificações que olham o resto do HTML.
+const tirarScripts = (h: string, re: RegExp) => {
+  assert.equal((h.match(/<script/gi) ?? []).length, (h.match(/<script/g) ?? []).length, 'tag <script> fora de minúsculas no HTML');
+  return h.replace(re, '');
+};
 const PESSOAS = { suporte: 'Ana Souza', financeiro: 'Bruno Tavares', admin: 'Cecília Prado' } as const;
 const links = (h: string) => [...h.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]);
 const menu = (h: string) => links(h.slice(h.indexOf('class="eq-menu'), h.indexOf('</nav>', h.indexOf('class="eq-menu'))));
@@ -332,7 +338,7 @@ test('entrar: cada estado de ?passo= abre (200), sem eco do parâmetro e sem req
     assert.equal(r.status, 200, p);
     assert.ok(/<form[^>]*data-demo/.test(h), `${p}: formulário sem data-demo`);
     assert.equal((h.match(/<h1[\s>]/g) ?? []).length, 1, `${p}: precisa de exatamente um <h1> renderizado`);
-    assert.ok(!/fetch\(|XMLHttpRequest/.test(h.replace(/<script[\s\S]*?<\/script>/g, '')), `${p}: chamada de rede no HTML`);
+    assert.ok(!/fetch\(|XMLHttpRequest/.test(tirarScripts(h, /<script[\s\S]*?<\/script>/gi)), `${p}: chamada de rede no HTML`);
   }
 });
 
@@ -355,7 +361,7 @@ test('entrar: erro de senha, de código e de recuperação mostram a MESMA mensa
     const h = await html(`/equipe/entrar?passo=${p}`);
     const alertas = [...h.matchAll(/<div class="notice is-error"[^>]*role="alert"[^>]*>([^<]*)</g)].map((m) => m[1]);
     assert.deepEqual(alertas, [ERRO_UNICO], p);
-    const visivel = h.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, '').split(ERRO_UNICO).join('');
+    const visivel = tirarScripts(h, /<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi).split(ERRO_UNICO).join('');
     assert.ok(!/senha (est[aá]|incorreta)|c[oó]digo (est[aá]|inv[aá]lido|incorreto)|aria-invalid/i.test(visivel), `${p}: diferencia o campo`);
   }
   assert.ok(!(await html('/equipe/entrar?passo=senha')).includes(ERRO_UNICO), 'o erro não aparece sem o estado de erro');
@@ -426,7 +432,7 @@ test('entrar: convite com 10 códigos de exemplo e "Guardei os códigos" antes d
   assert.match(c, /<button[^>]*data-seguir-convite[^>]*disabled[^>]*>Continuar<\/button>/);
   const q = await html('/equipe/entrar?passo=convite-qr');
   assert.ok(!/otpauth:|<img|<canvas|<svg[^>]*qr/i.test(q.replace(/<svg[\s\S]*?<\/svg>/g, '')), 'QR com cara de real');
-  assert.ok(!/\b[A-Z2-7]{16,}\b/.test(q.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, '').replace(/EXEMPLO[A-Z-]*/g, '')), 'segredo base32 na tela');
+  assert.ok(!/\b[A-Z2-7]{16,}\b/.test(tirarScripts(q, /<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi).replace(/EXEMPLO[A-Z-]*/g, '')), 'segredo base32 na tela');
   assert.match(q, /class="ent-qr"/);
   const s = await html('/equipe/entrar?passo=convite-senha');
   assert.match(s, /autocomplete="new-password"/);
@@ -649,7 +655,7 @@ test('chamados: o estado, a visão e os filtros se mantêm no seletor de estado 
   assert.match(h, /<input type="hidden" name="estado" value="erro"/);
   assert.match(h, /href="\/equipe\/chamados\?como=admin&#38;situacao=aberto"[^>]*>Tentar de novo|href="\/equipe\/chamados\?como=admin&amp;situacao=aberto"[^>]*>Tentar de novo/);
   assert.ok(!/d98a00/i.test(h));
-  const inline = [...h.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  const inline = [...h.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]);
   for (const s of inline) assert.ok(!/chamado|alert\(1\)/.test(s), 'script inline nosso na tela de chamados');
 });
 
@@ -719,7 +725,7 @@ test('dashboard: a moldura traz o menu recolhível, o resumo da tela e a região
 test('dashboard: o HTML das telas de exemplo continua sem script inline novo, sem innerHTML e sem set:html', async () => {
   for (const c of ['/equipe/componentes', '/equipe', '/equipe/chamados']) {
     const h = await html(c);
-    const inline = [...h.matchAll(/<script(?![^>]*\bsrc=)(?![^>]*type="module")[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    const inline = [...h.matchAll(/<script(?![^>]*\bsrc=)(?![^>]*type="module")[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]);
     for (const s of inline) assert.ok(!/eq-kpi|eq-graf|data-eq-/.test(s), `${c}: script inline nosso`);
   }
 });
@@ -1010,7 +1016,7 @@ test('clientes (área Admin): mostrar documento abre motivo e depois reautentica
 test('clientes: o HTML das duas áreas não tem script inline nosso nem rede; a busca da barra de cima também leva a Clientes', async () => {
   for (const c of ['/equipe/clientes?como=suporte', '/equipe/admin/clientes?como=admin']) {
     const h = await html(c);
-    const inline = [...h.matchAll(/<script(?![^>]*\bsrc=)(?![^>]*type="module")[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    const inline = [...h.matchAll(/<script(?![^>]*\bsrc=)(?![^>]*type="module")[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]);
     for (const s of inline) assert.ok(!/eq-|cliente|documento/.test(s), `${c}: script inline nosso`);
     assert.ok(!/\/equipe\/v1\//.test(h), c);
     assert.equal((h.match(/role="search"/g) ?? []).length, 2, 'a barra e a tela têm uma busca cada');
@@ -1109,7 +1115,7 @@ test('reembolsos (tela 7): ?estado= é ignorado; sem script inline nosso, sem re
     const h = await htmlL(`/equipe/reembolsos?como=admin&estado=${lixo}`);
     assert.equal((h.match(/data-eq-rb-card/g) ?? []).length, (normal.match(/data-eq-rb-card/g) ?? []).length, lixo);
   }
-  const inline = [...normal.matchAll(/<script(?![^>]*\bsrc=)(?![^>]*type="module")[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  const inline = [...normal.matchAll(/<script(?![^>]*\bsrc=)(?![^>]*type="module")[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]);
   for (const s of inline) assert.ok(!/eq-|reembols|pedido/.test(s), 'script inline nosso');
   assert.ok(!/\/equipe\/v1\//.test(normal));
   assert.ok(!/\bQR\b|linha digit|código de barras/i.test(mainDe(normal)));
@@ -1219,7 +1225,7 @@ test('auditoria (tela 10): o admin vê a faixa da cadeia, a lista paginada, os f
   assert.match(h, /id="aud-dlg-csv"[\s\S]*?data-eq-motivo data-eq-seguinte="aud-reauth"/);
   const filtros = m.match(/<form class="eq-aud-filtros"[\s\S]*?<\/form>/)?.[0] ?? '';
   assert.ok(filtros.includes('aud-f-acao') && !/<input[^>]*type="(text|search)"/.test(filtros));
-  assert.ok(!/@/.test(m.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]*>/g, '')), 'nenhum e-mail');
+  assert.ok(!/@/.test(tirarScripts(m, /<script[\s\S]*?<\/script>/gi).replace(/<[^>]*>/g, '')), 'nenhum e-mail');
   assert.ok(!/\/equipe\/v1\//.test(h));
 });
 
@@ -1534,5 +1540,16 @@ test('P12-SEC: ?como= inválido nas telas Admin recusa em todo ?estado= e não t
         assert.ok(!/[?&]estado=/.test(h.slice(h.indexOf('<main'))), `${rota} ${como} ${estado}: seletor de estado`);
       }
     }
+  }
+});
+
+// PLAN-012 C0, reforço do orquestrador (QA-097): a guarda do modo real não pode tirar os campos do exemplo. /equipe/componentes
+// não usa a moldura Equipe.astro e por isso grava o modo por conta própria; sem a API configurada, o diálogo de exemplo fica.
+test('QA-097: no modo de exemplo os diálogos de reautenticação continuam com senha e código (componentes e telas)', async () => {
+  for (const c of ['/equipe/componentes', '/equipe/admin/equipe?como=admin', '/equipe/reembolsos?como=financeiro']) {
+    const h = await html(c);
+    assert.match(h, /type="password"/, `${c}: campo de senha do exemplo`);
+    assert.match(h, /data-eq-reauth(?!-real)/, `${c}: formulário de exemplo`);
+    assert.ok(!h.includes('A confirmação com senha ainda não está ligada nesta tela.'), `${c}: aviso do modo real no exemplo`);
   }
 });

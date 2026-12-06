@@ -44,7 +44,7 @@ test('tela 4: nenhuma contagem de online em dados nem na página', () => {
 test('tela 4: sem timer, sem rede, sem script próprio e sem HTML escrito à mão', () => {
   const t = semComentarios(ler(PAGINA));
   assert.doesNotMatch(t, /setInterval|setTimeout|requestAnimationFrame|fetch\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon/);
-  assert.doesNotMatch(t, /<script|is:inline|set:html|innerHTML/);
+  assert.doesNotMatch(t, /<script|is:inline|set:html|innerHTML/i);
 });
 
 test('tela 4: carimbo "Atualizado às" tem aria-live e há botão "Atualizar" (formulário GET)', () => {

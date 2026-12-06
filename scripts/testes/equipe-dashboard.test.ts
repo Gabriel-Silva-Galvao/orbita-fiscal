@@ -187,7 +187,7 @@ test('dashboard: nenhum script novo escreve HTML, usa rede, timer, eval ou armaz
 });
 
 test('dashboard: componentes novos sem set:html, sem is:inline, sem script nem style inline, com os rótulos obrigatórios', () => {
-  for (const f of NOVOS_ASTRO) assert.doesNotMatch(semComentarios(ler(f)), /set:html|is:inline|<script|\sstyle=/, f);
+  for (const f of NOVOS_ASTRO) assert.doesNotMatch(semComentarios(ler(f)), /set:html|is:inline|<script|\sstyle=/i, f);
   assert.match(ler('src/components/equipe/GraficoBarras.astro'), /Ver como tabela/);
   assert.match(ler('src/components/equipe/Sparkline.astro'), /Ver como tabela/);
   assert.match(ler('src/components/equipe/FiltroRapido.astro'), /Filtrar nesta lista/);

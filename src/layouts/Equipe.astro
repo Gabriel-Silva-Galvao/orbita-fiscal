@@ -56,6 +56,8 @@ const real = modoReal();
 const visao = visaoDaRequisicao(Astro.url.searchParams, real);
 // Os trechos `SoPara` das páginas leem a visão daqui (a moldura renderiza antes do conteúdo).
 (Astro.locals as Record<string, unknown>).visaoEquipe = visao;
+// Diálogo de reautenticação (PLAN-012, C0): sem sessão real mostra o exemplo; com sessão real não tem campo de senha.
+(Astro.locals as Record<string, unknown>).eqReal = real;
 // `?estado=`: só por lista fechada da página e só na maquete (com sessão real é sempre `normal`). Nunca é repetido na página.
 const estadoDaTela = real ? 'normal' : daLista(Astro.url.searchParams.get('estado'), estados.length > 0 ? estados.map((e) => e.valor) : ['normal'], 'normal');
 (Astro.locals as Record<string, unknown>).estadoEquipe = estadoDaTela;

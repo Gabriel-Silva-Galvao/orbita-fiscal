@@ -56,6 +56,41 @@ test('nenhum arquivo tem URL externa, salvo o link de seguranca.astro para claud
   assert.deepEqual(achadas, ['src/equipe/paginas/admin/seguranca.astro https://claude.ai/artifact/HPpHTMdkdzKGD2T5Xr41d6']);
 });
 
+// QA-096 (PLAN-012, C0): URL sem esquema (//host), javascript: e data: em atributos que carregam recurso ou navegação.
+// Mesma lista de exceções do teste exato acima: nenhuma (o link do claude.ai tem https://, não entra nesta regra).
+const RE_URL_ATRIBUTO = /(href|src|action|formaction|srcset)\s*=\s*["']?\s*(\/\/|javascript:|data:)/i;
+// srcset lista candidatos separados por vírgula: uma URL ruim em qualquer posição conta.
+const RE_SRCSET_RUIM = /srcset\s*=\s*["'][^"']*?(?:^|,)\s*(\/\/|javascript:|data:)/i;
+
+test('QA-096: nenhum arquivo tem href/src/action/formaction/srcset com //, javascript: ou data: (sem distinguir maiúsculas)', () => {
+  for (const f of NOVOS) {
+    const t = semComentarios(ler(f));
+    assert.doesNotMatch(t, RE_URL_ATRIBUTO, `${f}: URL sem esquema, javascript: ou data: em atributo`);
+    assert.doesNotMatch(t, RE_SRCSET_RUIM, `${f}: srcset com URL ruim`);
+  }
+});
+
+test('QA-096, controles negativos: cada forma é pega pela varredura', () => {
+  const amostras = [
+    '<a href="//evil.example/x">', "<a href='//evil.example'>", '<a href=//evil.example>', '<a HREF = " //evil.example">',
+    '<a href="javascript:alert(1)">', '<a href="JavaScript:alert(1)">', '<a href=" javascript:alert(1)">',
+    '<img src="data:image/svg+xml;base64,AAA">', '<IMG SRC="DATA:text/html,x">',
+    '<form action="//evil.example">', '<form action="javascript:void(0)">',
+    '<button formaction="//evil.example">', '<button formaction="data:text/html,x">',
+    '<img srcset="//evil.example/a.png 1x">', '<img srcset="/ok.png 1x, //evil.example/b.png 2x">', '<img srcset="/ok.png 1x, data:image/png;base64,AA 2x">',
+  ];
+  for (const a of amostras) assert.ok(RE_URL_ATRIBUTO.test(a) || RE_SRCSET_RUIM.test(a), `não pegou: ${a}`);
+  // Formas legítimas continuam livres (o teste não pode reprovar tudo).
+  for (const ok of ['<a href="/equipe/clientes">', '<a href="#conteudo">', '<img src="/equipe/joao.svg">', '<form action="/equipe/clientes">', '<img srcset="/a.png 1x, /b.png 2x">'])
+    assert.ok(!RE_URL_ATRIBUTO.test(ok) && !RE_SRCSET_RUIM.test(ok), `falso positivo: ${ok}`);
+});
+
+test('QA-096: o controle da regra <script sem distinguir maiúsculas pega <SCRIPT> (QA-092/PLAN-012 item e)', () => {
+  const regra = /<script\b[^>]*>/gi;
+  assert.deepEqual('<SCRIPT src="x">'.match(regra), ['<SCRIPT src="x">']);
+  assert.notDeepEqual(('<SCRIPT>'.match(regra) ?? []).filter((s) => s !== '<script>'), [], 'um <SCRIPT> escrito à mão precisa reprovar a regra do bundle');
+});
+
 const RE_HEX = /(?<![\w&])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b/g;
 
 test('arquivos novos não têm cor hexadecimal (cores vêm de var(--...); hex só em equipe.css)', () => {
@@ -179,7 +214,7 @@ test('tela 2: nenhum script inline novo na moldura (a CSP planejada não aceita)
     const t = ler(f);
     assert.doesNotMatch(t, /is:inline/, `${f}: is:inline`);
     // O único <script> permitido é o bundle `<script>` sem atributos (o Astro empacota) e só no layout.
-    const scripts = t.match(/<script\b[^>]*>/g) ?? [];
+    const scripts = t.match(/<script\b[^>]*>/gi) ?? [];
     for (const s of scripts) assert.equal(s, '<script>', `${f}: ${s}`);
     if (f !== 'src/layouts/Equipe.astro') assert.equal(scripts.length, 0, `${f}: script em componente`);
   }

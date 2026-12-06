@@ -11,6 +11,7 @@
     "og": "node scripts/og/gerar.mjs",
     "test:site": "node --test \"scripts/testes/*.test.ts\"",
     "test:equipe": "node --test \"scripts/testes-equipe/*.test.ts\"",
+    "test:equipe-real": "node --test \"scripts/testes-equipe-real/*.test.ts\"",
     "test:servidor": "node --test \"scripts/testes-servidor/*.test.ts\""
   },
   "dependencies": {
