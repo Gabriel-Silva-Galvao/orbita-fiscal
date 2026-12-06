@@ -301,20 +301,23 @@ def test_migracao_9_e_10_preservam_os_dados_da_v8(banco_v8):
     tabelas_antes = tabelas(con)
     assert not (TABELAS_V9 | TABELAS_V10) & tabelas_antes
 
-    assert migracoes.aplicar(con) == [9, 10, 11]
-    assert migracoes.versao_atual(con) == 11
-    assert tabelas(con) == tabelas_antes | TABELAS_V9 | TABELAS_V10 | TABELAS_V11
-    assert {t: dados(con, t) for t in TABELAS_COM_DADOS_V8} == antes  # nada mudou nas tabelas existentes
-    for t in TABELAS_V9 | TABELAS_V10 | TABELAS_V11:
+    assert migracoes.aplicar(con) == [9, 10, 11, 12]
+    assert migracoes.versao_atual(con) == 12
+    assert tabelas(con) == tabelas_antes | TABELAS_V9 | TABELAS_V10 | TABELAS_V11 | {"equipe_idempotencia", "equipe_uso"}
+    # nada mudou nas tabelas existentes (a 12 só acrescenta 5 colunas NULL ao fim de `pedidos_reembolso`)
+    depois = {t: dados(con, t) for t in TABELAS_COM_DADOS_V8}
+    depois["pedidos_reembolso"] = [r[:len(antes["pedidos_reembolso"][0])] for r in depois["pedidos_reembolso"]]
+    assert depois == antes
+    for t in TABELAS_V9 | TABELAS_V10 | TABELAS_V11 | {"equipe_idempotencia", "equipe_uso"}:
         assert con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] == 0
     indices = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
     assert INDICES_NOVOS <= indices
-    assert [r[0] for r in con.execute("SELECT versao FROM migracoes ORDER BY versao")] == list(range(1, 12))
+    assert [r[0] for r in con.execute("SELECT versao FROM migracoes ORDER BY versao")] == list(range(1, 13))
 
 
 def test_reaplicar_9_e_10_nao_faz_nada(banco_v8):
     con = banco_v8
-    assert migracoes.aplicar(con) == [9, 10, 11]
+    assert migracoes.aplicar(con) == [9, 10, 11, 12]
     foto = esquema(con)
     linhas = con.execute("SELECT versao, descricao, aplicada_em FROM migracoes ORDER BY versao").fetchall()
     assert migracoes.aplicar(con) == []
@@ -334,7 +337,7 @@ def test_reverter_ate_8_volta_ao_esquema_v8_com_os_dados_intactos(tmp_path, monk
     versoes_v8 = [r[0] for r in con.execute("SELECT versao FROM migracoes ORDER BY versao")]
 
     monkeypatch.setattr(migracoes, "MIGRACOES", completas)
-    assert migracoes.aplicar(con) == [9, 10, 11]
+    assert migracoes.aplicar(con) == [9, 10, 11, 12]
     con.execute("INSERT INTO demos (usuario_id, ativado_em, termina_em) VALUES ('u1', 1000, 2000)")
     con.commit()
 
@@ -346,7 +349,7 @@ def test_reverter_ate_8_volta_ao_esquema_v8_com_os_dados_intactos(tmp_path, monk
     assert {t: dados(con, t) for t in TABELAS_COM_DADOS_V8} == dados_v8
 
     # e a subida de novo funciona (aplicar -> reverter -> aplicar)
-    assert migracoes.aplicar(con) == [9, 10, 11]
+    assert migracoes.aplicar(con) == [9, 10, 11, 12]
     assert (TABELAS_V9 | TABELAS_V10 | TABELAS_V11) <= tabelas(con)
 
 
@@ -393,7 +396,7 @@ def test_a_reversao_so_roda_pela_entrada_manual_e_a_api_nunca_a_chama():
 
 def test_aplicar_nao_reverte_nada(banco_v11):
     assert migracoes.aplicar(banco_v11) == []
-    assert migracoes.versao_atual(banco_v11) == 11
+    assert migracoes.versao_atual(banco_v11) == 12
 
 
 def test_nenhuma_tabela_nova_guarda_ip_nem_user_agent(banco_v10):
@@ -577,7 +580,8 @@ def test_migracao_11_existe_e_as_anteriores_seguem_iguais():
     assert 11 in migracoes.REVERSOES
 
 
-def test_migracao_11_preserva_os_dados_da_v10_e_cria_as_cinco_tabelas(banco_v10_com_dados):
+def test_migracao_11_preserva_os_dados_da_v10_e_cria_as_cinco_tabelas(banco_v10_com_dados, monkeypatch):
+    monkeypatch.setattr(migracoes, "MIGRACOES", [m for m in migracoes.MIGRACOES if m[0] <= 11])  # PLAN-012: a 12 existe; aqui a 11 e a ultima
     con = banco_v10_com_dados
     antes = {t: dados(con, t) for t in TABELAS_COM_DADOS_V10}
     assert all(antes[t] for t in TABELAS_COM_DADOS_V10)
@@ -719,7 +723,8 @@ def test_indices_da_migracao_11_sao_usados(banco_v11):
     assert "equipe_convites_um_vivo" in plano("SELECT * FROM equipe_convites WHERE email = 'a' AND usado_em IS NULL")
 
 
-def test_reverter_ate_10_apaga_so_as_cinco_tabelas_e_subir_de_novo_volta_a_11(banco_v10_com_dados):
+def test_reverter_ate_10_apaga_so_as_cinco_tabelas_e_subir_de_novo_volta_a_11(banco_v10_com_dados, monkeypatch):
+    monkeypatch.setattr(migracoes, "MIGRACOES", [m for m in migracoes.MIGRACOES if m[0] <= 11])  # PLAN-012: a 12 existe; aqui a 11 e a ultima
     con = banco_v10_com_dados
     esquema_v10 = esquema(con)
     assert migracoes.aplicar(con) == [11]
@@ -743,14 +748,14 @@ def test_reverter_ate_10_apaga_so_as_cinco_tabelas_e_subir_de_novo_volta_a_11(ba
     assert all(con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] == 0 for t in TABELAS_V11)
 
 
-def test_reversao_11_e_atomica_e_reverter_continua_recusando_abaixo_de_8(banco_v11, monkeypatch):
-    con = banco_v11
+def test_reversao_11_e_atomica_e_reverter_continua_recusando_abaixo_de_8(banco_na_11, monkeypatch):
+    con = banco_na_11
     foto = esquema(con)
     for alvo in (7, 6, 0):
         with pytest.raises((ValueError, KeyError)):
             migracoes.reverter(con, ate=alvo)
         assert esquema(con) == foto and migracoes.versao_atual(con) == 11
-    assert set(migracoes.REVERSOES) == {9, 10, 11}                               # nada abaixo de 9 tem reversão
+    assert set(migracoes.REVERSOES) == {9, 10, 11, 12}                               # nada abaixo de 9 tem reversão
     # reversão que falha no meio da 11 desfaz tudo (nenhuma tabela some, a linha de `migracoes` fica)
     monkeypatch.setattr(migracoes, "REVERSOES", {**migracoes.REVERSOES,
                         11: "DROP TABLE equipe_bloqueios; DROP TABLE equipe_tentativas; DROP TABLE nao_existe"})
@@ -761,6 +766,226 @@ def test_reversao_11_e_atomica_e_reverter_continua_recusando_abaixo_de_8(banco_v
 
 def test_reverter_ate_8_desfaz_11_10_e_9(banco_v11):
     con = banco_v11
-    assert migracoes.reverter(con, ate=8) == [11, 10, 9]
+    assert migracoes.reverter(con, ate=8) == [12, 11, 10, 9]
     assert migracoes.versao_atual(con) == 8
     assert not (TABELAS_V9 | TABELAS_V10 | TABELAS_V11) & tabelas(con)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# PLAN-012 / C1: migração 12 "Decisão de reembolso pela equipe, idempotência e limites" e sua reversão manual.
+# ---------------------------------------------------------------------------------------------------------------------
+COLUNAS_V12 = {"decisao_pendente", "decisao_chave", "decisao_iniciada_em", "decisao_por_equipe", "decisao_estado"}
+TABELAS_V12 = {"equipe_idempotencia", "equipe_uso"}
+INDICES_V12 = {"pedidos_reembolso_fila", "pedidos_reembolso_decididos", "equipe_idempotencia_idade", "equipe_uso_janela"}
+TABELAS_COM_DADOS_V11 = TABELAS_COM_DADOS_V10 + ("equipe_fator",)
+INSERT_ABERTO = "INSERT INTO pedidos_reembolso (usuario_id, situacao, status_anterior, prazo) VALUES ('{}', 'em_analise', 'ativo', '2026-12-09')"
+
+
+@pytest.fixture
+def banco_na_11(tmp_path, monkeypatch):
+    """Banco na versão 11 (a 12 existe; este fixture para na 11), com dados fictícios e pedidos de reembolso."""
+    completas = list(migracoes.MIGRACOES)
+    con = Banco(str(tmp_path / "v11-real.db")).con
+    monkeypatch.setattr(migracoes, "MIGRACOES", [m for m in completas if m[0] <= 11])
+    migracoes.aplicar(con)
+    con.executescript(SEMEAR_V10 + """
+        INSERT INTO assinantes (usuario_id, email, nome, cpf_cnpj, customer_id) VALUES ('u2', 'bia@exemplo.com', 'Bia', '11144477700', 'cus_2');
+        INSERT INTO pedidos_reembolso (usuario_id, situacao, status_anterior, prazo, subscription_id, origem, decidido_em, decidido_por_tipo)
+            VALUES ('u2', 'aprovado', 'ativo', '2026-11-30', 'sub_9', 'cliente', '2026-12-01 09:00:00', 'equipe');
+        INSERT INTO equipe_fator (equipe_id, sal, ativado_em) VALUES ('a1', 's', 1);
+    """)
+    con.commit()
+    monkeypatch.setattr(migracoes, "MIGRACOES", completas)
+    return con
+
+
+def test_migracao_12_existe_e_as_anteriores_seguem_iguais():
+    lista = [(n, d) for n, d, _ in migracoes.MIGRACOES]
+    assert lista[11] == (12, "Decisão de reembolso pela equipe, idempotência e limites (PLAN-012)")
+    assert lista[10] == (11, "Identidade da equipe (PLAN-010)")
+    assert [n for n, _, _ in migracoes.MIGRACOES][:12] == list(range(1, 13))
+    assert 12 in migracoes.REVERSOES
+
+
+def test_migracao_12_preserva_dados(banco_na_11):
+    con = banco_na_11
+    antes = {t: dados(con, t) for t in TABELAS_COM_DADOS_V11 if t != "migracoes"}
+    assert antes["pedidos_reembolso"] and antes["auditoria"]
+    assert migracoes.versao_atual(con) == 11
+    esquema_antes = esquema(con)
+    colunas_antes = migracoes._colunas(con, "pedidos_reembolso")
+
+    assert migracoes.aplicar(con) == [12]
+    assert migracoes.versao_atual(con) == 12
+    assert _versoes(con) == list(range(1, 13))
+    assert TABELAS_V12 <= tabelas(con)
+    assert INDICES_V12 <= {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
+    assert migracoes._colunas(con, "pedidos_reembolso") == colunas_antes | COLUNAS_V12
+    # nada se perdeu: as outras tabelas iguais; nos pedidos, as colunas antigas iguais e as 5 novas NULL
+    for t, linhas in antes.items():
+        if t != "pedidos_reembolso":
+            assert dados(con, t) == linhas, t
+    assert [tuple(r) for r in con.execute(
+        "SELECT id, usuario_id, situacao, prazo, revisao_manual, origem FROM pedidos_reembolso ORDER BY id")] == [
+        (1, "u1", "em_analise", "2026-12-03", 1, "cliente"), (2, "u2", "aprovado", "2026-11-30", 0, "cliente")]
+    assert con.execute("SELECT COUNT(*) FROM pedidos_reembolso WHERE " + " AND ".join(c + " IS NULL" for c in sorted(COLUNAS_V12))).fetchone()[0] == 2
+    # só o que é da 12 mudou no esquema
+    assert {e for e in esquema(con) if e[2] not in TABELAS_V12 and e[1] not in INDICES_V12 and e[2] != "pedidos_reembolso"} == {
+        e for e in esquema_antes if e[2] != "pedidos_reembolso"}
+    assert all(con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] == 0 for t in TABELAS_V12)
+    assert migracoes.aplicar(con) == []
+
+    # o índice parcial continua valendo: um pedido aberto por conta (u1 já tem um em análise)
+    with pytest.raises(sqlite3.IntegrityError):
+        con.execute(INSERT_ABERTO.format("u1"))
+    con.rollback()
+    # conta com pedido só decidido pode abrir um; o segundo aberto é recusado
+    con.execute(INSERT_ABERTO.format("u2"))
+    with pytest.raises(sqlite3.IntegrityError):
+        con.execute(INSERT_ABERTO.format("u2"))
+    con.rollback()
+
+
+@pytest.mark.parametrize("sql", [
+    "UPDATE pedidos_reembolso SET decisao_pendente = 'talvez' WHERE id = 1",
+    "UPDATE pedidos_reembolso SET decisao_estado = 'feito' WHERE id = 1",
+    "INSERT INTO equipe_idempotencia (equipe_id, chave, rota, hash_pedido, estado, criada_em, atualizada_em) VALUES ('a', 'k', 'r', 'h', 'x', 1, 1)",
+    "INSERT INTO equipe_idempotencia (equipe_id, chave, rota, hash_pedido, estado, criada_em, atualizada_em) VALUES ('a', NULL, 'r', 'h', 'em_curso', 1, 1)",
+    "INSERT INTO equipe_uso (equipe_id, acao, quando) VALUES ('a', NULL, 1)",
+])
+def test_restricoes_da_migracao_12_rejeitam_dados_invalidos(banco_na_11, sql):
+    migracoes.aplicar(banco_na_11)
+    with pytest.raises(sqlite3.IntegrityError):
+        banco_na_11.execute(sql)
+    banco_na_11.rollback()
+
+
+def test_chave_de_idempotencia_e_unica_por_pessoa(banco_na_11):
+    con = banco_na_11
+    migracoes.aplicar(con)
+    ins = ("INSERT INTO equipe_idempotencia (equipe_id, chave, rota, hash_pedido, estado, criada_em, atualizada_em)"
+           " VALUES (?, 'k1', 'r', 'h', 'em_curso', 1, 1)")
+    con.execute(ins, ("a1",))
+    with pytest.raises(sqlite3.IntegrityError):
+        con.execute(ins, ("a1",))
+    con.rollback()
+    con.execute(ins, ("a1",))
+    con.execute(ins, ("s1",))                                                    # a mesma chave, outra pessoa: vale
+    con.execute("UPDATE pedidos_reembolso SET decisao_pendente = 'aprovar', decisao_estado = 'em_curso' WHERE id = 1")
+    con.commit()
+
+
+def test_indices_da_migracao_12_sao_usados(banco_na_11):
+    con = banco_na_11
+    migracoes.aplicar(con)
+
+    def plano(sql):
+        return " ".join(r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql))
+
+    assert "pedidos_reembolso_fila" in plano(
+        "SELECT id FROM pedidos_reembolso WHERE situacao = 'em_analise' AND decisao_pendente IS NULL ORDER BY prazo, id")
+    assert "pedidos_reembolso_decididos" in plano(
+        "SELECT id FROM pedidos_reembolso WHERE situacao IN ('aprovado','recusado') ORDER BY decidido_em DESC, id DESC")
+    assert "equipe_uso_janela" in plano("SELECT COUNT(*) FROM equipe_uso WHERE equipe_id = 'a' AND acao = 'x' AND quando > 5")
+    assert "equipe_idempotencia_idade" in plano("SELECT * FROM equipe_idempotencia WHERE criada_em < 5")
+
+
+def test_reverter_12(banco_na_11):
+    con = banco_na_11
+    esquema_v11 = esquema(con)
+    dados_v11 = {t: dados(con, t) for t in TABELAS_COM_DADOS_V11 if t != "migracoes"}
+    assert migracoes.aplicar(con) == [12]
+
+    assert migracoes.reverter(con, ate=11) == [12]
+    assert migracoes.versao_atual(con) == 11
+    assert _versoes(con) == list(range(1, 12))
+    assert not TABELAS_V12 & tabelas(con)
+    assert not INDICES_V12 & {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
+    if sqlite3.sqlite_version_info >= (3, 35, 0):
+        assert not COLUNAS_V12 & migracoes._colunas(con, "pedidos_reembolso")
+    assert {t: dados(con, t) for t in TABELAS_COM_DADOS_V11 if t != "migracoes"} == dados_v11
+    assert {e for e in esquema(con) if e[2] != "pedidos_reembolso"} == {e for e in esquema_v11 if e[2] != "pedidos_reembolso"}
+    # os índices (inclusive o parcial único) sobreviveram à reescrita da tabela pelo DROP COLUMN
+    nomes = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
+    assert {"pedidos_reembolso_um_aberto", "pedidos_reembolso_prazo"} <= nomes
+    with pytest.raises(sqlite3.IntegrityError):
+        con.execute(INSERT_ABERTO.format("u1"))
+    con.rollback()
+
+    assert migracoes.aplicar(con) == [12]                                        # up -> down -> up
+    assert COLUNAS_V12 <= migracoes._colunas(con, "pedidos_reembolso")
+    assert TABELAS_V12 <= tabelas(con)
+
+
+@pytest.mark.parametrize("estado", ["em_curso", "nao_confirmado"])
+def test_reverter_12_recusa_com_decisao_em_curso(banco_na_11, estado):
+    con = banco_na_11
+    migracoes.aplicar(con)
+    con.execute("UPDATE pedidos_reembolso SET decisao_pendente = 'aprovar', decisao_chave = 'k', decisao_estado = ? WHERE id = 1", (estado,))
+    con.commit()
+    foto = esquema(con)
+    with pytest.raises(ValueError, match="decis"):
+        migracoes.reverter(con, ate=11)
+    assert not con.in_transaction
+    assert esquema(con) == foto and migracoes.versao_atual(con) == 12
+    assert con.execute("SELECT decisao_estado FROM pedidos_reembolso WHERE id = 1").fetchone()[0] == estado
+
+    # resolvida a decisão (limpa, como a reconciliação faz), a reversão passa
+    con.execute("UPDATE pedidos_reembolso SET decisao_pendente = NULL, decisao_chave = NULL, decisao_estado = NULL WHERE id = 1")
+    con.commit()
+    assert migracoes.reverter(con, ate=11) == [12]
+
+
+def _idem(con, estado, chave="k"):
+    con.execute("INSERT INTO equipe_idempotencia (equipe_id, chave, rota, hash_pedido, estado, criada_em, atualizada_em)"
+                " VALUES ('a1', ?, 'r', 'h', ?, 1, 1)", (chave, estado))
+    con.commit()
+
+
+@pytest.mark.parametrize("estado", ["em_curso", "nao_confirmado"])
+def test_reverter_12_recusa_com_chave_de_idempotencia_aberta(banco_na_11, estado):
+    """C1-1: só a linha de `equipe_idempotencia` aberta (pedidos sem decisão marcada) já basta para recusar."""
+    con = banco_na_11
+    migracoes.aplicar(con)
+    _idem(con, estado)
+    assert con.execute("SELECT COUNT(*) FROM pedidos_reembolso WHERE decisao_pendente IS NOT NULL OR decisao_estado IS NOT NULL").fetchone()[0] == 0
+    foto = esquema(con)
+    with pytest.raises(ValueError, match="decis"):
+        migracoes.reverter(con, ate=11)
+    assert esquema(con) == foto and migracoes.versao_atual(con) == 12 and not con.in_transaction
+    assert con.execute("SELECT COUNT(*) FROM equipe_idempotencia").fetchone()[0] == 1
+    con.execute("UPDATE equipe_idempotencia SET estado = 'concluido'")      # resolvida
+    con.commit()
+    assert migracoes.reverter(con, ate=11) == [12]
+
+
+def test_reverter_12_recusa_com_decisao_pendente_e_estado_nulo(banco_na_11):
+    """C1-1: `decisao_pendente` preenchida com `decisao_estado` NULL (intenção sem estado) também recusa."""
+    con = banco_na_11
+    migracoes.aplicar(con)
+    con.execute("UPDATE pedidos_reembolso SET decisao_pendente = 'recusar' WHERE id = 1")
+    con.commit()
+    foto = esquema(con)
+    with pytest.raises(ValueError, match="decis"):
+        migracoes.reverter(con, ate=11)
+    assert esquema(con) == foto and migracoes.versao_atual(con) == 12
+    con.execute("UPDATE pedidos_reembolso SET decisao_pendente = NULL WHERE id = 1")
+    con.commit()
+    assert migracoes.reverter(con, ate=11) == [12]
+
+
+def test_reverter_12_passa_com_chaves_so_concluidas_ou_sem_efeito(banco_na_11):
+    con = banco_na_11
+    migracoes.aplicar(con)
+    _idem(con, "concluido", "k1")
+    _idem(con, "sem_efeito", "k2")
+    assert migracoes.reverter(con, ate=11) == [12]
+    assert migracoes.versao_atual(con) == 11 and "equipe_idempotencia" not in tabelas(con)
+
+
+def test_reverter_ate_8_com_a_12_desfaz_tudo_e_so_9_a_12_tem_reversao(banco_na_11):
+    con = banco_na_11
+    migracoes.aplicar(con)
+    assert migracoes.reverter(con, ate=8) == [12, 11, 10, 9]
+    assert migracoes.versao_atual(con) == 8
+    assert set(migracoes.REVERSOES) == {9, 10, 11, 12}

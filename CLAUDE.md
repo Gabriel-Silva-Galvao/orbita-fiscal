@@ -3,7 +3,7 @@
 Este arquivo é lido automaticamente no começo de toda conversa sobre o projeto. Ele diz o que é a Órbita, como
 trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seção "Manter este arquivo").
 
-Última atualização: 05/12/2026 (PLAN-012 em andamento, C0 com as correções do PLAN-011; `origin/main` = `87e4adb`, enviado em 05/12/2026 com o OK do dono, antes `1476825`. PLAN-011, tela 12 (Revisão final) aprovada pelo dono, as 12 telas aprovadas; tela 11 em `345b5d8`; tela 10 em `3478de7`; tela 9 em `b17be9c`; tela 8 em `e83cbc0`; tela 7 em `065b91c`; tela 6 em `37537e8`; passos A e B do visual de dashboard em `9b11ccf` e `3be55ef`; tela 5 em `d274fe1`; telas 1 a 4 em `e561782`, `0ce34f3`, `78a4c3c`, `d087512`; C0 em `9f4fed8`).
+Última atualização: 05/12/2026 (PLAN-012 em andamento: C0 com as correções do PLAN-011 em `21c0b29`, C1 com a migração 12 e a semente de exemplo; `origin/main` = `87e4adb`, enviado em 05/12/2026 com o OK do dono, antes `1476825`. PLAN-011, tela 12 (Revisão final) aprovada pelo dono, as 12 telas aprovadas; tela 11 em `345b5d8`; tela 10 em `3478de7`; tela 9 em `b17be9c`; tela 8 em `e83cbc0`; tela 7 em `065b91c`; tela 6 em `37537e8`; passos A e B do visual de dashboard em `9b11ccf` e `3be55ef`; tela 5 em `d274fe1`; telas 1 a 4 em `e561782`, `0ce34f3`, `78a4c3c`, `d087512`; C0 em `9f4fed8`).
 
 ---
 
@@ -34,11 +34,14 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
   `PUBLIC_EQUIPE_API_URL=http://localhost:8001`; sem essa variável as telas `/equipe` continuam maquete. Antes, o dono
   cria a `EQUIPE_CHAVE_TOTP` (32 caracteres ou mais) e, se quiser testar o `admin.`, o `ADMIN_IPS` no `api/.env` e roda o
   `python -m app.equipe.comando primeiro-admin --email … --nome …` (ver `docs/admin.md`, seção 9).
+- **Dados de exemplo da equipe (PLAN-012 C1):** em `api/`, com a API parada e `ASAAS_SIM_ENABLED=true`,
+  `python -m app.equipe.comando semente-exemplo` cria 6 clientes fictícios `@exemplo.com.br` e 6 pedidos de reembolso; recusa
+  em produção, em banco com usuário real e na segunda vez. Migração atual: **12**.
 - **Conta de teste:** `fetch` em `/auth/cadastro` e `/auth/codigo` (o `codigo_dev` vem na resposta no
   desenvolvimento); `POST /billing/assinatura` com Pix e `POST /billing/assinatura/simular-pagamento`.
-- **Testes da API** (**1601** em 05/12/2026: 1600 passaram e 1 xfail esperado (QA-061), o OpenAPI da equipe sem 401/403/413/429; evidência
-  `audit/evidence/pytest/20261205-201900-plan011-tv-suite`; corridas, 42 passando, em
-  `audit/evidence/pytest/20261205-202439-plan011-tv-corridas`): em `api/`,
+- **Testes da API** (**1632** em 05/12/2026, no C1 do PLAN-012: 1631 passaram e 1 xfail esperado (QA-061), o OpenAPI da equipe sem 401/403/413/429; evidência
+  `audit/evidence/pytest/20261205-222846-plan012-c1b-suite`; corridas, 42 passando, em
+  `audit/evidence/pytest/20261205-223422-plan012-c1b-corridas`; antes, no TV do PLAN-011, 1601): em `api/`,
   `.venv/Scripts/python -m pytest -q -p no:cacheprovider --basetemp="$TEMP/orbita-pt-$RANDOM$RANDOM" -W ignore`
   (sempre um `basetemp` novo; reaproveitar dá erro no Windows).
 - **Produção do site:** `npm start` (= `node servidor/iniciar.mjs`, com `HOST`/`PORT` pelo ambiente) depois de `npm run build`.

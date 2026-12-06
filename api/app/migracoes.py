@@ -54,6 +54,58 @@ def _v3_historico_e_auditoria(con: sqlite3.Connection) -> None:
         con.execute(comando)
 
 
+def _v12_decisao_de_reembolso(con: sqlite3.Connection) -> None:
+    """PLAN-012 (C1): só acréscimos. Colunas por `_acrescentar` (não falha se a reversão deixou as colunas, SQLite < 3.35)."""
+    _acrescentar(con, "pedidos_reembolso", {
+        "decisao_pendente": "TEXT CHECK (decisao_pendente IN ('aprovar','recusar'))",
+        "decisao_chave": "TEXT",  # Idempotency-Key da decisão em curso
+        "decisao_iniciada_em": "REAL",
+        "decisao_por_equipe": "TEXT",  # equipe.id
+        "decisao_estado": "TEXT CHECK (decisao_estado IN ('em_curso','nao_confirmado'))",
+    })
+    for comando in [c for c in _V12_TABELAS.split(";") if c.strip()]:
+        con.execute(comando)
+
+
+# Sem dado pessoal: `equipe_idempotencia.resposta` guarda só ids e situação; `equipe_uso` só id da pessoa, ação e hora.
+_V12_TABELAS = (
+    "CREATE INDEX pedidos_reembolso_fila ON pedidos_reembolso (situacao, decisao_pendente, prazo, id);"
+    "CREATE INDEX pedidos_reembolso_decididos ON pedidos_reembolso (situacao, decidido_em, id)"
+    " WHERE situacao IN ('aprovado','recusado');"
+    "CREATE TABLE equipe_idempotencia ("
+    " equipe_id TEXT NOT NULL, chave TEXT NOT NULL, rota TEXT NOT NULL, hash_pedido TEXT NOT NULL,"
+    " estado TEXT NOT NULL CHECK (estado IN ('em_curso','concluido','sem_efeito','nao_confirmado')),"
+    " status_http INTEGER, resposta TEXT, criada_em REAL NOT NULL, atualizada_em REAL NOT NULL,"
+    " PRIMARY KEY (equipe_id, chave));"
+    "CREATE INDEX equipe_idempotencia_idade ON equipe_idempotencia (criada_em);"
+    "CREATE TABLE equipe_uso (id INTEGER PRIMARY KEY AUTOINCREMENT, equipe_id TEXT NOT NULL, acao TEXT NOT NULL,"
+    " quando REAL NOT NULL);"
+    "CREATE INDEX equipe_uso_janela ON equipe_uso (equipe_id, acao, quando)"
+)
+_V12_COLUNAS = ("decisao_pendente", "decisao_chave", "decisao_iniciada_em", "decisao_por_equipe", "decisao_estado")
+
+
+def _reverter_12(con: sqlite3.Connection) -> None:
+    """Recusa (ValueError, nada mexido: `reverter` dá ROLLBACK) enquanto houver decisão de reembolso em curso ou sem
+    confirmação: o estorno pode ter saído no Asaas sem registro, e as colunas são o único rastro. Depois, desfaz a 12.
+    SQLite < 3.35 não tem DROP COLUMN: as 5 colunas (nulas, inofensivas) ficam, e a 12 pode ser reaplicada."""
+    # Três rastros de uma decisão não resolvida: o estado, a intenção (pode haver `decisao_pendente` com estado NULL) e a
+    # chave de idempotência (a única memória de uma decisão que o Asaas já pode ter executado).
+    abertas = con.execute(
+        "SELECT (SELECT COUNT(*) FROM pedidos_reembolso WHERE decisao_estado IN ('em_curso','nao_confirmado')"
+        " OR decisao_pendente IS NOT NULL)"
+        " + (SELECT COUNT(*) FROM equipe_idempotencia WHERE estado IN ('em_curso','nao_confirmado'))").fetchone()[0]
+    if abertas:
+        raise ValueError(
+            f"Há {abertas} registro(s) de decisão de reembolso em curso ou sem confirmação; resolva (reconciliação) antes de reverter a 12.")
+    for comando in ("DROP TABLE equipe_uso", "DROP TABLE equipe_idempotencia", "DROP INDEX pedidos_reembolso_decididos",
+                    "DROP INDEX pedidos_reembolso_fila"):
+        con.execute(comando)
+    if sqlite3.sqlite_version_info >= (3, 35, 0):
+        for coluna in _V12_COLUNAS:
+            con.execute(f"ALTER TABLE pedidos_reembolso DROP COLUMN {coluna}")
+
+
 MIGRACOES: list[tuple[int, str, Passo]] = [
     (1, "Esquema inicial de 27/11/2026", _v1_esquema_inicial),
     (
@@ -184,11 +236,13 @@ MIGRACOES: list[tuple[int, str, Passo]] = [
         "CREATE INDEX equipe_tentativas_janela ON equipe_tentativas (chave_hash, quando);"
         "CREATE TABLE equipe_bloqueios (chave_hash TEXT PRIMARY KEY, ate REAL NOT NULL, avisado_em REAL)",
     ),
+    (12, "Decisão de reembolso pela equipe, idempotência e limites (PLAN-012)", _v12_decisao_de_reembolso),
 ]
 
-# Reversão manual (nunca roda na subida nem pela API). Só existe para as migrações do PLAN-009 e PLAN-010 (9 a 11); as anteriores não
+# Reversão manual (nunca roda na subida nem pela API). Só existe para as migrações do PLAN-009, PLAN-010 e PLAN-012 (9 a 12); as anteriores não
 # têm reversão e `reverter` recusa descer abaixo da 8. Os índices caem junto com as tabelas.
-REVERSOES: dict[int, str] = {
+REVERSOES: dict[int, Union[str, Callable[[sqlite3.Connection], None]]] = {
+    12: _reverter_12,
     11: "DROP TABLE equipe_bloqueios; DROP TABLE equipe_tentativas; DROP TABLE equipe_convites;"
         " DROP TABLE equipe_recuperacao; DROP TABLE equipe_fator",
     10: "DROP TABLE plugin_liberacoes; DROP TABLE plugin_credenciais; DROP TABLE plugin_aparelhos",
@@ -254,8 +308,12 @@ def reverter(con: sqlite3.Connection, ate: int) -> list[int]:
     try:
         con.execute("BEGIN")
         for numero in feitas:
-            for comando in [c for c in REVERSOES[numero].split(";") if c.strip()]:
-                con.execute(comando)
+            reversao = REVERSOES[numero]
+            if callable(reversao):
+                reversao(con)
+            else:
+                for comando in [c for c in reversao.split(";") if c.strip()]:
+                    con.execute(comando)
             con.execute("DELETE FROM migracoes WHERE versao = ?", (numero,))
         con.execute("COMMIT")
     except Exception:

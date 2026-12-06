@@ -686,3 +686,180 @@ def test_desbloquear_nao_registra_nada_em_log(equipe_semeada, caplog):
     assert _desbloquear(eq, "ninguem@orbita.test")[0] == 1
     assert caplog.records == [] and caplog.text == ""
     assert eq.email("a1") not in c.tudo
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# PLAN-012 / C1 (Q-11): `semente-exemplo`. Banco temporário e simulação do Asaas em memória; nada toca banco ou arquivo reais.
+# ---------------------------------------------------------------------------------------------------------------------
+import uuid  # noqa: E402
+from datetime import date  # noqa: E402
+
+from app.asaas_sim.store import Store  # noqa: E402
+from app.documentos import cnpj_valido, cpf_valido  # noqa: E402
+from app.equipe import semente  # noqa: E402
+from app.servicos import assinaturas  # noqa: E402
+
+HOJE = date(2026, 12, 7)  # segunda-feira
+
+
+def _semente(banco, *, ambiente="development", store=None):
+    c = Cena(banco)
+    st = store if store is not None else Store()
+    cod = comando.main(["semente-exemplo"], banco=banco, saida=c.saida, erro=c.erro, ambiente=ambiente, store=st, hoje=HOJE)
+    return cod, c, st
+
+
+def test_semente_cria_6_clientes_ficticios_e_6_pedidos(banco):
+    cod, c, st = _semente(banco)
+    assert cod == 0, c.tudo
+    us = banco.todos("SELECT id, email FROM usuarios ORDER BY email")
+    assert len(us) == 6 and all(u["email"].endswith("@exemplo.com.br") for u in us)
+    for u in us:
+        assert str(uuid.UUID(u["id"], version=4)) == u["id"]                 # formato real do app (auth.py), sem `cli_`
+        assert not u["id"].startswith("cli_") and "exemplo" not in u["id"]
+    # documentos com dígito verificador INVÁLIDO; os de Carla e Diego são o mesmo documento
+    docs = {r["usuario_id"]: r["cpf_cnpj"] for r in banco.todos("SELECT usuario_id, cpf_cnpj FROM assinantes")}
+    assert len(docs) == 6
+    for d in docs.values():
+        assert len(d) in (11, 14) and not (cpf_valido(d) if len(d) == 11 else cnpj_valido(d)), d
+    assert len(set(docs.values())) == 5
+    # a senha não é utilizável e a assinatura existe no asaas_sim
+    assert all(r["senha_hash"].startswith("!") for r in banco.todos("SELECT senha_hash FROM usuarios"))
+    for a in banco.todos("SELECT subscription_id FROM assinaturas"):
+        assert st.assinatura(a["subscription_id"])["status"] == "ACTIVE"
+        assert [x["status"] for x in st.cobrancas_da_assinatura(a["subscription_id"])] == ["RECEIVED"]
+    for ass in banco.todos("SELECT customer_id FROM assinantes"):
+        assert ass["customer_id"] in st.clientes
+
+    p = banco.todos("SELECT p.*, u.email FROM pedidos_reembolso p JOIN usuarios u ON u.id = p.usuario_id ORDER BY p.id")
+    assert len(p) == 6
+    por = {(r["email"].split("@")[0], r["situacao"], r["origem"]): r for r in p}
+    abertos = [r for r in p if r["situacao"] == "em_analise"]
+    assert len(abertos) == 4 and len({r["usuario_id"] for r in abertos}) == 4    # índice parcial: um aberto por conta
+    assert por[("comum", "em_analise", "cliente")]["revisao_manual"] == 0
+    assert por[("comum", "em_analise", "cliente")]["prazo"] >= HOJE.isoformat()
+    assert por[("vencido", "em_analise", "cliente")]["prazo"] < HOJE.isoformat()
+    assert por[("mesma.conta", "em_analise", "cliente")]["revisao_manual"] == 1
+    assert por[("mesmo.documento", "em_analise", "cliente")]["revisao_manual"] == 1
+    assert ("mesma.conta", "aprovado", "cliente") in por                         # o pedido já decidido
+    assert ("externo", "aprovado", "externo") in por
+    # a revisão manual é coerente com a regra real (SEC-021): mesma conta e mesmo documento enxergam um aprovado
+    for chave in ("mesma.conta", "mesmo.documento"):
+        uid = por[(chave, "em_analise", "cliente")]["usuario_id"]
+        assert assinaturas._tem_reembolso_aprovado(banco.con, uid) is True
+    for chave in ("comum", "vencido"):
+        assert assinaturas._tem_reembolso_aprovado(banco.con, por[(chave, "em_analise", "cliente")]["usuario_id"]) is False
+    # nada de decisão em curso e nenhum dado fora do domínio de exemplo
+    assert banco.um("SELECT COUNT(*) AS n FROM pedidos_reembolso WHERE decisao_estado IS NOT NULL")["n"] == 0
+    assert all("@exemplo.com.br" in r["email"] for r in banco.todos("SELECT email FROM assinantes"))
+    assert "@exemplo.com.br" in c.saida.getvalue() and "Nada" not in c.erro.getvalue()
+
+
+def test_semente_recusa_em_producao_sem_gravar_nem_abrir_o_banco(tmp_path, monkeypatch):
+    caminho = tmp_path / "nao-deve-existir.db"
+    monkeypatch.setattr(comando, "get_settings", lambda: Settings(database_path=str(caminho), orbita_env="production"))
+    c = Cena(None)
+    assert comando.main(["semente-exemplo"], saida=c.saida, erro=c.erro, store=Store(), hoje=HOJE) == 1
+    assert "production" in c.erro.getvalue() and not caminho.exists()
+    # também pelo parâmetro explícito, com banco já migrado
+    b = Banco(str(tmp_path / "p.db"))
+    migracoes.aplicar(b.con)
+    cod, c2, st = _semente(b, ambiente="production")
+    assert cod == 1 and "production" in c2.erro.getvalue()
+    assert b.um("SELECT COUNT(*) AS n FROM usuarios")["n"] == 0 and not st.clientes
+
+
+def test_semente_recusa_com_usuario_fora_do_dominio_de_exemplo(banco):
+    banco.executar("INSERT INTO usuarios (id, email, nome, senha_hash) VALUES ('u1', 'cliente@orbita.test', 'Real', 'h')")
+    cod, c, st = _semente(banco)
+    assert cod == 1 and "fora do domínio" in c.erro.getvalue()
+    assert banco.um("SELECT COUNT(*) AS n FROM usuarios")["n"] == 1
+    assert banco.um("SELECT COUNT(*) AS n FROM pedidos_reembolso")["n"] == 0 and not st.clientes and not st.assinaturas
+
+
+@pytest.mark.parametrize("email", [
+    "X@EXEMPLO.COM.BR",                    # maiúsculas
+    "x@exemplo.com.br ",                   # espaço no fim
+    "x@sub.exemplo.com.br",                # subdomínio
+    "x@exemplo.com.br.evil.test",          # sufixo a mais
+    "x@exemplo.com",                       # domínio parecido
+    "x@exemplо.com.br",               # 'о' cirílico no lugar do 'o'
+])
+def test_semente_recusa_dominios_parecidos(banco, email):
+    """C1-4: só o sufixo EXATO "@exemplo.com.br" conta como exemplo; qualquer parecido é usuário de fora."""
+    banco.executar("INSERT INTO usuarios (id, email, nome, senha_hash) VALUES ('u2', ?, 'X', 'h')", email)
+    cod, c, st = _semente(banco)
+    assert cod == 1 and "fora do domínio" in c.erro.getvalue()
+    assert banco.um("SELECT COUNT(*) AS n FROM usuarios")["n"] == 1
+    assert banco.um("SELECT COUNT(*) AS n FROM pedidos_reembolso")["n"] == 0 and not st.clientes
+
+
+def test_semente_contas_nao_aceitam_nenhuma_senha(banco):
+    from app.auth import confere_senha
+
+    assert _semente(banco)[0] == 0
+    hashes = [r["senha_hash"] for r in banco.todos("SELECT senha_hash FROM usuarios")]
+    assert len(hashes) == 6
+    for h in hashes:
+        for tentativa in ("", "!exemplo-sem-login", h, "senha-qualquer-123", "exemplo"):
+            assert confere_senha(tentativa, h) is False
+
+
+def test_semente_checa_dentro_da_transacao_de_escrita(banco):
+    """C1-2: a conferência do banco roda com o bloqueio de escrita já tomado (BEGIN IMMEDIATE)."""
+    vistos = []
+    original = semente.transacao
+
+    class Espia:
+        def __init__(self, b):
+            self.cm = original(b)
+
+        def __enter__(self):
+            con = self.cm.__enter__()
+            vistos.append(con.in_transaction)
+            return con
+
+        def __exit__(self, *a):
+            return self.cm.__exit__(*a)
+
+    semente.transacao = Espia
+    try:
+        assert _semente(banco)[0] == 0
+    finally:
+        semente.transacao = original
+    assert vistos == [True]
+
+
+def test_semente_recusa_a_segunda_execucao_sem_duplicar(banco):
+    assert _semente(banco)[0] == 0
+    antes = [banco.um(f"SELECT COUNT(*) AS n FROM {t}")["n"] for t in ("usuarios", "assinantes", "assinaturas", "pedidos_reembolso", "historico_conta")]
+    st2 = Store()
+    cod, c, _ = _semente(banco, store=st2)
+    assert cod == 1 and "já foi aplicada" in c.erro.getvalue()
+    assert antes == [banco.um(f"SELECT COUNT(*) AS n FROM {t}")["n"] for t in ("usuarios", "assinantes", "assinaturas", "pedidos_reembolso", "historico_conta")]
+    assert antes[0] == 6 and antes[3] == 6 and not st2.clientes
+
+
+def test_semente_sem_simulacao_do_asaas_recusa(banco, monkeypatch):
+    monkeypatch.setattr(comando, "get_settings", lambda: Settings(orbita_env="development", asaas_sim_enabled=False))
+    c = Cena(banco)
+    assert comando.main(["semente-exemplo"], banco=banco, saida=c.saida, erro=c.erro, hoje=HOJE) == 1
+    assert "ASAAS_SIM_ENABLED" in c.erro.getvalue() and banco.um("SELECT COUNT(*) AS n FROM usuarios")["n"] == 0
+
+
+def test_semente_falha_no_meio_nao_deixa_nada_no_banco(banco, monkeypatch):
+    original = semente.json.dumps
+    chamadas = {"n": 0}
+
+    def quebra(*a, **k):
+        chamadas["n"] += 1
+        if chamadas["n"] == 4:
+            raise RuntimeError("falha de teste")
+        return original(*a, **k)
+
+    monkeypatch.setattr(semente.json, "dumps", quebra)
+    with pytest.raises(RuntimeError):
+        semente.aplicar(banco, Store(), HOJE)
+    assert not banco.con.in_transaction
+    assert banco.um("SELECT COUNT(*) AS n FROM usuarios")["n"] == 0
+    assert banco.um("SELECT COUNT(*) AS n FROM pedidos_reembolso")["n"] == 0

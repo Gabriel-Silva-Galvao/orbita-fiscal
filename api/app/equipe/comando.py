@@ -3,6 +3,7 @@
     python -m app.equipe.comando primeiro-admin --email E --nome N
     python -m app.equipe.comando resetar-fator --email E
     python -m app.equipe.comando desbloquear --email E
+    python -m app.equipe.comando semente-exemplo     (PLAN-012: só desenvolvimento, dados fictícios; ver app/equipe/semente.py)
 
 Quem roda é o DONO, no servidor, com `EQUIPE_CHAVE_TOTP` no ambiente (32 caracteres ou mais e diferente da chave de teste;
 os três comandos conferem a chave antes de abrir o banco, `desbloquear` também, embora não use o TOTP).
@@ -78,6 +79,7 @@ def _parser(erro: TextIO) -> _Parser:
     r.add_argument("--email", required=True)
     d = sub.add_parser("desbloquear", help="destrava o login de um membro nas duas áreas e em todas as redes (operação do servidor)")
     d.add_argument("--email", required=True)
+    sub.add_parser("semente-exemplo", help="cria clientes e pedidos de reembolso FICTÍCIOS para ver as telas (só desenvolvimento)")
     return p
 
 
@@ -229,9 +231,38 @@ def _desbloquear(a, banco, saida) -> None:
                 "O app autenticador, os códigos de recuperação e as sessões não mudaram.\n")
 
 
+def _semente_exemplo(banco: Banco | None, saida: TextIO, ambiente: str | None, store, hoje) -> None:
+    """Q-11. Não usa a chave do TOTP. A recusa de produção vem ANTES de abrir (e migrar) o banco."""
+    from app.equipe import semente
+
+    cfg = get_settings()
+    if (ambiente or cfg.orbita_env) == "production":
+        raise _Recusa("A semente de exemplo não roda com ORBITA_ENV=production. Nada foi gravado.")
+    arquivo = None
+    if store is None:
+        if not cfg.asaas_sim_enabled:
+            raise _Recusa("A semente usa a simulação do Asaas: defina ASAAS_SIM_ENABLED=true (só no desenvolvimento).")
+        from pathlib import Path
+
+        from app.asaas_sim.store import Store
+
+        store = Store()
+        arquivo = str(Path(cfg.database_path).with_suffix("")) + "-asaas-sim.json"
+        store.carregar(arquivo)
+    b = _abrir_banco(banco)
+    try:
+        contas = semente.aplicar(b, store, hoje, (lambda: store.salvar(arquivo)) if arquivo else None)
+    except semente.Recusa as e:
+        raise _Recusa(f"{e}") from None
+    saida.write("Semente de exemplo criada (dados fictícios; sem senha, ninguém entra nestas contas):\n")
+    for c in contas:
+        saida.write(f"  {c['email']}  {c['id']}  ({c['chave']})\n")
+
+
 def main(argv: list[str] | None = None, *, banco: Banco | None = None, entrada: Callable[[str], str] = input,
          senha: Callable[[str], str] = getpass.getpass, saida: TextIO | None = None, erro: TextIO | None = None,
-         agora: float | None = None, chave: str | None = None) -> int:
+         agora: float | None = None, chave: str | None = None, ambiente: str | None = None, store=None,
+         hoje=None) -> int:
     saida = saida if saida is not None else sys.stdout
     erro = erro if erro is not None else sys.stderr
     try:
@@ -240,6 +271,9 @@ def main(argv: list[str] | None = None, *, banco: Banco | None = None, entrada: 
         return int(e.code or 0)
     relogio: Callable[[], float] = _relogio if agora is None else (lambda: agora)
     try:
+        if args.comando == "semente-exemplo":
+            _semente_exemplo(banco, saida, ambiente, store, hoje)
+            return 0
         chave_ok = _chave_do_ambiente(chave)  # antes de abrir o banco ou pedir qualquer coisa
         b = _abrir_banco(banco)
         if args.comando == "primeiro-admin":
