@@ -39,9 +39,11 @@ class AsaasFalso:
         ]
         self.falha: AsaasError | None = None
         self.chamadas = 0
+        self.sids: list[str] = []  # PLAN-012 C5: qual assinatura foi lida em cada chamada
 
     def cobrancas_da_assinatura(self, sid: str, offset: int = 0, limit: int = 100) -> list[dict]:
         self.chamadas += 1
+        self.sids.append(sid)
         if self.falha:
             raise self.falha
         return list(self.cobrancas)
@@ -125,3 +127,62 @@ def semear_cliente(m: Mundo, chave: str = "ana", *, email: str | None = None, no
     c = {"id": uid, "email": email, "nome": nome, "doc": doc, "chave": chave}
     m.clientes[chave] = c
     return c
+
+
+# ------------------------------------------------------------------------------------------------ PLAN-012 C5: pedidos de reembolso
+
+_PADRAO = object()
+USO_PADRAO = {"baixou": True, "downloads": 2, "primeiro_download": "2026-12-01 10:00:00", "conectou": True,
+              "primeira_conexao": 1_796_000_000.0, "ultima_conexao": 1_796_086_400.0, "dias_de_uso": 1.0, "perguntas": 14,
+              "ias": [{"ia": "claude", "perguntas": 9, "primeira": 1_796_000_000.0, "ultima": 1_796_000_500.0},
+                      {"ia": "chatgpt", "perguntas": 5, "primeira": 1_796_000_000.0, "ultima": 1_796_000_500.0}]}
+DOCUMENTO_CHAVE = "CHAVE-DE-IDEMPOTENCIA-NAO-SAI"
+
+
+def semear_membro(m: Mundo, id_: str = "m-carla-id", nome: str = "Carla Financeiro", email: str = "carla@orbita.test") -> str:
+    """Pessoa da equipe fictícia que 'decidiu' pedidos (nome, id e e-mail distintos, para provar que só o nome sai)."""
+    m.banco.executar("INSERT INTO equipe (id, nome, email, papel) VALUES (?, ?, ?, ?)", id_, nome, email, "financeiro")
+    return id_
+
+
+def semear_varios(m: Mundo, n: int, prefixo: str = "c") -> list[dict]:
+    """`n` clientes fictícios com e-mail e documento distintos (o documento igual faria os pedidos aprovados virarem revisão)."""
+    return [semear_cliente(m, f"{prefixo}{i}", email=f"{prefixo}{i}@exemplo.com.br", nome=f"Cliente {prefixo}{i}", doc=f"{1000 + i:011d}")
+            for i in range(n)]
+
+
+def semear_pedido(m: Mundo, cliente: dict, *, situacao: str = "em_analise", prazo: str = "2026-12-09", pedido_em: str = "2026-12-07 15:00:00",
+                  origem: str = "cliente", revisao_manual: int = 0, decisao_pendente: str | None = None, decisao_estado: str | None = None,
+                  decidido_em: str | None = None, decidido_por_tipo: str | None = None, decidido_por_id: str | None = None,
+                  motivo_recusa: str | None = None, subscription_id: object = _PADRAO, feedback: object = _PADRAO, uso: object = _PADRAO) -> int:
+    """Um pedido de reembolso fictício (e o questionário/foto de uso, salvo `feedback=None`). `subscription_id` padrão = a da assinatura
+    do cliente. `uso`: dict/list vira JSON; texto vai cru (para blobs malformados); None = NULL."""
+    sid = f"sub_{cliente['chave']}" if subscription_id is _PADRAO else subscription_id
+    feedback_id = None
+    if feedback is not None:
+        motivo, melhorar = ("nao_usei", "Texto do cliente") if feedback is _PADRAO else feedback
+        blob = USO_PADRAO if uso is _PADRAO else uso
+        blob = blob if (blob is None or isinstance(blob, str)) else json.dumps(blob)
+        with m.banco.trava, m.banco.con:
+            feedback_id = m.banco.con.execute("INSERT INTO reembolso_feedback (usuario_id, motivo, melhorar, uso_plugin) VALUES (?,?,?,?)",
+                                              (cliente["id"], motivo, melhorar, blob)).lastrowid
+    em_curso = decisao_pendente is not None
+    with m.banco.trava, m.banco.con:
+        return m.banco.con.execute(
+            "INSERT INTO pedidos_reembolso (usuario_id, situacao, status_anterior, pedido_em, prazo, feedback_id, decidido_em, decidido_por_tipo,"
+            " decidido_por_id, motivo_recusa, subscription_id, origem, revisao_manual, decisao_pendente, decisao_chave, decisao_iniciada_em,"
+            " decisao_por_equipe, decisao_estado) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (cliente["id"], situacao, "ativo", pedido_em, prazo, feedback_id, decidido_em, decidido_por_tipo, decidido_por_id, motivo_recusa,
+             sid, origem, revisao_manual, decisao_pendente, DOCUMENTO_CHAVE if em_curso else None, 1_796_000_000.0 if em_curso else None,
+             "m-quem-iniciou-id" if em_curso else None, decisao_estado)).lastrowid
+
+
+def chaves_do_json(no: object):
+    """Todas as chaves de objeto, em qualquer profundidade."""
+    if isinstance(no, dict):
+        for k, v in no.items():
+            yield k
+            yield from chaves_do_json(v)
+    elif isinstance(no, list):
+        for v in no:
+            yield from chaves_do_json(v)

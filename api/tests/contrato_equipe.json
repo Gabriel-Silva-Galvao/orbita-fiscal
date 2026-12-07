@@ -80,6 +80,24 @@
         ]
       }
     },
+    "/equipe/v1/reembolsos": {
+      "GET": {
+        "corpo": null,
+        "respostas": [
+          "200",
+          "422"
+        ]
+      }
+    },
+    "/equipe/v1/reembolsos/{pedido_id}": {
+      "GET": {
+        "corpo": null,
+        "respostas": [
+          "200",
+          "422"
+        ]
+      }
+    },
     "/equipe/v1/sessao": {
       "DELETE": {
         "corpo": null,

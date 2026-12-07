@@ -41,6 +41,13 @@ MOTIVOS_RECUSA = {
     "pedido_repetido": "Já existe outro pedido de reembolso para esta assinatura.",
     "indicio_de_fraude": "O pagamento tem indício de fraude e está sendo apurado com o meio de pagamento.",
 }
+# PLAN-012 C5: rótulo curto de cada motivo para a tela da equipe (o cliente só vê o texto acima). Mesmas chaves, mesma ordem.
+ROTULOS_MOTIVO_RECUSA = {
+    "fora_do_prazo": "Fora do prazo de 7 dias",
+    "pagamento_nao_identificado": "Pagamento não identificado",
+    "pedido_repetido": "Pedido repetido",
+    "indicio_de_fraude": "Indício de fraude",
+}
 LIBERA = {"PAYMENT_CONFIRMED", "PAYMENT_RECEIVED"}
 SUSPENDE = {"PAYMENT_OVERDUE", "PAYMENT_CHARGEBACK_REQUESTED", "PAYMENT_REPROVED_BY_RISK_ANALYSIS"}
 OPERACAO_MAX_SEGUNDOS = 120  # reserva esquecida (processo caiu no meio) deixa de valer depois disso

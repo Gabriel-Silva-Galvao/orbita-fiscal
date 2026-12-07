@@ -158,13 +158,13 @@ td:first-child{font-weight:700;white-space:nowrap}
 
     <section id="plan012">
       <h2>PLAN-012: todas as etapas</h2>
-      <p class="lede">Ligação real das telas Clientes e Reembolsos da área da equipe (run ARES-2026-003, aprovado em 05/12/2026). A parte de Clientes está pronta e foi aprovada no seu teste no navegador (ponto P1, 07/12/2026). A parte de Reembolsos, que mexe com dinheiro, é a próxima.</p>
+      <p class="lede">Ligação real das telas Clientes e Reembolsos da área da equipe (run ARES-2026-003, aprovado em 05/12/2026). A parte de Clientes está pronta e foi aprovada no seu teste no navegador (ponto P1, 07/12/2026). A parte de Reembolsos, que mexe com dinheiro, começou pela leitura (C5).</p>
       <div class="p12-sum">
         <div class="p12-bar" aria-hidden="true" data-p12-bar></div>
         <p class="p12-leg" data-p12-leg></p>
         <p style="font-size:.9rem;color:var(--mute)">A porcentagem é uma estimativa pelo tamanho do trabalho de cada etapa, não pelo número de etapas. Os pontos de parada (P1, P2) e as conferências (R0, T-SK, K, REC) não têm peso.</p>
       </div>
-      <p class="note"><b>Onde estamos (07/12/2026).</b> C0 a C4 e a documentação (<code>44266ac</code>) foram enviados ao GitHub com o seu OK (<code>origin/main</code> passou de <code>87e4adb</code> para <code>44266ac</code>). Você testou Clientes no navegador e aprovou sem ajustes (P1). A seguir vem o C5. Limite conhecido: ainda não há convite de membros, então no navegador só dá para entrar como Admin; Suporte e Financeiro estão cobertos pelos testes automáticos.</p>
+      <p class="note"><b>Onde estamos (07/12/2026).</b> C0 a C4 e a documentação (<code>44266ac</code>) foram enviados ao GitHub com o seu OK (<code>origin/main</code> passou de <code>87e4adb</code> para <code>44266ac</code>). Você testou Clientes no navegador e aprovou sem ajustes (P1). O C5 (fila e detalhe de Reembolsos na API, só leitura) está pronto; a seguir vem o C6, a decisão com estorno. Limite conhecido: ainda não há convite de membros, então no navegador só dá para entrar como Admin; Suporte e Financeiro estão cobertos pelos testes automáticos.</p>
       <div class="filters" role="group" aria-label="Filtrar etapas" data-p12-filters></div>
       <div class="p12-list p12" data-p12-list aria-live="polite"></div>
       <h3>Decisões suas que valem para o PLAN-012</h3>
@@ -661,7 +661,7 @@ const p12=[
  {g:'Clientes',id:'C3',t:'API de Clientes',s:'feito',p:12,c:'351e5e6',o:'Busca pelo e-mail ou id exatos, ficha só com o que cada papel vê, documento inteiro só para o Admin no admin. (senha de novo, motivo, 10 por hora) e encerrar sessões com motivo. Toda leitura e toda negativa ficam na auditoria. API: 2048 testes (2046 passaram, 1 falha esperada QA-061, 1 pulado de propósito); corridas: 48.',e:P12_EV+'20261206-1845-rt-c3.md',v:'pytest tests/test_equipe_clientes.py tests/test_equipe_clientes_contrato.py'},
  {g:'Clientes',id:'C4',t:'Tela Clientes com dados reais',s:'feito',p:13,c:'880d409',o:'Com PUBLIC_EQUIPE_API_URL, a tela Clientes usa a API: o e-mail nunca vai para a barra de endereço, a ficha segue o papel, o documento some em 60 s, e o menu mostra só o que o papel pode usar. Site 496, equipe 121, equipe-real 20, build e servidor 48, todos verdes.',e:P12_EV+'20261206-2305-rt-c4.md',v:'npm run test:equipe-real'},
  {g:'Clientes',id:'P1',t:'Seu teste de Clientes no navegador',s:'feito',p:null,c:'enviado: 87e4adb..44266ac',o:'Você seguiu o roteiro (semente de exemplo, primeiro Admin, portas 4322 e 4323) e aprovou sem ajustes em 07/12/2026 ("Clientes funcionou"). C0 a C4 e a documentação foram enviados ao GitHub com o seu OK.',e:P12_EV+'20261206-2310-manual-clientes.md',v:'audit/evidence/git/plan012-push.txt'},
- {g:'Reembolsos',id:'C5',t:'API de Reembolsos: fila e detalhe',s:'falta',p:9,o:'Fila com cursor, detalhe do pedido (o valor pago só ao abrir, D-02) e auditoria de leitura. Só Financeiro e Admin no suporte.'},
+ {g:'Reembolsos',id:'C5',t:'API de Reembolsos: fila e detalhe',s:'feito',p:9,o:'Fila em 3 abas (Para decidir, Em análise, Decididos) com contagens, filtros e paginação por cursor assinado; detalhe com revisão manual, questionário, foto de uso, pagamentos do Asaas e o valor a estornar (só ao abrir, D-02) e os motivos de recusa. Só Financeiro e Admin no suporte.; cada leitura gera uma linha na auditoria. "Fora do prazo" só aparece para pedido feito mais de 7 dias depois do pagamento, a mesma regra do Portal. API 2264 testes (2262 passando, 2 pulados conhecidos), corridas 48.',e:P12_EV+'20261207-1345-rt-c5.md',v:'pytest tests/test_equipe_reembolsos.py tests/test_equipe_reembolsos_contrato.py'},
  {g:'Reembolsos',id:'C6',t:'API de Reembolsos: decisão',s:'falta',p:17,o:'Aprovar ou recusar com motivo e senha de novo; chave contra pedido repetido; intenção gravada antes de chamar o Asaas; estorno; "não confirmado" conferido pela reconciliação (rotina a cada 2 min e webhook); corridas 3 vezes sem estorno em dobro. É a etapa mais delicada.'},
  {g:'Reembolsos',id:'C7',t:'Tela Reembolsos com dados reais',s:'falta',p:12,o:'Fila e detalhe pela API, diálogos de aprovar e recusar com chave própria, aviso "não confirmado" e o botão "Conferir de novo" (D-03).'},
  {g:'Reembolsos',id:'P2',t:'Seu teste de aprovar e recusar',s:'falta',p:null,o:'Você aprova e recusa pedidos de exemplo no navegador e vê uma falha simulada do Asaas virar "não confirmado".'},
@@ -692,7 +692,9 @@ const p12desv=[
  'Encerrar sessões grava a auditoria sem passar por registrar (C3).',
  'T-08 (links entre as áreas suporte. e admin.) não feito: o Admin no suporte. vê um aviso sem link (C4).',
  'api/app/rotinas.py editado no C2 para limpar os limites antigos.',
- 'A regra do erro do Asaas ficou mais estrita que o texto do plano, por decisão sua.'
+ 'A regra do erro do Asaas ficou mais estrita que o texto do plano, por decisão sua.',
+ 'C5: "fora do prazo" só fica disponível para pedido feito mais de 7 dias depois do pagamento (o contrato dizia dia 8 ou mais; assim a equipe não recusa como fora do prazo um pedido que o Portal aceitou).',
+ 'C5: o cursor da fila é assinado com uma chave sorteada a cada vez que a API liga (sem variável nova); reiniciar a API faz a tela recomeçar a lista. A data de São Paulo usa UTC-3 fixo (sem dependência nova).'
 ];
 let p12f=store.get('guia-p12','todas');
 function renderP12(){

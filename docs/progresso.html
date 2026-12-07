@@ -219,7 +219,7 @@ details.more ul b { color: var(--ink); font-weight: 600 }
     </div>
     <div class="faltam">
       <article><h3><span>1</span>Código</h3><ul>
-        <li>Área da equipe, PLAN-012 (cerca de 45%): Clientes testada e aprovada por você (P1, 07/12/2026); falta Reembolsos reais (C5 a C7), seu teste P2 e a verificação final do ARES.</li>
+        <li>Área da equipe, PLAN-012 (cerca de 54%): Clientes testada e aprovada por você (P1, 07/12/2026) e a leitura de Reembolsos na API pronta (C5); falta a decisão com estorno e a tela (C6 e C7), seu teste P2 e a verificação final do ARES.</li>
         <li>Ligar as outras telas da equipe (Início, Chamados, Painel, Equipe, Auditoria, Segurança), o convite de membros e a troca de senha da equipe.</li>
         <li>Animação de explosão do átomo, que toca uma vez na confirmação do pagamento, com versão para movimento reduzido e botão Pular.</li></ul></article>
       <article><h3><span>2</span>Depende do CNPJ e de contas externas</h3><ul>
@@ -289,7 +289,7 @@ details.more ul b { color: var(--ink); font-weight: 600 }
     <section class="sec" aria-labelledby="nx-t">
       <h2 id="nx-t" style="font-size:1.75rem">Próximos passos</h2>
       <ol class="steps">
-        <li>Reembolsos com dados reais: fila, decisão com estorno pelo Asaas simulado e tela (C5 a C7), e o seu teste P2.</li>
+        <li>Reembolsos com dados reais: decisão com estorno pelo Asaas simulado e tela (C6 e C7), e o seu teste P2. A fila e o detalhe na API (C5) já estão prontos.</li>
         <li>Verificação final do PLAN-012: testes, Semgrep e CodeQL, dependências, teste de invasão local e revisão 3x.</li>
         <li>Ligar as outras telas da equipe, o convite de membros e a troca de senha (Fases 2 e 3).</li>
         <li>Animação de explosão do átomo.</li>
@@ -324,6 +324,7 @@ details.more ul b { color: var(--ink); font-weight: 600 }
   <section class="sec" aria-labelledby="hs-t">
     <h2 id="hs-t" style="font-size:1.75rem">Histórico</h2>
     <ol class="timeline">
+      <li><span class="d">07/12/2026</span><span class="t">Reembolsos: fila e detalhe na API</span><span class="x">PLAN-012, etapa C5: a equipe (Financeiro e Admin) lê a fila de pedidos em 3 abas e o detalhe de cada pedido, com cada leitura registrada na auditoria. Ainda sem aprovar nem recusar (C6) e sem tela (C7).</span></li>
       <li><span class="d">07/12/2026</span><span class="t">Clientes aprovada e enviada</span><span class="x">Você testou a tela Clientes no navegador e aprovou sem ajustes (P1). C0 a C4 e a documentação foram enviados ao GitHub (87e4adb..44266ac).</span></li>
       <li><span class="d">06/12/2026</span><span class="t">Clientes com dados reais</span><span class="x">PLAN-012, etapas C0 a C4: migração 12, limites de uso, API de Clientes com auditoria de leitura e a tela Clientes ligada à API (commits 21c0b29 a 880d409).</span></li>
       <li><span class="d">05/12/2026</span><span class="t">Telas da equipe com dados de exemplo</span><span class="x">PLAN-011: moldura, Início, Chamados, Clientes, Reembolsos, Painel, Equipe, Auditoria, Segurança e celular, só no desenvolvimento. Commit 87e4adb.</span></li>

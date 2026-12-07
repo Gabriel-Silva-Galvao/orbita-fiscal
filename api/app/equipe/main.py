@@ -16,6 +16,7 @@ from app.config import get_settings, problemas_da_equipe
 from app.db import Banco
 from app.equipe.rotas import instalar_rotas
 from app.equipe.rotas_clientes import instalar_rotas_clientes
+from app.equipe.rotas_reembolsos import instalar_rotas_reembolsos
 from app.erros import instalar_handlers
 from app.http_seguranca import CabecalhosDeSeguranca, ConfereOrigem, LimiteDeCorpo
 from app.servicos.base import ErroDeNegocio
@@ -66,6 +67,8 @@ def create_equipe_app(banco: Banco | None = None, asaas: AsaasClient | None = No
     instalar_rotas(app)  # /equipe/v1: sessão, reautenticar, eu (PLAN-010 F1-T6); `GET /equipe/eu` saiu (DN-08)
 
     instalar_rotas_clientes(app)  # PLAN-012 C3: /equipe/v1/clientes (busca, ficha, documento, encerrar sessões)
+
+    instalar_rotas_reembolsos(app)  # PLAN-012 C5: /equipe/v1/reembolsos (fila e detalhe, só leitura)
 
     return app
 
