@@ -2477,3 +2477,40 @@
     white-space: normal;
   }
 }
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * Tela 7 em modo real (PLAN-012, C7). Só tokens. MD-10 (decisão do dono, 07/12/2026): aprovar e recusar só no computador, a partir de
+ * 768 px. Abaixo disso a fila e o detalhe seguem visíveis, os botões de decidir não aparecem (o script nem os cria) e a tela diz
+ * "Decida no computador.". A regra daqui é a segunda trava da mesma decisão; é só interface (o servidor não sabe do aparelho).
+ * ---------------------------------------------------------------------------------------------------------------- */
+.eq .eq-rbr-so-pc {
+  display: none;
+  margin: 0;
+}
+.eq .eq-rbr-decidir {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.eq .eq-rbr-detalhe {
+  margin-top: 12px;
+}
+.eq [data-rbr='d-status'][data-tom='warn'],
+.eq [data-rbr='d-status'][data-tom='danger'] {
+  font-weight: 700;
+}
+.eq [data-rbr='d-nao-confirmado'] {
+  display: grid;
+  gap: 8px;
+}
+.eq [data-rbr='d-nao-confirmado'][hidden] {
+  display: none;
+}
+@media (max-width: 767.98px) {
+  .eq .eq-rbr-decidir {
+    display: none !important;
+  }
+  .eq .eq-rbr-so-pc {
+    display: block;
+  }
+}

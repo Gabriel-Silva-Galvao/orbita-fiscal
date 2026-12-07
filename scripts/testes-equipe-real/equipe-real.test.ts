@@ -20,6 +20,7 @@ let saida = '';
 let falsa: http.Server | null = null;
 let baseFalsa = '';
 const pedidosFalsa: { metodo: string; url: string; corpo: string }[] = [];
+const chavesFalsa = new Map<string, number>();
 
 const ID_FALSO = '3f2b8c1e-5a7d-4e90-9b3c-1d2e3f4a5b6c';
 
@@ -38,6 +39,15 @@ function subirApiFalsa(): Promise<void> {
         if (req.method === 'POST' && req.url === '/equipe/v1/clientes/busca') return json(200, { cliente: JSON.parse(corpo).termo === 'ana@exemplo.com.br' ? { id: ID_FALSO, nome: 'Ana' } : null });
         if (req.method === 'GET' && req.url === `/equipe/v1/clientes/${ID_FALSO}`) return json(200, { conta: { id: ID_FALSO, nome: 'Ana' }, acoes: [] });
         if (req.method === 'POST' && req.url === `/equipe/v1/clientes/${ID_FALSO}/sessoes/encerrar`) return json(200, { encerradas: 1 });
+        // PLAN-012 C7: Reembolsos. A decisão responde 202 na primeira vez e 200 na repetição com a mesma chave (como a API de verdade).
+        if (req.method === 'GET' && req.url?.startsWith('/equipe/v1/reembolsos?')) return json(200, { itens: [], contagens: { paraDecidir: 0, emAnalise: 0, decididos: 0, vencidos: 0 }, proximoCursor: null });
+        if (req.method === 'GET' && req.url === '/equipe/v1/reembolsos/7') return json(200, { id: 7, situacao: 'em_analise', aba: 'para_decidir', motivosRecusa: [] });
+        if (req.method === 'POST' && req.url === '/equipe/v1/reembolsos/7/decisao') {
+          const chave = String(req.headers['idempotency-key'] ?? '');
+          const vistas = chavesFalsa.get(chave) ?? 0;
+          chavesFalsa.set(chave, vistas + 1);
+          return vistas === 0 ? json(202, { codigo: 'nao_confirmado' }) : json(200, { pedido: { id: 7, situacao: 'aprovado' } });
+        }
         return json(404, { detail: { codigo: 'nao_achei', mensagem: 'Sem esta rota.' } });
       });
     });
@@ -163,6 +173,33 @@ for (const caminho of ['/equipe/clientes', '/equipe/admin/clientes']) {
   });
 }
 
+// ---- PLAN-012 C7: tela de Reembolsos ligada à API (o desenho no navegador é conferido à mão, no ponto P2) -------------------------------
+
+const EXEMPLOS_REEMBOLSOS = ['Marina Costa', 'Paulo Reis', 'Lúcia Ferraz', 'cli_8a41c7', 'data-eq-rb-card', 'rb-reauth', 'O cliente vai ler:', 'Sem foto de uso', 'Outro pedido com o mesmo CPF/CNPJ', 'Fazer oferta'];
+
+test('modo real: /equipe/reembolsos não traz dado de exemplo e traz a faixa, os 4 modelos, os diálogos e o aviso "Decida no computador."', async () => {
+  const r = await pegar('/equipe/reembolsos');
+  assert.equal(r.status, 200);
+  const h = await r.text();
+  for (const e of EXEMPLOS_REEMBOLSOS) assert.ok(!h.includes(e), `dado de exemplo "${e}" no HTML`);
+  assert.match(h, /data-eq-reembolsos-real/);
+  assert.equal((h.match(/<template(?=[\s>])/g) ?? []).length >= 4, true);
+  for (const t of ['data-eq-real-estado', 'data-eq-real-pedido', 'data-eq-real-detalhe', 'data-eq-modelo-resultado']) assert.match(h, new RegExp(`<template[^>]*${t}`), t);
+  assert.ok(h.includes('rbr-dlg-decisao') && h.includes('rbr-dlg-reauth'));
+  assert.ok(h.includes('Conferir de novo') && h.includes('Decida no computador.'));
+  assert.ok(h.includes('Sessão real.') && h.includes('mostra dados reais da API'), 'faixa da tela real');
+  assert.ok(!h.includes('O conteúdo das telas ainda é de exemplo'), 'faixa de exemplo numa tela real');
+  assert.doesNotMatch(h, SEM_SENHA);
+  assert.doesNotMatch(h, /data-eq-demo|data-eq-reauth(?!-real)/, 'formulário de exemplo numa tela real');
+  assert.match(h, /<li[^>]*data-eq-menu-acao="ver_reembolsos"[^>]*hidden/, 'o menu de Reembolsos nasce escondido e só abre pelo /eu');
+});
+
+test('modo real: /equipe/reembolsos não tem nenhum botão de decidir no HTML do servidor (eles só existem no navegador, por largura)', async () => {
+  const h = await (await pegar('/equipe/reembolsos')).text();
+  assert.doesNotMatch(h, /Aprovar e estornar|data-eq-abrir="rb-/);
+  assert.equal((h.match(/data-rbr-botao/g) ?? []).length, 0, 'botão de decidir já no HTML');
+});
+
 test('modo real: as outras telas seguem com a faixa "conteúdo de exemplo"', async () => {
   const h = await (await pegar('/equipe/chamados')).text();
   assert.ok(h.includes('O conteúdo das telas ainda é de exemplo'));
@@ -191,4 +228,26 @@ test('equipe-api contra um servidor HTTP de verdade: busca pelo corpo, ficha e e
   assert.ok(!re.ok && re.erro.status === 404);
   const caida = await api.encerrarSessoes('http://127.0.0.1:9', ID_FALSO, 'Pedido do cliente', fetch, sem);
   assert.ok(!caida.ok && caida.erro.codigo === 'nao_confirmado');
+});
+
+test('equipe-api contra um servidor HTTP de verdade: fila, detalhe e a decisão com a mesma Idempotency-Key ("Conferir de novo")', async () => {
+  const api = await import('../../src/scripts/equipe-api.ts');
+  const sem = () => false;
+  const fila = await api.filaReembolsos(baseFalsa, { aba: 'para_decidir', vencido: true }, fetch, sem);
+  assert.ok(fila.ok && Array.isArray(fila.dados.itens));
+  const det = await api.detalheReembolso(baseFalsa, 7, fetch, sem);
+  assert.ok(det.ok && det.dados.id === 7);
+  const chave = api.novaChaveDeDecisao();
+  const corpo = { acao: 'aprovar' as const, motivo: 'Dentro do prazo' };
+  const a = await api.decidirReembolso(baseFalsa, 7, corpo, chave, fetch, sem);
+  assert.ok(!a.ok && a.erro.codigo === 'nao_confirmado' && a.erro.status === 202, 'a primeira resposta é 202');
+  const b = await api.decidirReembolso(baseFalsa, 7, corpo, chave, fetch, sem);
+  assert.ok(b.ok && b.dados.pedido?.situacao === 'aprovado', 'a repetição com a mesma chave conclui');
+  const outra = await api.decidirReembolso(baseFalsa, 7, corpo, api.novaChaveDeDecisao(), fetch, sem);
+  assert.ok(!outra.ok && outra.erro.codigo === 'nao_confirmado', 'um diálogo novo tem outra chave');
+  assert.equal(chavesFalsa.get(chave), 2);
+  assert.equal(chavesFalsa.size, 2);
+  const posts = pedidosFalsa.filter((p) => p.url.endsWith('/decisao'));
+  assert.equal(posts.length, 3, 'a API falsa recebeu exatamente 3 POSTs: nada repete sozinho');
+  assert.ok(pedidosFalsa.every((p) => !p.url.includes('Dentro') && !p.url.includes('motivo')), 'texto digitado na URL');
 });

@@ -214,7 +214,8 @@ export function iniciarDialogos(): void {
       return;
     }
     // Clique no fundo: o alvo é o próprio <dialog> (o conteúdo fica em .eq-dlg-corpo, com padding).
-    if (alvo instanceof HTMLDialogElement && alvo.hasAttribute('data-eq-dialogo')) fechar(alvo);
+    // Um diálogo ocupado (aria-busy, envio em andamento) não fecha pelo fundo.
+    if (alvo instanceof HTMLDialogElement && alvo.hasAttribute('data-eq-dialogo') && alvo.getAttribute('aria-busy') !== 'true') fechar(alvo);
   });
 
   document.addEventListener('input', (ev) => {

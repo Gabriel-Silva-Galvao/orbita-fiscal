@@ -45,8 +45,8 @@ test('equipe-api.ts é importado só pelos arquivos que já o importavam (Equipe
   const importadores = ARQUIVOS.filter((f) => /equipe-api/.test(semComentarios(ler(f)).replace(/^\s*\*.*$/gm, '')));
   // EXCEÇÃO (telas 4 e 5): index.astro e chamados.astro importam só `modoReal` para escolher o JSON da visão antes de a moldura
   // renderizar (mesma regra do layout, via `visaoDaRequisicao`). Os testes equipe-inicio.test.ts e equipe-chamados.test.ts
-  // conferem que é o único nome importado. PLAN-012 C4: clientes-real.ts e reauth-real.ts (modo real das telas 6 e 7) também importam, e só eles.
-  assert.deepEqual(importadores.sort(), ['src/equipe/paginas/chamados.astro', 'src/equipe/paginas/entrar.astro', 'src/equipe/paginas/index.astro', 'src/layouts/Equipe.astro', 'src/scripts/equipe/clientes-real.ts', 'src/scripts/equipe/reauth-real.ts']);
+  // conferem que é o único nome importado. PLAN-012 C4: clientes-real.ts e reauth-real.ts (modo real das telas 6 e 7) também importam; PLAN-012 C7: reembolsos-real.ts (tela 7), e só eles.
+  assert.deepEqual(importadores.sort(), ['src/equipe/paginas/chamados.astro', 'src/equipe/paginas/entrar.astro', 'src/equipe/paginas/index.astro', 'src/layouts/Equipe.astro', 'src/scripts/equipe/clientes-real.ts', 'src/scripts/equipe/reauth-real.ts', 'src/scripts/equipe/reembolsos-real.ts']);
 });
 
 // EXCEÇÃO nomeada (decisão do dono, 05/12/2026, "Limpar e manter o link"): seguranca.astro tem um link para claude.ai

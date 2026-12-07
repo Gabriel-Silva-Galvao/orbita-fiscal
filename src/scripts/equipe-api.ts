@@ -273,3 +273,174 @@ export function reautenticar(base: string, dados: { senha: string; codigo: strin
   }
   return chamarReal<{ reauth_ate: number }>(base, '/sessao/reautenticar', { method: 'POST', headers: CAB_JSON, body: JSON.stringify({ senha: dados.senha, codigo: dados.codigo }) }, buscar, semRede);
 }
+
+// ---- Tela 7, Reembolsos, em modo real (PLAN-012, C7) -----------------------------------------------------------------------
+// Leitura: `GET /reembolsos` (fila por aba, cursor) e `GET /reembolsos/{id}` (detalhe). Decisão: `POST /reembolsos/{id}/decisao` com o
+// cabeçalho `Idempotency-Key` (UUID v4). A chave é UMA por diálogo de decisão (quem chama a gera e a repete em cada reenvio); aqui ela só
+// é conferida e enviada. Nada é repetido sozinho: 202, 504 e rede caída depois de enviar viram "Não confirmado" (`chamarReal`).
+// Nenhum texto digitado vai para a URL: o caminho leva só o id numérico e a consulta só os valores de listas fechadas e o cursor assinado.
+
+export const MSG_ID_PEDIDO_INVALIDO = 'O id do pedido não é válido.';
+export const MSG_CONSULTA_INVALIDA = 'A consulta da lista não é válida.';
+export const MSG_DECISAO_INVALIDA = 'Confira a decisão antes de enviar.';
+export const MSG_CHAVE_INVALIDA = 'Não foi possível preparar a decisão. Feche o pop-up e abra de novo.';
+
+export const ABAS_FILA = ['para_decidir', 'em_analise', 'decididos'] as const;
+export type AbaFila = (typeof ABAS_FILA)[number];
+export const ACOES_DECISAO = ['aprovar', 'recusar'] as const;
+export type AcaoDecisao = (typeof ACOES_DECISAO)[number];
+/** Os 4 motivos de recusa que a API conhece (nunca existe um motivo "uso"). */
+export const MOTIVOS_RECUSA_IDS = ['fora_do_prazo', 'pagamento_nao_identificado', 'pedido_repetido', 'indicio_de_fraude'] as const;
+export type MotivoRecusaId = (typeof MOTIVOS_RECUSA_IDS)[number];
+
+const ID_PEDIDO = /^[0-9]{1,12}$/;
+const CURSOR_FORMA = /^[A-Za-z0-9_-]{1,255}\.[A-Za-z0-9_-]{1,255}$/;
+const CHAVE_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+/** Id de pedido: só 1 a 12 dígitos (número inteiro positivo ou texto de dígitos); senão `null`. */
+export function idPedidoValido(bruto: unknown): string | null {
+  const t = typeof bruto === 'number' && Number.isSafeInteger(bruto) ? String(bruto) : typeof bruto === 'string' ? bruto.trim() : '';
+  return ID_PEDIDO.test(t) && Number(t) >= 1 ? t : null;
+}
+
+export function chaveDeDecisaoValida(bruto: unknown): bruto is string {
+  return typeof bruto === 'string' && CHAVE_V4.test(bruto);
+}
+
+/** Chave nova de uma decisão: UUID v4 por `crypto.randomUUID()`. `gerar` só existe para os testes. Se não vier um v4, lança (nunca envia sem chave). */
+export function novaChaveDeDecisao(gerar: () => string = () => globalThis.crypto.randomUUID()): string {
+  const c = gerar();
+  if (!chaveDeDecisaoValida(c)) throw new Error('chave de decisão inválida');
+  return c;
+}
+
+export interface ConsultaFila {
+  aba: AbaFila;
+  /** `true` pede só os de revisão manual; ausente/`false` não filtra. */
+  revisao?: boolean;
+  /** `true` pede só os de prazo vencido; ausente/`false` não filtra. */
+  vencido?: boolean;
+  limite?: number;
+  /** Cursor assinado que a API devolveu na página anterior. */
+  cursor?: string | null;
+}
+
+/** Texto da consulta (`?aba=…`) só com valores de lista fechada, número limitado e o cursor da API; `null` se algo fugir disso. */
+export function consultaDaFila(c: ConsultaFila): string | null {
+  if (!(ABAS_FILA as readonly string[]).includes(c.aba)) return null;
+  const p = new URLSearchParams();
+  p.set('aba', c.aba);
+  if (c.revisao === true) p.set('revisao', '1');
+  if (c.vencido === true) p.set('vencido', '1');
+  if (c.limite !== undefined) {
+    if (!Number.isInteger(c.limite) || c.limite < 1 || c.limite > 50) return null;
+    p.set('limite', String(c.limite));
+  }
+  if (c.cursor !== undefined && c.cursor !== null) {
+    if (c.cursor.length > 512 || !CURSOR_FORMA.test(c.cursor)) return null;
+    p.set('cursor', c.cursor);
+  }
+  return `?${p.toString()}`;
+}
+
+export interface ContagensDto {
+  paraDecidir?: number;
+  emAnalise?: number;
+  decididos?: number;
+  vencidos?: number;
+}
+export interface DecisaoDoItemDto {
+  resultado?: string;
+  origem?: string;
+  motivoRecusa?: string | null;
+  decididoEm?: string | null;
+  decididoPor?: { tipo?: string; nome?: string | null } | null;
+}
+export interface ItemFilaDto {
+  id?: number;
+  situacao?: string;
+  aba?: string;
+  cliente?: { id?: string; nome?: string | null; emailMascarado?: string };
+  plano?: { id?: string; nome?: string } | null;
+  pedidoEm?: string | null;
+  prazo?: string | null;
+  vencido?: boolean;
+  diaN?: number | null;
+  pagoEm?: string | null;
+  revisaoManual?: boolean;
+  origem?: string;
+  decisaoEstado?: string | null;
+  decisao?: DecisaoDoItemDto;
+}
+export interface FilaDto {
+  itens?: ItemFilaDto[];
+  contagens?: ContagensDto;
+  proximoCursor?: string | null;
+}
+/** Detalhe como a API devolve (C5). Chave ausente = bloco que o papel não vê (nunca nula): por isso quase tudo é opcional. */
+export interface DetalheDto extends ItemFilaDto {
+  revisao?: { tipo?: string; outraContaId?: string | null } | null;
+  questionario?: { motivo?: string; melhorar?: string } | null;
+  fotoUso?: {
+    baixou?: boolean;
+    downloads?: number;
+    primeiraConexao?: string | null;
+    ultimaConexao?: string | null;
+    diasEntrePrimeiraEUltima?: number;
+    perguntas?: number;
+    ias?: { ia?: string; perguntas?: number }[];
+  } | null;
+  pagamentos?: { data?: string; valorCentavos?: number; forma?: string; situacao?: string }[] | null;
+  pagamentosErro?: string | null;
+  valorEstornavelCentavos?: number | null;
+  motivosRecusa?: { id?: string; rotulo?: string; textoCliente?: string; disponivel?: boolean }[];
+}
+export interface CorpoDecisao {
+  acao: AcaoDecisao;
+  motivo: string;
+  /** Só na recusa, e de lista fechada. */
+  motivoRecusa?: MotivoRecusaId;
+}
+export interface DecisaoDto {
+  pedido?: { id?: number; situacao?: string };
+}
+
+/** Uma página da fila. Cada chamada é um clique da pessoa (e a API grava `ver_fila_reembolsos`): nunca em laço. */
+export function filaReembolsos(base: string, consulta: ConsultaFila, buscar: Buscar = fetch, semRede: SemRede = semRedeAgora): Promise<Resultado<FilaDto>> {
+  const q = consultaDaFila(consulta);
+  if (q === null) return Promise.resolve(erroLocal('consulta_invalida', MSG_CONSULTA_INVALIDA));
+  return chamarReal<FilaDto>(base, `/reembolsos${q}`, { method: 'GET', headers: CAB_LEITURA }, buscar, semRede);
+}
+
+/** Detalhe de um pedido (a API grava `ver_reembolso`): só por clique da pessoa. */
+export function detalheReembolso(base: string, id: unknown, buscar: Buscar = fetch, semRede: SemRede = semRedeAgora): Promise<Resultado<DetalheDto>> {
+  const n = idPedidoValido(id);
+  if (!n) return Promise.resolve(erroLocal('id_invalido', MSG_ID_PEDIDO_INVALIDO));
+  return chamarReal<DetalheDto>(base, `/reembolsos/${n}`, { method: 'GET', headers: CAB_LEITURA }, buscar, semRede);
+}
+
+/**
+ * Decisão. `chave` é a do diálogo e VAI IGUAL em todo reenvio dele (depois de reautenticar, depois de rede caída, em "Conferir de novo").
+ * Sem rede antes de enviar: "Não enviado" (nada saiu). Rede caída depois de enviar, 202 ou 504: "Não confirmado" (pode ter sido feito).
+ * Uma tentativa por chamada; nunca repete sozinha.
+ */
+export function decidirReembolso(base: string, id: unknown, corpo: CorpoDecisao, chave: unknown, buscar: Buscar = fetch, semRede: SemRede = semRedeAgora): Promise<Resultado<DecisaoDto>> {
+  const n = idPedidoValido(id);
+  if (!n) return Promise.resolve(erroLocal('id_invalido', MSG_ID_PEDIDO_INVALIDO));
+  if (!chaveDeDecisaoValida(chave)) return Promise.resolve(erroLocal('chave_invalida', MSG_CHAVE_INVALIDA));
+  const recusa = corpo.acao === 'recusar';
+  if (
+    !(ACOES_DECISAO as readonly string[]).includes(corpo.acao) || typeof corpo.motivo !== 'string' ||
+    (recusa ? !(MOTIVOS_RECUSA_IDS as readonly string[]).includes(corpo.motivoRecusa ?? '') : corpo.motivoRecusa !== undefined)
+  ) {
+    return Promise.resolve(erroLocal('decisao_invalida', MSG_DECISAO_INVALIDA));
+  }
+  const enviado = recusa ? { acao: corpo.acao, motivo: corpo.motivo, motivoRecusa: corpo.motivoRecusa } : { acao: corpo.acao, motivo: corpo.motivo };
+  return chamarReal<DecisaoDto>(
+    base,
+    `/reembolsos/${n}/decisao`,
+    { method: 'POST', headers: { ...CAB_JSON, 'idempotency-key': chave }, body: JSON.stringify(enviado) },
+    buscar,
+    semRede,
+  );
+}

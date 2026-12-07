@@ -16,6 +16,7 @@ import CartaoReembolso from './CartaoReembolso.astro';
 import DialogoReembolso from './DialogoReembolso.astro';
 import DialogoReauth from './DialogoReauth.astro';
 import Estado from './Estado.astro';
+import ReembolsosReal from './ReembolsosReal.astro';
 import TabelaDados from './TabelaDados.astro';
 import { visaoDe } from '../../scripts/equipe/visao';
 import { contarPorAba, contarVencidos, ordenarPorUrgencia, type MotivoRecusa } from '../../scripts/equipe/reembolsos';
@@ -39,8 +40,13 @@ interface Dados {
 const visao = visaoDe((Astro.locals as Record<string, unknown>).visaoEquipe);
 const arquivos = import.meta.glob('../../equipe/dados/area-suporte/*/reembolsos.json', { import: 'default' });
 const carregar = arquivos[`../../equipe/dados/area-suporte/${visao}/reembolsos.json`];
-if (!carregar) throw new Error('Sem dados de reembolsos para esta visão.');
-const dados = (await (carregar as () => Promise<Dados>)()) as Dados;
+// PLAN-012 C7: com sessão real a tela é desenhada no navegador pela API (`ReembolsosReal`). Falha fechada: só o exemplo desenha dado de
+// exemplo quando a moldura disse `eqReal === false`. Em modo real nenhum JSON de exemplo é carregado.
+const real = (Astro.locals as Record<string, unknown>).eqReal !== false;
+if (!real && !carregar) throw new Error('Sem dados de reembolsos para esta visão.');
+const dados: Dados = real
+  ? { textos: { fraseUso: '', semAprovacaoAutomatica: '', semFoto: '', escalonamento: '', aValidar: '', oferta: '', soNoComputador: '', aprovar: '', recusar: '', leitura: '' }, motivosRecusa: [], pedidos: [] }
+  : ((await (carregar as () => Promise<Dados>)()) as Dados);
 
 const motivo = vocabulario.motivo;
 const pilulas: Record<string, { rotulo: string; tom: string; forma: string }> = {
@@ -85,6 +91,8 @@ const filtros = [
 const abertos = [...decidir, ...analise];
 ---
 
+{real ? <ReembolsosReal /> : (
+<>
 <section class="eq-bloco" aria-labelledby="rb-resumo-t">
   <h2 id="rb-resumo-t">Resumo da fila</h2>
   <div class="eq-kpis">
@@ -163,6 +171,8 @@ const abertos = [...decidir, ...analise];
   </>
 ))}
 <DialogoReauth id="rb-reauth" titulo="Confirme que é você" validade="Vale 5 min" codigoDeExemplo="123456" resultadoSolto="Reautenticado por 5 min (exemplo). Fica na auditoria." />
+</>
+)}
 
 <script>
   import { iniciarDialogos } from '../../scripts/equipe/dialogo';

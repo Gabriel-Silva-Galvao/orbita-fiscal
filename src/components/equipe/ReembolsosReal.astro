@@ -1,0 +1,156 @@
+---
+/**
+ * Tela de Reembolsos em MODO REAL (PLAN-012, C7): só o esqueleto. Nenhum dado de exemplo e nenhum dado de cliente chega no HTML:
+ * a fila e o detalhe são desenhados no navegador por `reembolsos-real.ts`, a partir das respostas da API da equipe (o servidor das
+ * páginas não tem o cookie da API). Aqui ficam as abas, os filtros, os modelos (elementos template) que o script clona, o diálogo de decisão e a casca
+ * do diálogo de reautenticação (o campo de senha é criado por `reauth-real.ts`, nunca escrito aqui).
+ * Os botões de aprovar e recusar NÃO estão aqui: o script só os cria com a largura de computador (MD-10, a partir de 768 px).
+ * Texto vindo da API entra só por `textContent`. Sem `set:html`, sem estilo inline.
+ */
+const MOTIVO_MAX = 300;
+const MOTIVO_MIN = 3;
+---
+
+<div data-eq-reembolsos-real>
+  <div data-rbr="estado"></div>
+
+  <div data-rbr="conteudo" hidden>
+    <section class="eq-bloco eq-rbr-tela" aria-labelledby="rbr-t">
+      <h2 id="rbr-t">Pedidos de reembolso</h2>
+      <p class="eq-rb-regra">O uso do plugin é só contexto: não é motivo para recusar dentro dos 7 dias.</p>
+      <p class="eq-nota eq-rbr-so-pc" role="note">Decida no computador. Aqui você consulta a fila e o pedido; aprovar e recusar só abrem em telas a partir de 768 px.</p>
+      <p class="eq-nota" data-rbr="resumo"></p>
+      <div class="eq-abas">
+        <div class="eq-abas-lista" role="tablist" aria-label="Pedidos por situação">
+          <button type="button" class="eq-aba" role="tab" id="rbr-a-para_decidir" aria-controls="rbr-painel" aria-selected="true" tabindex="0" data-rbr-aba="para_decidir">Para decidir</button>
+          <button type="button" class="eq-aba" role="tab" id="rbr-a-em_analise" aria-controls="rbr-painel" aria-selected="false" tabindex="-1" data-rbr-aba="em_analise">Em análise</button>
+          <button type="button" class="eq-aba" role="tab" id="rbr-a-decididos" aria-controls="rbr-painel" aria-selected="false" tabindex="-1" data-rbr-aba="decididos">Decididos</button>
+        </div>
+      </div>
+      <div role="tabpanel" id="rbr-painel" tabindex="0" class="eq-fc-painel">
+        <ul class="eq-lista-h" aria-label="Filtrar a lista">
+          <li><button type="button" class="eq-chip" data-rbr-filtro="revisao" aria-pressed="false">Revisão manual</button></li>
+          <li><button type="button" class="eq-chip" data-rbr-filtro="vencido" aria-pressed="false">Prazo vencido</button></li>
+          <li><button type="button" class="eq-bt" data-rbr="atualizar">Atualizar a lista</button></li>
+        </ul>
+        <p class="eq-nota" role="status" aria-live="polite" data-rbr="contagem"></p>
+        <div class="eq-rb-lista" data-rbr="lista"></div>
+        <button type="button" class="eq-bt" data-rbr="mais" hidden>Carregar mais</button>
+      </div>
+      <div data-rbr="detalhe" aria-live="polite"></div>
+      <p class="eq-nota">Abrir a fila e abrir um pedido ficam na auditoria. Aprovar e recusar pedem motivo e senha e código de novo, e entram na auditoria.</p>
+      <div class="eq-resultados" aria-live="polite" data-eq-resultados></div>
+    </section>
+  </div>
+
+  <template data-eq-modelo-resultado>
+    <div class="eq-resultado" data-tom="ok">
+      <p data-eq-resultado-texto></p>
+      <button type="button" class="eq-bt" data-eq-dispensar>Dispensar</button>
+    </div>
+  </template>
+
+  <template data-eq-real-estado>
+    <section class="eq-estado" data-tipo="vazio">
+      <h3 class="eq-estado-t"><span class="eq-pil-m" data-forma="vazado" aria-hidden="true"></span><span data-cr="estado-titulo"></span></h3>
+      <p data-cr="estado-texto"></p>
+      <div class="eq-esqueleto" aria-hidden="true" data-cr="esqueleto" hidden><i></i><i></i><i></i></div>
+    </section>
+  </template>
+
+  <template data-eq-real-pedido>
+    <article class="eq-rb-card">
+      <header class="eq-rb-cab">
+        <div>
+          <h3 class="eq-t-h2"><span data-rbr="cliente"></span> <span class="eq-nota" data-rbr="numero"></span></h3>
+          <p class="eq-lista-h">
+            <span data-rbr="plano"></span>
+            <span data-rbr="situacao"></span>
+          </p>
+        </div>
+        <p class="eq-rb-dia">
+          <span class="eq-rb-dia-n" data-rbr="dia"></span>
+          <span class="eq-nota" data-rbr="prazo"></span>
+        </p>
+      </header>
+      <p class="eq-nota"><span class="eq-mono eq-livre" data-rbr="email"></span></p>
+      <div data-rbr="avisos"></div>
+      <footer class="eq-rb-acoes">
+        <button type="button" class="eq-bt" data-rbr="abrir">Ver o pedido</button>
+      </footer>
+    </article>
+  </template>
+
+  <template data-eq-real-detalhe>
+    <article class="eq-rb-card eq-rbr-detalhe" aria-labelledby="rbr-det-t">
+      <header class="eq-rb-cab">
+        <div>
+          <h3 id="rbr-det-t" class="eq-t-h2"><span data-rbr="titulo"></span> <span class="eq-nota" data-rbr="numero"></span></h3>
+          <p class="eq-lista-h">
+            <span data-rbr="plano"></span>
+            <strong class="eq-rb-valor" data-rbr="valor"></strong>
+            <span data-rbr="situacao"></span>
+          </p>
+        </div>
+        <p class="eq-rb-dia">
+          <span class="eq-rb-dia-n" data-rbr="dia"></span>
+          <span class="eq-nota" data-rbr="prazo"></span>
+        </p>
+      </header>
+      <dl class="eq-ficha eq-rb-ids" data-rbr="ids"></dl>
+      <div data-rbr="faixas"></div>
+      <div class="eq-rb-blocos" data-rbr="blocos"></div>
+      <div data-rbr="pagamentos"></div>
+      <div data-rbr="decisao"></div>
+      <footer class="eq-rb-acoes" data-rbr="acoes"></footer>
+    </article>
+  </template>
+
+  <dialog id="rbr-dlg-decisao" class="eq-dlg" aria-labelledby="rbr-dlg-decisao-t" data-eq-dialogo data-eq-motivo-dlg data-lenis-prevent>
+    <div class="eq-dlg-corpo">
+      <div class="eq-dlg-topo">
+        <h2 id="rbr-dlg-decisao-t" data-rbr="d-titulo">Decisão</h2>
+        <button type="button" class="eq-dlg-x" data-eq-fechar aria-label="Fechar">×</button>
+      </div>
+      <form novalidate data-eq-motivo data-rbr="d-form">
+        <p class="eq-rb-aviso-forte" data-rbr="d-resumo"></p>
+        <fieldset class="eq-rb-motivos" data-rbr="d-recusa" hidden>
+          <legend>Motivo para o cliente (lista fechada)</legend>
+          <div data-rbr="d-opcoes"></div>
+          <p class="eq-msg" data-rbr="d-msg-recusa" aria-live="polite"></p>
+        </fieldset>
+        <div class="eq-campo">
+          <label for="rbr-dlg-decisao-m">Motivo interno (fica na auditoria)</label>
+          <textarea id="rbr-dlg-decisao-m" name="motivo" rows="3" maxlength={MOTIVO_MAX} autocomplete="off" aria-describedby="rbr-dlg-decisao-c rbr-dlg-decisao-a rbr-dlg-decisao-e"></textarea>
+          <p class="eq-contador" id="rbr-dlg-decisao-c" data-eq-contador>{`0/${MOTIVO_MAX} · mínimo ${MOTIVO_MIN}`}</p>
+          <p class="eq-msg" id="rbr-dlg-decisao-e" data-eq-msg aria-live="polite"></p>
+        </div>
+        <p class="eq-aviso-aud" id="rbr-dlg-decisao-a">Fica na auditoria. Não escreva e-mail, CPF, senha ou dado de cartão.</p>
+        <p class="eq-msg" data-rbr="d-status" role="status" aria-live="polite"></p>
+        <div class="eq-rb-faixa" data-tom="warn" role="alert" data-rbr="d-nao-confirmado" hidden>
+          <p data-rbr="d-nc-texto"></p>
+          <button type="button" class="eq-bt" data-rbr="d-conferir">Conferir de novo</button>
+        </div>
+        <div class="eq-acoes fim">
+          <button type="button" class="eq-bt" data-eq-fechar>Fechar</button>
+          <button type="submit" class="eq-bt principal" data-rbr="d-enviar">Continuar</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="rbr-dlg-reauth" class="eq-dlg" aria-labelledby="rbr-dlg-reauth-t" data-eq-dialogo data-lenis-prevent>
+    <div class="eq-dlg-corpo">
+      <div class="eq-dlg-topo">
+        <h2 id="rbr-dlg-reauth-t">Confirme que é você</h2>
+        <button type="button" class="eq-dlg-x" data-eq-fechar aria-label="Fechar">×</button>
+      </div>
+      <div data-cr="reauth-corpo"></div>
+    </div>
+  </dialog>
+</div>
+
+<script>
+  import { iniciarReembolsosReal } from '../../scripts/equipe/reembolsos-real';
+  iniciarReembolsosReal();
+</script>

@@ -231,7 +231,7 @@
     ["Convite de membros e troca de senha da equipe (Fases 2 e 3)", false],
     ["Revisão de segurança dedicada e teste de invasão antes de ligar", false]
   ]},
-  {"id": "e24", "titulo": "PLAN-012: Clientes e Reembolsos com dados reais (cerca de 71% em 07/12/2026)", "itens": [
+  {"id": "e24", "titulo": "PLAN-012: Clientes e Reembolsos com dados reais (cerca de 83% em 07/12/2026)", "itens": [
     ["R0: linha de base (git, origin/main 87e4adb, contagens de testes)", true],
     ["T-SK: escolha das skills extras", true],
     ["K: revisão do contrato da API e decisões D-01 a D-05", true],
@@ -243,7 +243,7 @@
     ["P1: seu teste de Clientes no navegador (aprovado em 07/12/2026) e o envio de C0 a C4 para o GitHub (87e4adb..44266ac)", true],
     ["C5: API de Reembolsos, fila e detalhe (só leitura, auditada)", true],
     ["C6: API de Reembolsos, decisão com estorno, chave e reconciliação", true],
-    ["C7: tela Reembolsos com dados reais", false],
+    ["C7: tela Reembolsos com dados reais (aprovar e recusar só no computador, MD-10)", true],
     ["P2: seu teste de aprovar e recusar no navegador", false],
     ["C8: documentação de fechamento", false],
     ["TV: rodada final de testes", false],
