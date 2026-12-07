@@ -1,5 +1,77 @@
 {
   "paths": {
+    "/equipe/v1/clientes/busca": {
+      "POST": {
+        "corpo": {
+          "additionalProperties": false,
+          "properties": {
+            "termo": {
+              "maxLength": 2000,
+              "type": "string"
+            }
+          },
+          "required": [
+            "termo"
+          ],
+          "type": "object"
+        },
+        "respostas": [
+          "200",
+          "422"
+        ]
+      }
+    },
+    "/equipe/v1/clientes/{cliente_id}": {
+      "GET": {
+        "corpo": null,
+        "respostas": [
+          "200",
+          "422"
+        ]
+      }
+    },
+    "/equipe/v1/clientes/{cliente_id}/documento": {
+      "POST": {
+        "corpo": {
+          "additionalProperties": false,
+          "properties": {
+            "motivo": {
+              "maxLength": 2000,
+              "type": "string"
+            }
+          },
+          "required": [
+            "motivo"
+          ],
+          "type": "object"
+        },
+        "respostas": [
+          "200",
+          "422"
+        ]
+      }
+    },
+    "/equipe/v1/clientes/{cliente_id}/sessoes/encerrar": {
+      "POST": {
+        "corpo": {
+          "additionalProperties": false,
+          "properties": {
+            "motivo": {
+              "maxLength": 2000,
+              "type": "string"
+            }
+          },
+          "required": [
+            "motivo"
+          ],
+          "type": "object"
+        },
+        "respostas": [
+          "200",
+          "422"
+        ]
+      }
+    },
     "/equipe/v1/eu": {
       "GET": {
         "corpo": null,

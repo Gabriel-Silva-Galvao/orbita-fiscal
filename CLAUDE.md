@@ -39,9 +39,9 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
   em produção, em banco com usuário real e na segunda vez. Migração atual: **12**.
 - **Conta de teste:** `fetch` em `/auth/cadastro` e `/auth/codigo` (o `codigo_dev` vem na resposta no
   desenvolvimento); `POST /billing/assinatura` com Pix e `POST /billing/assinatura/simular-pagamento`.
-- **Testes da API** (**1698** em 06/12/2026, no C2 do PLAN-012: 1697 passaram e 1 xfail esperado (QA-061), o OpenAPI da equipe sem 401/403/413/429; evidência
-  `audit/evidence/pytest/20261206-140238-plan012-c2b-suite`; corridas, 42 passando, em
-  `audit/evidence/pytest/20261206-140824-plan012-c2b-corridas`; no C1, 1632; antes, no TV do PLAN-011, 1601): em `api/`,
+- **Testes da API** (**2048** em 06/12/2026, no C3 do PLAN-012: 2046 passaram, 1 xfail esperado (QA-061), o OpenAPI da equipe sem 401/403/413/429, e 1 pulado de propósito (encerrar sessões não tem limite, QA-098); evidência
+  `audit/evidence/pytest/20261206-183104-plan012-c3b-suite`; corridas, 48 passando, em
+  `audit/evidence/pytest/20261206-183746-plan012-c3b-corridas`; no C2, 1698; antes, no TV do PLAN-011, 1601): em `api/`,
   `.venv/Scripts/python -m pytest -q -p no:cacheprovider --basetemp="$TEMP/orbita-pt-$RANDOM$RANDOM" -W ignore`
   (sempre um `basetemp` novo; reaproveitar dá erro no Windows).
 - **Produção do site:** `npm start` (= `node servidor/iniciar.mjs`, com `HOST`/`PORT` pelo ambiente) depois de `npm run build`.
@@ -93,7 +93,7 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
   equipe, a rotina aprova por prazo.
 - Plugin: download de demonstração, status ativo/inativo, contagem de perguntas por IA e downloads; cada reembolso
   grava a foto de uso do plugin.
-- Segurança: fase encerrada em 27/11/2026 (`docs/ciberseguranca.md`, seção 8). 178 fichas no registro (QA-092 a QA-097 da revisão REVIEW-020 do PLAN-011, no C0 do PLAN-012: QA-092, QA-096 e QA-097 corrigidas, QA-093 e QA-094 `futura` para o PLAN-013, QA-095 `futura` para este plano; QA-090 e QA-091 da tela 12 do PLAN-011: R11 e R12 do conceito, `futura`; QA-087 a QA-089 do REVIEW-019; SEC-048 e QA-084 a QA-086 do REVIEW-018; QA-044 a QA-049 do REVIEW-015; QA-050 a QA-056 da F1-T4 e QA-057 a QA-068 da F1-T10 do PLAN-010: R6, R13, banco compartilhado `futura`, topologia de cookies e resíduos; SEC-046 e QA-069 a QA-079 do REVIEW-016, mais a OBS-010, de processo; SEC-047 e QA-080 a QA-083 do REVIEW-017). Em 03/12/2026
+- Segurança: fase encerrada em 27/11/2026 (`docs/ciberseguranca.md`, seção 8). 180 fichas no registro (QA-098 e QA-099 do PLAN-012, `observacao`: encerrar sessões sem limite, decisão do dono de 06/12/2026, e a semente de exemplo; QA-092 a QA-097 da revisão REVIEW-020 do PLAN-011, no C0 do PLAN-012: QA-092, QA-096 e QA-097 corrigidas, QA-093 e QA-094 `futura` para o PLAN-013, QA-095 `futura` para este plano; QA-090 e QA-091 da tela 12 do PLAN-011: R11 e R12 do conceito, `futura`; QA-087 a QA-089 do REVIEW-019; SEC-048 e QA-084 a QA-086 do REVIEW-018; QA-044 a QA-049 do REVIEW-015; QA-050 a QA-056 da F1-T4 e QA-057 a QA-068 da F1-T10 do PLAN-010: R6, R13, banco compartilhado `futura`, topologia de cookies e resíduos; SEC-046 e QA-069 a QA-079 do REVIEW-016, mais a OBS-010, de processo; SEC-047 e QA-080 a QA-083 do REVIEW-017). Em 03/12/2026
   (PLAN-009, bloco S) a SEC-035 (redirect do servidor estático) e a SEC-004 (`?next=`) foram corrigidas (commit `8355b5d`) e
   **verificadas no REVIEW-014** (3 concordâncias). A SEC-004 só chega ao site publicado depois de `npm run build`; a SEC-035
   só depois de a produção iniciar por `npm start`. Na remediação (ciclo 1) foram corrigidas a SEC-045 (ex-assinante
