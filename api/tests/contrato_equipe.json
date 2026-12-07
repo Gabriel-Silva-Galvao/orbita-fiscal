@@ -98,6 +98,46 @@
         ]
       }
     },
+    "/equipe/v1/reembolsos/{pedido_id}/decisao": {
+      "POST": {
+        "corpo": {
+          "additionalProperties": false,
+          "properties": {
+            "acao": {
+              "enum": [
+                "aprovar",
+                "recusar"
+              ],
+              "type": "string"
+            },
+            "motivo": {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            "motivoRecusa": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "acao",
+            "motivo"
+          ],
+          "type": "object"
+        },
+        "respostas": [
+          "200",
+          "422"
+        ]
+      }
+    },
     "/equipe/v1/sessao": {
       "DELETE": {
         "corpo": null,

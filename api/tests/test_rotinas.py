@@ -64,7 +64,8 @@ def test_rotinas_rodam_no_intervalo_e_com_trava(api):
     agora = time.time()
     feito = rotinas.rodar(banco, agora=agora)
     # PLAN-009 §5.3: `demos` (de hora em hora) e `aparelhos_parados` (diária) entram junto das quatro anteriores.
-    assert set(feito) == {"emails", "online", "reembolsos", "limpeza", "demos", "aparelhos_parados"}
+    # PLAN-012 C6: `reconciliar_reembolsos` (a cada 2 min, depois de `reembolsos`) entra junto das anteriores.
+    assert set(feito) == {"emails", "online", "reembolsos", "limpeza", "demos", "aparelhos_parados", "reconciliar_reembolsos"}
     assert rotinas.rodar(banco, agora=agora + 30) == {}  # nenhuma venceu
     assert set(rotinas.rodar(banco, agora=agora + 61)) == {"emails"}
     # outra execução segurando a trava: esta não roda

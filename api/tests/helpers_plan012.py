@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import secrets
+import threading
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -40,13 +41,73 @@ class AsaasFalso:
         self.falha: AsaasError | None = None
         self.chamadas = 0
         self.sids: list[str] = []  # PLAN-012 C5: qual assinatura foi lida em cada chamada
+        # PLAN-012 C6: contadores e falhas injetadas da decisão (estornar e cancelar).
+        self.trava = threading.Lock()
+        self.tentativas_estorno: list[str] = []  # toda chamada a `estornar`, aceita ou não
+        self.estornos: list[str] = []  # só os estornos que o Asaas aceitou (a cobrança passou a REFUNDED)
+        self.cancelamentos: list[str] = []  # toda chamada a `cancelar_assinatura`
+        # Um item por chamada de `estornar`, na ordem; fila vazia = aceita. `("antes", erro)`: falha SEM efeito (o Asaas não fez);
+        # `("depois", erro)`: o Asaas fez (a cobrança vira REFUNDED) e a resposta se perde (tempo esgotado depois de enviar).
+        self.plano_estorno: list[tuple[str, AsaasError]] = []
+        self.falha_cancelamento: AsaasError | None = None
+        self.pausa_estorno = 0.0  # segundos: alarga a janela das corridas
+        # PLAN-012 C6 (revisão): `ao_ler` roda UMA vez no meio da próxima leitura das cobranças (depois de tirada a foto, antes de devolver) e,
+        # se devolver uma lista, ela é a resposta (leitura "atrasada" ou "adiantada"); `falha_por_sid` faz a leitura de uma assinatura
+        # levantar um erro que não é do Asaas (corpo 200 com formato torto).
+        self.ao_ler = None
+        self.falha_por_sid: dict[str, BaseException] = {}
+
+    def pagas(self, n: int) -> None:
+        """Troca as cobranças por `n` pagas (`pay_1`..`pay_n`, RECEIVED) e uma pendente."""
+        self.cobrancas = [{"id": f"pay_{i}", "status": "RECEIVED", "value": 59.9, "dueDate": "2026-11-05", "paymentDate": "2026-11-05",
+                           "billingType": "PIX"} for i in range(1, n + 1)]
+        self.cobrancas.append({"id": "pay_p", "status": "PENDING", "value": 59.9, "dueDate": "2026-12-05", "paymentDate": None, "billingType": "PIX"})
+
+    def status_de(self, pid: str) -> str:
+        return next(c["status"] for c in self.cobrancas if c["id"] == pid)
 
     def cobrancas_da_assinatura(self, sid: str, offset: int = 0, limit: int = 100) -> list[dict]:
-        self.chamadas += 1
-        self.sids.append(sid)
-        if self.falha:
-            raise self.falha
-        return list(self.cobrancas)
+        with self.trava:
+            self.chamadas += 1
+            self.sids.append(sid)
+            if self.falha:
+                raise self.falha
+            erro_sid = self.falha_por_sid.get(sid)
+            foto = [dict(c) if isinstance(c, dict) else c for c in self.cobrancas]  # itens tortos passam como estão (testes de lixo do Asaas)
+        if erro_sid:
+            raise erro_sid
+        gancho, self.ao_ler = self.ao_ler, None
+        if gancho:
+            outra = gancho()
+            if outra is not None:
+                return outra
+        return foto
+
+    def estornar(self, pid: str, valor: float | None = None, descricao: str | None = None) -> dict:
+        with self.trava:
+            self.tentativas_estorno.append(pid)
+            passo = self.plano_estorno.pop(0) if self.plano_estorno else None
+        if self.pausa_estorno:
+            time.sleep(self.pausa_estorno)
+        if passo and passo[0] == "antes":
+            raise passo[1]
+        with self.trava:
+            cob = next((c for c in self.cobrancas if c["id"] == pid), None)
+            if cob is None or cob["status"] not in ("CONFIRMED", "RECEIVED"):
+                raise AsaasError(400, [{"code": "invalid_action", "description": "Só é possível estornar cobranças pagas."}], ambiguo=False)
+            cob["status"] = "REFUNDED"
+            self.estornos.append(pid)
+            saida = dict(cob)
+        if passo and passo[0] == "depois":
+            raise passo[1]
+        return saida
+
+    def cancelar_assinatura(self, sid: str) -> dict:
+        with self.trava:
+            self.cancelamentos.append(sid)
+            if self.falha_cancelamento:
+                raise self.falha_cancelamento
+        return {"deleted": True, "id": sid}
 
 
 @dataclass

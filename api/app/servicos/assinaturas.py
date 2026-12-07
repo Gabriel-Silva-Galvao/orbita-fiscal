@@ -7,14 +7,16 @@ própria conta. O histórico e a auditoria entram no passo 4.
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 import time
 from contextlib import contextmanager
+from dataclasses import dataclass, field
 from datetime import date, timedelta
-from typing import Iterator
+from typing import Iterator, NamedTuple
 
 from app.asaas.client import AsaasClient, AsaasError
-from app.db import Banco
+from app.db import Banco, transacao
 from app.documentos import normalizar_documento
 from app.servicos.base import Ator, ErroDeNegocio
 from app.servicos.registro import registrar
@@ -51,6 +53,13 @@ ROTULOS_MOTIVO_RECUSA = {
 LIBERA = {"PAYMENT_CONFIRMED", "PAYMENT_RECEIVED"}
 SUSPENDE = {"PAYMENT_OVERDUE", "PAYMENT_CHARGEBACK_REQUESTED", "PAYMENT_REPROVED_BY_RISK_ANALYSIS"}
 OPERACAO_MAX_SEGUNDOS = 120  # reserva esquecida (processo caiu no meio) deixa de valer depois disso
+STATUS_A_ESTORNAR = frozenset({"CONFIRMED", "RECEIVED"})  # cobrança paga que ainda não foi devolvida
+STATUS_ESTORNADOS = frozenset({"REFUNDED", "REFUND_REQUESTED", "REFUND_IN_PROGRESS"})  # a devolução já saiu (ou está saindo)
+# PLAN-012 C6: o que a decisão de reembolso grava e o que ela limpa. Texto fixo (nome de coluna), nunca entrada de usuário.
+_LIMPA_DECISAO = ("decisao_pendente = NULL, decisao_chave = NULL, decisao_iniciada_em = NULL, decisao_por_equipe = NULL, "
+                  "decisao_estado = NULL")
+
+log = logging.getLogger("app.assinaturas")
 
 
 def proxima_cobranca(primeira: str, hoje: date | None = None) -> date:
@@ -515,37 +524,205 @@ def decidir_reembolso(banco: Banco, asaas: AsaasClient, ator: Ator, pedido_id: i
         if aprovar and por_prazo and (p["revisao_manual"] or _enviar_para_revisao_se_reincidente(banco, pedido_id, usuario_id)):
             return {"pedido": pedido_de_reembolso(banco, usuario_id), "cobrancas_estornadas": [], "enviado_para_equipe": True}
         a = _assinatura(banco, usuario_id)
-        pagas: list[dict] = []
+        quem = ator.id if ator.tipo == "equipe" else None
+        pagas: list[str] = []
         if aprovar:
-            try:
-                pagas = [c for c in asaas.cobrancas_da_assinatura(a["subscription_id"]) if c["status"] in ("CONFIRMED", "RECEIVED")]
-                for cob in pagas:
-                    asaas.estornar(cob["id"], descricao="Reembolso em até 7 dias (CDC, art. 49)")
-                asaas.cancelar_assinatura(a["subscription_id"])
-            except AsaasError as e:
-                raise erro_asaas(e)  # o pedido segue em análise; a rotina tenta de novo
-        with banco.trava, banco.con:
-            banco.con.execute(
-                "UPDATE pedidos_reembolso SET situacao = ?, decidido_em = datetime('now'), decidido_por_tipo = ?,"
-                " decidido_por_id = ?, motivo_recusa = ? WHERE id = ?",
-                ("aprovado" if aprovar else "recusado", ator.tipo, ator.id, None if aprovar else motivo_recusa, pedido_id),
-            )
-            if aprovar:
-                banco.con.execute(
-                    "UPDATE assinaturas SET status_acesso = 'reembolsado', reembolso_em = ?, acesso_ate = NULL,"
-                    " atualizado_em = datetime('now') WHERE usuario_id = ?",
-                    (date.today().isoformat(), usuario_id),
-                )
-            else:
-                banco.con.execute(
-                    "UPDATE assinaturas SET status_acesso = ?, atualizado_em = datetime('now') WHERE usuario_id = ?",
-                    (p["status_anterior"], usuario_id),
-                )
+            # PLAN-012 C6: a garantia contra estorno em dobro é este UPDATE condicional (a trava acima é defesa extra): antes de falar
+            # com o Asaas o pedido passa a ter uma decisão em curso, e a equipe, a rotina e uma segunda chamada só entram se ele não tiver.
+            with transacao(banco) as con:
+                iniciada = reservar_intencao(con, pedido_id, "aprovar", None, quem)
+                if iniciada is None:
+                    raise porque_nao_reservou(con, pedido_id)
+            vinculo = Vinculo("em_curso", iniciada, None)  # só ESTA decisão é fechada por quem a abriu (ver `Vinculo`)
+            r = executar_estorno(asaas, a["subscription_id"])
+            if r.erro is not None:
+                encerrar_falha_do_estorno(banco, pedido_id, r, vinculo)  # certa: volta para "Para decidir"; ambígua ou parcial: "não confirmado"
+                if isinstance(r.erro, AsaasError):
+                    raise erro_asaas(r.erro)  # a resposta do cliente é a de sempre; a rotina não repete sozinha o que ficou em dúvida
+                raise r.erro
+            pagas = r.estornadas
+        try:
+            with transacao(banco) as con:
+                if aprovar:
+                    concluir_aprovacao(con, pedido_id, usuario_id, ator.tipo, ator.id, vinculo)
+                else:
+                    concluir_recusa(con, pedido_id, usuario_id, ator.tipo, ator.id, motivo_recusa, p["status_anterior"], com_intencao=False)
+        except BaseException:
+            if aprovar:  # o dinheiro já saiu: o pedido não pode ficar "em curso" para sempre nem voltar a "Para decidir"
+                encerrar_falha_do_estorno(banco, pedido_id, ResultadoEstorno(pagas, RuntimeError("conclusão falhou"), certo=False), vinculo)
+            raise
         if aprovar:
-            registrar(banco, ator, usuario_id, "reembolso_aprovado", {"pedido": pedido_id, "cobrancas": [c["id"] for c in pagas]})
+            registrar(banco, ator, usuario_id, "reembolso_aprovado", {"pedido": pedido_id, "cobrancas": pagas})
         else:
             registrar(banco, ator, usuario_id, "reembolso_recusado", {"pedido": pedido_id, "motivo": motivo_recusa})
-    if aprovar:
+    avisar_decisao(banco, usuario_id, aprovar, motivo_recusa)
+    return {"pedido": pedido_de_reembolso(banco, usuario_id), "cobrancas_estornadas": pagas}
+
+
+# ---------- Núcleo da decisão de reembolso (PLAN-012 C6): usado pela equipe (`decisao_reembolso`), pela rotina e por `decidir_reembolso` ----------
+
+class DecisaoFechada(Exception):
+    """A decisão em curso já foi fechada por outra conexão (a conclusão não achou mais a intenção que ela mesma gravou)."""
+
+
+@dataclass
+class ResultadoEstorno:
+    """O que `executar_estorno` conseguiu. `estornadas`: ids que o Asaas ACEITOU estornar. `erro`: o que interrompeu (ou None).
+    `certo` (só com `erro`): é certo que nada mudou no Asaas (a falha foi de um tipo "certo" e nenhum estorno foi aceito); se for
+    False, o resultado é ambíguo ou parcial e quem chama NÃO pode tratar como "não aconteceu" nem repetir sozinho."""
+    estornadas: list[str] = field(default_factory=list)
+    erro: BaseException | None = None
+    certo: bool = False
+
+
+def _pagas_a_estornar(brutas: object) -> list[str]:
+    """Ids das cobranças pagas que ainda não foram devolvidas. Resposta fora do formato: ValueError (ainda é leitura: não houve efeito)."""
+    if not isinstance(brutas, list):
+        raise ValueError("resposta do Asaas fora do formato")
+    ids: list[str] = []
+    for c in brutas:
+        if isinstance(c, dict) and c.get("status") in STATUS_A_ESTORNAR:
+            if not isinstance(c.get("id"), str) or not c["id"]:
+                raise ValueError("cobrança paga sem id")
+            ids.append(c["id"])
+    return ids
+
+
+def cancelar_assinatura_no_asaas(asaas: AsaasClient, subscription_id: str) -> None:
+    """Cancelar uma assinatura que já foi cancelada é sucesso (o Asaas responde 404): a decisão pode ser repetida e reconciliada."""
+    try:
+        asaas.cancelar_assinatura(subscription_id)
+    except AsaasError as e:
+        if e.status != 404:
+            raise
+
+
+def executar_estorno(asaas: AsaasClient, subscription_id: object) -> ResultadoEstorno:
+    """Lê as cobranças da assinatura, estorna SÓ as que ainda estão pagas (`CONFIRMED`/`RECEIVED`: o que já foi estornado fica de fora, então
+    repetir não estorna em dobro) e depois cancela a assinatura. Nunca levanta: devolve o que aconteceu.
+
+    Falha certa (`certo=True`): nenhum estorno foi aceito E (o Asaas respondeu que recusou, ou não conectou: `AsaasError.ambiguo` False;
+    ou o erro foi na leitura/validação, antes de qualquer escrita). O resto (tempo esgotado depois de enviar, 5xx, 409/429..., qualquer falha
+    depois de algum estorno aceito, resposta ilegível numa escrita) é ambíguo ou parcial."""
+    aceitos: list[str] = []
+    escreveu = False  # já mandou alguma escrita (estorno ou cancelamento) ao Asaas?
+    try:
+        if not isinstance(subscription_id, str) or not subscription_id:
+            raise ValueError("pedido sem assinatura")
+        for cobranca_id in _pagas_a_estornar(asaas.cobrancas_da_assinatura(subscription_id)):
+            escreveu = True
+            asaas.estornar(cobranca_id, descricao="Reembolso em até 7 dias (CDC, art. 49)")
+            aceitos.append(cobranca_id)
+        escreveu = True
+        cancelar_assinatura_no_asaas(asaas, subscription_id)
+    except Exception as e:  # noqa: BLE001 - qualquer coisa vira "o que aconteceu", nunca um 500 no meio do dinheiro
+        if isinstance(e, AsaasError):
+            certo = not aceitos and not e.ambiguo
+        else:
+            certo = not aceitos and not escreveu
+        return ResultadoEstorno(aceitos, e, certo)
+    return ResultadoEstorno(aceitos)
+
+
+class Vinculo(NamedTuple):
+    """A decisão EXATA que um fechador viu: estado (`em_curso` para quem a abriu, `nao_confirmado` para a conferência), o instante em que
+    ela foi aberta (`decisao_iniciada_em`, único por decisão) e a chave (None na rotina). Todo fechador só vale se o pedido ainda traz
+    exatamente isto: um fechador atrasado (outra conferência, outra aba) nunca limpa, conclui nem marca uma decisão MAIS NOVA."""
+    estado: str
+    iniciada_em: float
+    chave: str | None
+
+
+# Texto fixo (nunca entrada de usuário); os valores entram como parâmetros `?`. `IS ?` casa também a chave NULL da rotina.
+_SO_ESTA_DECISAO = " AND decisao_estado = ? AND decisao_iniciada_em = ? AND decisao_chave IS ?"
+
+
+def reservar_intencao(con: sqlite3.Connection, pedido_id: int, acao: str, chave: str | None, equipe_id: str | None) -> float | None:
+    """A garantia: UPDATE condicional dentro de uma transação aberta. Só um chamador de cada vez consegue marcar o pedido (`em_analise`
+    sem decisão pendente); os outros (outra pessoa, outra aba, a rotina, outro processo) recebem None ANTES de qualquer chamada ao Asaas.
+    Devolve o `decisao_iniciada_em` gravado (a identidade desta decisão, para o `Vinculo` de quem a abriu)."""
+    iniciada = time.time()
+    cur = con.execute(
+        "UPDATE pedidos_reembolso SET decisao_pendente = ?, decisao_chave = ?, decisao_iniciada_em = ?, decisao_por_equipe = ?,"
+        " decisao_estado = 'em_curso' WHERE id = ? AND situacao = 'em_analise' AND decisao_pendente IS NULL",
+        (acao, chave, iniciada, equipe_id, pedido_id),
+    )
+    return iniciada if cur.rowcount == 1 else None
+
+
+def porque_nao_reservou(con: sqlite3.Connection, pedido_id: int) -> ErroDeNegocio:
+    """O erro certo para `reservar_intencao` False: 404 (não existe), 409 `ja_decidido` ou 409 `em_andamento` (outra decisão em curso)."""
+    linha = con.execute("SELECT situacao FROM pedidos_reembolso WHERE id = ?", (pedido_id,)).fetchone()
+    if linha is None:
+        return ErroDeNegocio(404, "pedido_inexistente", "Pedido de reembolso não encontrado.")
+    if linha["situacao"] != "em_analise":
+        return ErroDeNegocio(409, "ja_decidido", "Este pedido já foi decidido.")
+    return ErroDeNegocio(409, "em_andamento", "Já há uma decisão em andamento para este pedido. Confira a situação antes de repetir.")
+
+
+def liberar_intencao(con: sqlite3.Connection, pedido_id: int, v: Vinculo) -> bool:
+    """Volta o pedido para "Para decidir" (falha certa, sem nenhum efeito no Asaas), SÓ se ainda for a decisão `v`."""
+    cur = con.execute(f"UPDATE pedidos_reembolso SET {_LIMPA_DECISAO} WHERE id = ? AND situacao = 'em_analise' AND decisao_pendente IS NOT NULL"
+                      + _SO_ESTA_DECISAO, (pedido_id, *v))
+    return cur.rowcount == 1
+
+
+def marcar_nao_confirmado(con: sqlite3.Connection, pedido_id: int, v: Vinculo) -> bool:
+    """O Asaas pode ter feito (parte do) estorno: o pedido fica na aba "Em análise", como "não confirmado", até a reconciliação. Só se
+    ainda for a decisão `v`."""
+    cur = con.execute("UPDATE pedidos_reembolso SET decisao_estado = 'nao_confirmado' WHERE id = ? AND situacao = 'em_analise'"
+                      " AND decisao_pendente IS NOT NULL" + _SO_ESTA_DECISAO, (pedido_id, *v))
+    return cur.rowcount == 1
+
+
+def encerrar_falha_do_estorno(banco: Banco, pedido_id: int, r: ResultadoEstorno, v: Vinculo) -> None:
+    """Caminho da rotina e do cliente (sem chave nem auditoria própria): certa -> libera; ambígua ou parcial -> não confirmado. Nunca levanta
+    (quem chama ainda vai levantar o erro do Asaas). Se a decisão `v` já não é a do pedido, nada é tocado e o erro vai para o log."""
+    try:
+        with transacao(banco) as con:
+            if not (liberar_intencao if r.certo else marcar_nao_confirmado)(con, pedido_id, v):
+                log.error("A decisão em curso do pedido %s não é mais a que esta chamada abriu; nada foi alterado. Conferir à mão.", pedido_id)
+    except Exception as e:  # noqa: BLE001
+        log.error("Não consegui encerrar a decisão em curso do pedido %s (%s); conferir à mão.", pedido_id, type(e).__name__)
+
+
+def concluir_aprovacao(con: sqlite3.Connection, pedido_id: int, usuario_id: str, ator_tipo: str, ator_id: str | None, v: Vinculo) -> None:
+    """Aprovado: pedido, acesso `reembolsado` e a decisão em curso limpa, na transação de quem chama. `DecisaoFechada` se a decisão `v` sumiu
+    ou já é outra (mais nova)."""
+    cur = con.execute(
+        f"UPDATE pedidos_reembolso SET situacao = 'aprovado', decidido_em = datetime('now'), decidido_por_tipo = ?, decidido_por_id = ?,"
+        f" motivo_recusa = NULL, {_LIMPA_DECISAO} WHERE id = ? AND situacao = 'em_analise' AND decisao_pendente IS NOT NULL" + _SO_ESTA_DECISAO,
+        (ator_tipo, ator_id, pedido_id, *v),
+    )
+    if cur.rowcount != 1:
+        raise DecisaoFechada()
+    con.execute(
+        "UPDATE assinaturas SET status_acesso = 'reembolsado', reembolso_em = ?, acesso_ate = NULL, atualizado_em = datetime('now')"
+        " WHERE usuario_id = ?",
+        (date.today().isoformat(), usuario_id),
+    )
+
+
+def concluir_recusa(con: sqlite3.Connection, pedido_id: int, usuario_id: str, ator_tipo: str, ator_id: str | None, motivo_recusa: str | None,
+                    status_anterior: str, *, com_intencao: bool) -> None:
+    """Recusado: pedido e o acesso de volta como estava, na transação de quem chama. `com_intencao`: a decisão em curso já foi gravada nesta
+    mesma transação (equipe); sem ela (rotina), o UPDATE só vale se não houver decisão pendente, e senão o erro é o de `porque_nao_reservou`."""
+    condicao = "decisao_pendente IS NOT NULL" if com_intencao else "decisao_pendente IS NULL"
+    cur = con.execute(
+        f"UPDATE pedidos_reembolso SET situacao = 'recusado', decidido_em = datetime('now'), decidido_por_tipo = ?, decidido_por_id = ?,"
+        f" motivo_recusa = ?, {_LIMPA_DECISAO} WHERE id = ? AND situacao = 'em_analise' AND {condicao}",
+        (ator_tipo, ator_id, motivo_recusa, pedido_id),
+    )
+    if cur.rowcount != 1:
+        if com_intencao:
+            raise DecisaoFechada()
+        raise porque_nao_reservou(con, pedido_id)
+    con.execute("UPDATE assinaturas SET status_acesso = ?, atualizado_em = datetime('now') WHERE usuario_id = ?", (status_anterior, usuario_id))
+
+
+def avisar_decisao(banco: Banco, usuario_id: str, aprovado: bool, motivo_recusa: str | None = None) -> None:
+    """E-mail da decisão pela fila (depois do COMMIT). Texto único para a equipe e para a rotina."""
+    if aprovado:
         _avisar(banco, usuario_id, "Seu reembolso foi aprovado · Órbita",
                 "Olá,\n\nSeu pedido de reembolso foi aprovado. O valor integral volta pela mesma forma de pagamento, "
                 "no prazo do seu banco ou cartão. A assinatura foi encerrada.\n\nEquipe Órbita\n")
@@ -553,7 +730,6 @@ def decidir_reembolso(banco: Banco, asaas: AsaasClient, ator: Ator, pedido_id: i
         _avisar(banco, usuario_id, "Sobre seu pedido de reembolso · Órbita",
                 f"Olá,\n\nNão foi possível aprovar seu pedido de reembolso. {MOTIVOS_RECUSA[motivo_recusa]}\n"
                 "Seu acesso voltou como estava. Se quiser conversar, responda a este e-mail.\n\nEquipe Órbita\n")
-    return {"pedido": pedido_de_reembolso(banco, usuario_id), "cobrancas_estornadas": [c["id"] for c in pagas]}
 
 
 def aprovar_vencidos(banco: Banco, asaas: AsaasClient, hoje: date | None = None) -> dict:
@@ -563,7 +739,7 @@ def aprovar_vencidos(banco: Banco, asaas: AsaasClient, hoje: date | None = None)
     já conta para o seguinte); quem passou a ter reincidência vira `revisao_manual = 1`, não é aprovado e não conta como falha."""
     hoje = hoje or date.today()
     ids = [r["id"] for r in banco.todos(
-        "SELECT id FROM pedidos_reembolso WHERE situacao = 'em_analise' AND revisao_manual = 0 AND prazo < ? ORDER BY id",
+        "SELECT id FROM pedidos_reembolso WHERE situacao = 'em_analise' AND revisao_manual = 0 AND decisao_pendente IS NULL AND prazo < ? ORDER BY id",
         hoje.isoformat())]
     feitos = falhas = 0
     for i in ids:
@@ -572,6 +748,9 @@ def aprovar_vencidos(banco: Banco, asaas: AsaasClient, hoje: date | None = None)
             if not r.get("enviado_para_equipe"):
                 feitos += 1
         except ErroDeNegocio:
+            falhas += 1
+        except Exception as e:  # noqa: BLE001 - C6-4: um erro de outra natureza (corpo torto do Asaas) num pedido não para os seguintes
+            log.error("Aprovação por prazo do pedido %s falhou (%s); segue para o próximo.", i, type(e).__name__)
             falhas += 1
     return {"aprovados": feitos, "falhas": falhas}
 

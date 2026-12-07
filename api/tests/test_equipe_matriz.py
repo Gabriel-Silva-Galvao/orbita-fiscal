@@ -141,7 +141,7 @@ def app_equipe(v1):
 def test_toda_rota_e_metodo_sem_sessao_publica_ou_401(app_equipe, area):
     http = TestClient(app_equipe)
     rotas = rotas_do_app(app_equipe)
-    assert len(rotas) == 11  # 5 do PLAN-010 + 4 de Clientes (PLAN-012 C3) + 2 de leitura de Reembolsos (PLAN-012 C5)
+    assert len(rotas) == 12  # 5 do PLAN-010 + 4 de Clientes (PLAN-012 C3) + 2 de leitura de Reembolsos (PLAN-012 C5) + 1 de decisão (PLAN-012 C6)
     for metodo, caminho in rotas:
         r = visto(http.request(metodo, caminho, headers={"Origin": ORIGEM[area]}, **({"json": {}} if metodo == "POST" else {})))
         if f"{metodo} {caminho}" in ROTAS_PUBLICAS:
@@ -383,7 +383,7 @@ def test_snapshot_cobre_as_rotas_do_plano_e_so_elas(app_equipe):
     assert sorted(atual["paths"]) == [
         "/equipe/v1/clientes/busca", "/equipe/v1/clientes/{cliente_id}", "/equipe/v1/clientes/{cliente_id}/documento",
         "/equipe/v1/clientes/{cliente_id}/sessoes/encerrar", "/equipe/v1/eu", "/equipe/v1/reembolsos", "/equipe/v1/reembolsos/{pedido_id}",
-        "/equipe/v1/sessao", "/equipe/v1/sessao/reautenticar", "/saude"]
+        "/equipe/v1/reembolsos/{pedido_id}/decisao", "/equipe/v1/sessao", "/equipe/v1/sessao/reautenticar", "/saude"]
     assert set(atual["paths"][SESSAO]) == {"POST", "DELETE"} and set(atual["paths"][EU]) == {"GET"}
     assert atual["paths"][SESSAO]["POST"]["corpo"]["additionalProperties"] is False  # extra="forbid" aparece no contrato
     assert atual["paths"][REAUTH]["POST"]["corpo"]["additionalProperties"] is False

@@ -162,11 +162,13 @@ def test_405_nas_duas_rotas_e_nada_e_lido_nem_alterado(m, pedido, metodo):
     assert m.auditoria("ver_fila_reembolsos") == [] and m.auditoria("ver_reembolso") == []
 
 
-def test_a_decisao_e_a_chave_de_idempotencia_nao_existem_neste_slice(m, pedido):
+def test_a_decisao_existe_so_em_decisao_e_as_rotas_de_leitura_seguem_sem_chave_de_idempotencia(m, pedido):
+    """C6 acrescentou `POST /reembolsos/{id}/decisao` (PLAN-012): a rota passou a existir de propósito (antes deste slice o teste exigia
+    404/405). O que continua valendo: sem a chave de idempotência a decisão não acontece e nada é estornado."""
     h = m.http("financeiro", "suporte")
     m.reautenticar(h)
-    r = h.post(f"{P}/reembolsos/{pedido['id']}/decisao", json={"acao": "aprovar", "motivo": "teste"}, headers={"Idempotency-Key": str(uuid.uuid4())})
-    assert r.status_code in (404, 405) and m.asaas.chamadas == 0
+    r = h.post(f"{P}/reembolsos/{pedido['id']}/decisao", json={"acao": "aprovar", "motivo": "teste"})
+    assert r.status_code == 422 and r.json()["detail"]["codigo"] == "chave_idempotencia" and m.asaas.chamadas == 0
     assert m.banco.um("SELECT situacao FROM pedidos_reembolso WHERE id = ?", pedido["id"])["situacao"] == "em_analise"
 
 

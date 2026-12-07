@@ -25,6 +25,7 @@ log = logging.getLogger("orbita.rotinas")
 ONLINE_JANELA = 5 * 60  # quem teve atividade nos últimos 5 minutos conta como online
 GUARDA_DIAS = 90  # contagens de online e e-mails enviados
 GUARDA_AUDITORIA_ANOS = 5
+IDEMPOTENCIA_GUARDA_DIAS = 30  # PLAN-012 §4: maior que qualquer repetição (diálogo, sessão de 8 h, reconciliação)
 TRAVA_SEGUNDOS = 10 * 60  # se uma execução morrer, a trava vence sozinha
 
 
@@ -56,6 +57,7 @@ def limpeza(banco: Banco, agora: float) -> dict:
         "demos": demo.limpar_demos(banco, agora),  # ARES-QA-040: Demo de conta excluída, guarda de 24 meses
         "equipe_login": limpar_login_equipe(banco, agora),  # PLAN-010 (DN-12)
         "equipe_uso": limites.limpar(banco, agora),  # PLAN-012 (Q-05): guarda de 2 dias
+        "equipe_idempotencia": banco.executar("DELETE FROM equipe_idempotencia WHERE criada_em < ?", agora - IDEMPOTENCIA_GUARDA_DIAS * 86400),  # PLAN-012 C6
     }
     return feito
 
@@ -91,11 +93,22 @@ def reembolsos_vencidos(banco: Banco, agora: float, asaas=None) -> dict:
     return assinaturas.aprovar_vencidos(banco, asaas, date.fromtimestamp(agora))
 
 
+def reconciliar_reembolsos(banco: Banco, agora: float, asaas=None) -> dict:
+    """PLAN-012 C6: relê no Asaas as decisões de reembolso "não confirmadas" há mais de 2 minutos e fecha as que o Asaas já resolveu.
+    Só lê: nunca estorna nem repete nada sozinha."""
+    if asaas is None:
+        return {"sem_asaas": True}
+    from app.servicos import decisao_reembolso
+
+    return decisao_reembolso.reconciliar_pendentes(banco, asaas, agora)
+
+
 # nome -> (intervalo em segundos, função)
 ROTINAS: dict[str, tuple[int, Callable[..., dict]]] = {
     "emails": (60, lambda b, agora, asaas=None: emails.enviar_pendentes(b, agora=agora)),
     "online": (5 * 60, lambda b, agora, asaas=None: contar_online(b, agora)),
     "reembolsos": (3600, reembolsos_vencidos),
+    "reconciliar_reembolsos": (120, reconciliar_reembolsos),  # PLAN-012 C6 (> 61 s: não muda o ritmo das outras nos testes de agendamento)
     "demos": (3600, lambda b, agora, asaas=None: demos(b, agora)),
     "aparelhos_parados": (24 * 3600, lambda b, agora, asaas=None: aparelhos_parados(b, agora)),
     "limpeza": (24 * 3600, lambda b, agora, asaas=None: limpeza(b, agora)),
