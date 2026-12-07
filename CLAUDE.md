@@ -61,7 +61,7 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
 2. **Um item por vez**, testado, e esperar o ok antes do próximo.
 3. **Perguntar antes de todo commit e de todo push.** Antes de commitar: `git pull --rebase`.
 4. **Em todo commit:** atualizar e republicar o guia interativo `docs/guia-de-uso.html`
-   (https://claude.ai/artifact/7dMuyNgvf4dLt8BdcprgXp) e commitá-lo junto.
+   (https://claude.ai/artifact/A3kQQ8L66aZ4gZJpR1MMnS) e commitá-lo junto.
 5. Commit termina com `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 6. **Nunca** digitar senhas ou chaves, nem colocar segredo no git ou no chat. A chave do Asaas fica só em `api/.env`.
 7. **Dependência nova só com aprovação do usuário.**
@@ -79,7 +79,7 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
   (situação `futura` ou `observacao`) no mesmo commit.
 - Vulnerabilidade encontrada ou corrigida: atualize a ficha no `registro.json` (situação, teste, commit), a seção 5.1
   de `docs/ciberseguranca.md` e republique o painel `docs/seguranca/painel.html` no mesmo link
-  (https://claude.ai/artifact/HPpHTMdkdzKGD2T5Xr41d6), publicando o `registro.json` junto como `registro.json`.
+  (https://claude.ai/artifact/45WMoT5mST4oYkXvdt1kV1), publicando o `registro.json` junto como `registro.json`.
 - Toda correção de segurança tem teste de regressão e commit próprio.
 
 ## 5. Estado atual
@@ -194,10 +194,13 @@ pedido e a API da equipe em processo separado (`api/app/equipe/`).
 | `artefatos/LEIA-ME.md` | Lista dos artefatos publicados no claude.ai |
 
 **Artefatos (claude.ai)**
-- Guia de uso: https://claude.ai/artifact/7dMuyNgvf4dLt8BdcprgXp
-- Painel de progresso: https://claude.ai/artifact/ExDnSrxKMBgHBUrDG3Xskm (banco: coleções `etapas`, `paginas`,
-  `bloqueios`; manter `docs/etapas.json` igual)
-- Segurança da Órbita: https://claude.ai/artifact/HPpHTMdkdzKGD2T5Xr41d6
+- Links novos desde 06/12/2026 (os antigos 7dMuyNgvf4dLt8BdcprgXp, ExDnSrxKMBgHBUrDG3Xskm e HPpHTMdkdzKGD2T5Xr41d6
+  não abrem pelo servidor de artefatos desta conta):
+- Guia de uso: https://claude.ai/artifact/A3kQQ8L66aZ4gZJpR1MMnS
+- Painel de progresso: https://claude.ai/artifact/RZyCZu36bXRPF2BjgKmySc (banco: coleções `etapas`, `paginas`,
+  `bloqueios` e `meta/info`; manter `docs/etapas.json` igual e gravar com `db_write`)
+- Segurança da Órbita: https://claude.ai/artifact/45WMoT5mST4oYkXvdt1kV1 (a tela Segurança da equipe e 3 testes ainda
+  apontam para o link antigo)
 - Vulnerabilidades (histórico da revisão ARES): https://claude.ai/artifact/UqJWvjZsAcGB94uDhCssjD
 
 ## 7. Manter este arquivo

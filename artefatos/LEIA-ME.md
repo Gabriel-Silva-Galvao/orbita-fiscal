@@ -7,10 +7,11 @@ Cópia de todos os artefatos publicados no claude.ai, exportada em 24/11/2026.
 | `01-briefings/` | Briefings das páginas da Órbita Fiscal | https://claude.ai/artifact/RAhv8e9CD2NQ5F2DXqHs44 | Markdown + mapa de páginas (imagem) |
 | `02-pendencias-e-decisoes/` | Órbita Fiscal: pendências e decisões | https://claude.ai/artifact/LFaGLAW9EJnNm4Q1R26eTU | Markdown |
 | `03-progresso-doc/` | Órbita Fiscal: progresso do site (doc antigo, substituído pelo painel) | https://claude.ai/artifact/FvYozFYej3pkvZKoBsknqH | Markdown |
-| `04-painel-de-progresso/` | Progresso do site Órbita Fiscal (painel interativo) | https://claude.ai/artifact/ExDnSrxKMBgHBUrDG3Xskm | HTML + dados em JSON |
+| `04-painel-de-progresso/` | Progresso do site Órbita Fiscal (painel interativo; a página atual é `../docs/progresso.html`, republicada em 06/12/2026) | https://claude.ai/artifact/RZyCZu36bXRPF2BjgKmySc (antes ExDnSrxKMBgHBUrDG3Xskm) | HTML + dados no banco do claude.ai |
+| `../docs/guia-de-uso.html` | Guia da Órbita (uso, testes e todas as etapas do PLAN-012; republicado em 06/12/2026) | https://claude.ai/artifact/A3kQQ8L66aZ4gZJpR1MMnS (antes 7dMuyNgvf4dLt8BdcprgXp) | HTML |
 | `05-design-system/` | Design system Órbita Fiscal (Limiar Esmeralda) | https://claude.ai/artifact/RvyazHgvww5Zk3qzojPFYA | Markdown, JSON, prévias HTML, SVG e PNG |
 | `06-vulnerabilidades/` | Vulnerabilidades da Órbita (registro de segurança, revisões ARES 001 a 005 + ZAP, conferido no commit 0c608a3 em 26/11/2026) | https://claude.ai/artifact/UqJWvjZsAcGB94uDhCssjD | HTML + dados em JSON |
-| `../docs/seguranca/` | Segurança da Órbita (registro único por situação e checklist de nova funcionalidade, desde 27/11/2026; substitui o 06 no dia a dia) | https://claude.ai/artifact/HPpHTMdkdzKGD2T5Xr41d6 | HTML + `registro.json` |
+| `../docs/seguranca/` | Segurança da Órbita (registro único por situação e checklist de nova funcionalidade, desde 27/11/2026; substitui o 06 no dia a dia; republicado em 06/12/2026) | https://claude.ai/artifact/45WMoT5mST4oYkXvdt1kV1 (antes HPpHTMdkdzKGD2T5Xr41d6) | HTML + `registro.json` |
 
 ## Observações
 

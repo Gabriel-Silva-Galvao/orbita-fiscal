@@ -2,7 +2,7 @@
 
 Atualizado em 25/11/2026. As 7 páginas do MVP existem e o fluxo completo funciona em **modo de demonstração**: nada é cobrado, nenhum e-mail é enviado e a “conta” fica só no navegador. Para ir ao ar, faltam decisões da empresa, a revisão jurídica e a parte de servidor.
 
-Painel interativo (status, bloqueios e etapas editáveis): https://claude.ai/artifact/ExDnSrxKMBgHBUrDG3Xskm (republicado em 24/11/2026 na conta atual; o link antigo não abre mais).
+Painel interativo (status, bloqueios e etapas editáveis): https://claude.ai/artifact/RZyCZu36bXRPF2BjgKmySc (publicado de novo em 06/12/2026, com a etapa do PLAN-012; o link anterior ExDnSrxKMBgHBUrDG3Xskm não abre mais por aqui). Guia: https://claude.ai/artifact/A3kQQ8L66aZ4gZJpR1MMnS. Segurança: https://claude.ai/artifact/45WMoT5mST4oYkXvdt1kV1.
 
 ## Situação das páginas
 

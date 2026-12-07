@@ -25,8 +25,8 @@ nav.toc .brand small{display:block;font:500 .75rem var(--body);color:var(--mute)
 nav.toc a{color:var(--mute);text-decoration:none;padding:6px 10px;border-radius:6px;font-weight:500;font-size:.95rem}
 nav.toc a:hover{color:var(--ink);background:var(--accent-soft)}
 nav.toc a[aria-current="true"]{color:var(--accent);background:var(--accent-soft)}
-main{min-width:0;display:grid;gap:72px}
-section{display:grid;gap:18px;scroll-margin-top:24px}
+main{min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:72px}
+section{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;scroll-margin-top:24px}
 h1,h2,h3{font-family:var(--display);font-weight:600;text-wrap:balance;margin:0;line-height:1.15}
 h1{font-size:2.6rem}
 h2{font-size:1.9rem}
@@ -102,6 +102,30 @@ td:first-child{font-weight:700;white-space:nowrap}
 .test.checked{border-color:var(--accent)}
 .progress{height:6px;background:var(--line);border-radius:3px;overflow:hidden;max-width:420px}
 .progress i{display:block;height:100%;background:var(--accent);transition:width .3s}
+/* PLAN-012: etapas */
+.p12-sum{display:grid;gap:10px}
+.p12-bar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--line);max-width:560px}
+.p12-bar i{display:block;height:100%}
+.p12-bar .f{background:var(--accent)} .p12-bar .a{background:var(--warn)}
+.p12-leg{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:.9rem;color:var(--mute)}
+.p12-leg b{color:var(--ink);font-variant-numeric:tabular-nums}
+.p12-list{display:grid;gap:8px}
+.p12-grp{font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:14px 0 2px;font-weight:700}
+.p12 details{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:10px}
+.p12 details.feito{border-left-color:var(--accent)} .p12 details.andamento{border-left-color:var(--warn)}
+.p12 summary{list-style:none;cursor:pointer;padding:12px 16px;display:grid;grid-template-columns:4.2em minmax(0,1fr) auto auto;gap:4px 12px;align-items:baseline}
+.p12 summary::-webkit-details-marker{display:none}
+.p12 .sid{font:600 .82rem var(--mono);color:var(--mute)}
+.p12 .stt{font-weight:600}
+.p12 .peso{font:.8rem var(--mono);color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
+.pill.now{background:var(--warn-soft);color:var(--warn)}
+.pill.todo{border:1px dashed var(--line);color:var(--mute)}
+.p12 dl{margin:0;padding:0 16px 14px;display:grid;grid-template-columns:9em minmax(0,1fr);gap:6px 14px;border-top:1px dashed var(--line);padding-top:12px;margin-inline:16px;padding-inline:0}
+.p12 dt{color:var(--mute);font-size:.88rem}
+.p12 dd{margin:0;min-width:0;overflow-wrap:anywhere;max-width:65ch}
+.p12 dd code{font-size:.82em}
+.p12-dec{margin:0;padding-left:1.2em;display:grid;gap:8px;max-width:70ch}
+@media (max-width:560px){.p12 summary{grid-template-columns:4.2em minmax(0,1fr)}.p12 .peso,.p12 summary .pill{grid-column:2}.p12 dl{grid-template-columns:minmax(0,1fr)}.p12 dt{margin-top:6px}}
 @media (max-width:820px){
   .shell{grid-template-columns:minmax(0,1fr);gap:28px;padding-block:20px 60px}
   nav.toc{position:static;display:flex;flex-wrap:wrap;gap:4px}
@@ -115,7 +139,8 @@ td:first-child{font-weight:700;white-space:nowrap}
 
 <div class="shell">
   <nav class="toc" aria-label="Seções">
-    <div class="brand">Órbita<small>Guia de uso · planos Bronze, Prata e Ouro · 25/11/2026</small></div>
+    <div class="brand">Órbita<small>Guia de uso · planos Bronze, Prata e Ouro · atualizado em 06/12/2026</small></div>
+    <a href="#plan012">PLAN-012: etapas</a>
     <a href="#rodar">Como rodar</a>
     <a href="#jornada">Jornada do assinante</a>
     <a href="#codigo">Login com código</a>
@@ -129,6 +154,24 @@ td:first-child{font-weight:700;white-space:nowrap}
       <h1>Como usar a Órbita, do site à API</h1>
       <p class="lede">Clique, simule e confira cada recurso. Este guia cobre o que existe até a etapa 7d: o site inteiro ligado à API (Entrar, sessão, Checkout, Instalar e Portal), com a cobrança pela simulação do Asaas.</p>
       <p class="note"><b>Dois modos.</b> Sem variáveis de ambiente, o site roda em demonstração: tudo no navegador, código na tela. Com <code>API_URL</code>, <code>PUBLIC_AUTH_ENDPOINT</code> e <code>PUBLIC_BILLING_ENDPOINT</code>, criar conta, entrar, a sessão, sair, assinar e todo o Portal passam pela API (etapas 7b a 7d). Os itens do Portal que ainda não têm servidor (temas, áreas, novidades vistas, passos da instalação) continuam guardados no navegador. No cartão, o número ainda passa pela API da Órbita: serve à simulação, e a decisão para o Asaas real segue em aberto. Nenhum e-mail é enviado ainda: em desenvolvimento, o código aparece na tela.</p>
+    </section>
+
+    <section id="plan012">
+      <h2>PLAN-012: todas as etapas</h2>
+      <p class="lede">Ligação real das telas Clientes e Reembolsos da área da equipe (run ARES-2026-003, aprovado em 05/12/2026). A parte de Clientes está pronta e espera o seu teste no navegador (ponto P1). A parte de Reembolsos, que mexe com dinheiro, ainda não começou.</p>
+      <div class="p12-sum">
+        <div class="p12-bar" aria-hidden="true" data-p12-bar></div>
+        <p class="p12-leg" data-p12-leg></p>
+        <p style="font-size:.9rem;color:var(--mute)">A porcentagem é uma estimativa pelo tamanho do trabalho de cada etapa, não pelo número de etapas. Os pontos de parada (P1, P2) e as conferências (R0, T-SK, K, REC) não têm peso.</p>
+      </div>
+      <p class="note"><b>Onde estamos (06/12/2026).</b> C0 a C4 estão commitados <b>só no seu computador</b> (<code>main</code> 5 commits à frente de <code>origin/main</code> <code>87e4adb</code>). O envio para o GitHub fica para depois do seu teste P1, com o seu OK. Limite conhecido: ainda não há convite de membros, então no navegador só dá para entrar como Admin; Suporte e Financeiro estão cobertos pelos testes automáticos.</p>
+      <div class="filters" role="group" aria-label="Filtrar etapas" data-p12-filters></div>
+      <div class="p12-list p12" data-p12-list aria-live="polite"></div>
+      <h3>Decisões suas que valem para o PLAN-012</h3>
+      <ol class="p12-dec" data-p12-dec></ol>
+      <h3>Desvios do plano (registrados nas notas de cada etapa)</h3>
+      <ul class="p12-dec" data-p12-desv></ul>
+      <p style="font-size:.9rem;color:var(--mute)">Plano: <code>audit/plans/PLAN-012.md</code> · aprovação e decisões: <code>audit/plans/PLAN-012.aprovacao.md</code> · notas de cada etapa (RT): <code>audit/evidence/api-tests/plan012/</code> · revisões de segurança por etapa: <code>audit/findings/AUDIT-PLAN012-C0..C4-security.json</code> (caminhos na pasta do ARES).</p>
     </section>
 
     <section id="rodar">
@@ -272,7 +315,7 @@ td:first-child{font-weight:700;white-space:nowrap}
       <p>Painel (tela 8): abra /equipe/admin/painel?como=admin; com qualquer outro papel a tela não abre. Mostra só números somados, cada um com a definição e o período por escrito; os que ainda não têm fonte aparecem com a etiqueta "a definir" em vez de um valor inventado (só "online" e "reembolsos com valor" têm número). O gráfico de online tem as abas 24 h e 7 dias, um resumo em texto e a opção "Ver como tabela". O botão "Quem está online" pede motivo e depois senha e código (123456), mas o exemplo não tem a lista de pessoas. O fuso (America/Sao_Paulo) está escrito na tela.</p>
       <p>Interação do admin (passo B): abra /equipe?como=admin e veja os cartões de número com seta e minigráfico, o gráfico "Chamados por dia" com as abas "7 dias / 30 dias" ("Ver como tabela" traz os mesmos números), o cartão "Atalhos do admin" e a fila que ordena e filtra. Depois abra /equipe/chamados?como=admin: marque chamados (ou "Selecionar todos os chamados visíveis"), use "Atribuir a…" e "Marcar como resolvido" na barra que aparece, e troque o responsável de um chamado na linha; cada ação só mostra um aviso de exemplo e nada é alterado. Compare com ?como=suporte e ?como=financeiro: nessas visões não existem o gráfico, os atalhos, as caixas, a barra de lote nem o responsável por linha. Os chips de situação mostram a contagem em todas as visões.</p>
       <p>Visual de dashboard (passo A): abra /equipe/componentes e role até "Cartões de número (KPI)". Veja os cartões com seta e texto, os gráficos (passe o mouse ou use Tab e as setas; "Ver como tabela" traz os mesmos números), as abas "7 dias / 30 dias", a tabela que ordena pelo cabeçalho e o campo "Filtrar nesta lista", os avisos (toast), o menu lateral que recolhe e a ficha do cliente (Copiar, abas e ações de exemplo). Nas outras telas da equipe, o botão « no menu recolhe a lateral. Tudo é exemplo.</p>
-      <p>Segurança: todas as vulnerabilidades ficam em docs/seguranca/registro.json, em quatro situações (corrigidas, em observação, futuras e não necessárias), e aparecem no painel "Segurança da Órbita" (https://claude.ai/artifact/HPpHTMdkdzKGD2T5Xr41d6), com filtros e o checklist de nova funcionalidade. O passo a passo está em docs/ciberseguranca.md, seção 0.</p>
+      <p>Segurança: todas as vulnerabilidades ficam em docs/seguranca/registro.json, em quatro situações (corrigidas, em observação, futuras e não necessárias), e aparecem no painel "Segurança da Órbita" (<a href="https://claude.ai/artifact/45WMoT5mST4oYkXvdt1kV1">https://claude.ai/artifact/45WMoT5mST4oYkXvdt1kV1</a>, publicado de novo em 06/12/2026; o link antigo HPpHTMdkdzKGD2T5Xr41d6 não abre mais por aqui), com filtros e o checklist de nova funcionalidade. O passo a passo está em docs/ciberseguranca.md, seção 0.</p>
       <p>Plugin: a API conta as perguntas por IA e guarda cada download. Todo reembolso grava uma foto do uso (se baixou, conexões, dias de uso, perguntas por IA) junto com o questionário. A aprovação do reembolso pela equipe e os usuários online estão desenhados em docs/suporte-e-admin.md (seções 8 e 9) e entram com o login da equipe.</p>
       <p>Header: em todas as páginas públicas ficou só a logo, Entrar e Assinar (ou o avatar). As outras páginas abrem pelo caminho no topo, pelo rodapé e pelos links de cada página; a barra de seções continua aparecendo ao rolar.</p>
       <p>Reembolso: o primeiro pop-up agora tem o questionário opcional "Antes de ir: o que aconteceu?" (seis motivos e "O que podemos melhorar?"). Para alguns motivos aparece uma saída, como ajuda para instalar ou um plano menor. A resposta vai junto com o pedido; o reembolso sai com ou sem resposta (CDC, art. 49).</p>
@@ -293,7 +336,7 @@ td:first-child{font-weight:700;white-space:nowrap}
       <p>Fase de segurança (revisão ARES): para trocar o e-mail em Conta e segurança agora é preciso digitar a senha atual; ao confirmar, os outros aparelhos saem da conta e o e-mail antigo recebe um aviso. Erros seguidos da senha atual ou do código de 6 dígitos bloqueiam por alguns minutos. Um clique duplo em Assinar (ou duas abas) não cria mais duas cobranças: o segundo pedido recebe o aviso "Já estamos processando um pedido desta conta". A API de desenvolvimento precisa de ORBITA_ENV=development (já está no .claude/launch.json e no api/.env.example). Detalhes em docs/ciberseguranca.md, seção 5.1.</p>
       <p>Fase de segurança (a partir de 26/11/2026): o painel de progresso ganhou as etapas "Segurança" e "Suporte e administração". As telas e regras do suporte e da administração (itens 51 e 52: papéis, login da equipe com 2FA forte, auditoria, telas) estão em docs/suporte-e-admin.md.</p>
       <p>Falta só a animação de explosão do átomo.</p>
-      <p>O que falta fora do código está em tópicos no <a href="https://claude.ai/artifact/ExDnSrxKMBgHBUrDG3Xskm">painel de progresso</a>.</p>
+      <p>O que falta fora do código está em tópicos no <a href="https://claude.ai/artifact/RZyCZu36bXRPF2BjgKmySc">painel de progresso</a> (publicado de novo em 06/12/2026).</p>
       <p>Ajuste: o cabeçalho fica sempre fixo no topo. Ele não se esconde mais ao rolar para baixo, então o botão "Ver planos" continua sempre à vista.</p>
       <h3>Plugin e servidor MCP</h3>
       <p>O cliente instala só o plugin, e o que se vende é a assinatura. O servidor MCP com a base jurídica já existe e será ligado depois; o site não depende dele. Até lá, "Baixar o plugin", "Gerar código de conexão" e os números do Status do plugin funcionam em demonstração, marcados "a definir". A lista de cada lugar está em <code>docs/planejamento.md</code>, seção "Servidor MCP".</p>
@@ -605,4 +648,81 @@ function renderTestes(){
 }
 $('[data-reset]').onclick=()=>{marcados.clear();store.set('guia-testes',[]);renderTestes()};
 renderTestes();
+
+/* PLAN-012: etapas (s = feito | andamento | falta; peso em % do trabalho; null = sem peso) */
+const P12_EV='audit/evidence/api-tests/plan012/';
+const p12=[
+ {g:'Começo',id:'R0',t:'Linha de base',s:'feito',p:null,o:'Conferiu o estado do ARES, o git limpo, o origin/main (87e4adb) e as contagens de testes antes de mexer em qualquer coisa.',e:'audit/evidence/git/plan012-antes-20261205-214443.txt'},
+ {g:'Começo',id:'T-SK',t:'Escolha das skills',s:'feito',p:null,o:'Escolha de no máximo 3 skills extras da biblioteca para as etapas (idempotência, controle de acesso, auditoria).',e:P12_EV+'20261205-214600-skills.txt'},
+ {g:'Começo',id:'K',t:'Revisão do contrato da API',s:'feito',p:null,o:'Comparou o contrato do plano com os dados das telas 6 e 7. As diferenças viraram as decisões D-01 a D-05, todas respondidas por você.',e:P12_EV+'20261205-215000-contrato.md'},
+ {g:'Clientes',id:'C0',t:'Correções do PLAN-011',s:'feito',p:5,c:'21c0b29',o:'Textos do registro (QA-092, QA-096 e QA-097) e da documentação; os pop-ups "Confirme que é você" não mostram campo de senha no modo real; o aviso do modo real deixou de aparecer no modo de exemplo.',e:P12_EV+'20261205-2200-rt-c0.md',v:'npm run test:equipe-real'},
+ {g:'Clientes',id:'C1',t:'Migração 12 e dados de exemplo',s:'feito',p:8,c:'1f71d73',o:'O banco ganhou a decisão de reembolso pela equipe, o controle de pedido repetido e os limites de uso, com volta para a 11. O comando semente-exemplo cria 6 clientes fictícios @exemplo.com.br e 6 pedidos de reembolso, só no desenvolvimento.',e:P12_EV+'20261205-2236-rt-c1.md',v:'python -m app.equipe.comando semente-exemplo (na pasta api, com a API parada)'},
+ {g:'Clientes',id:'C2',t:'Permissão, limites e erro do Asaas',s:'feito',p:7,c:'df1ab1d',o:'Permissão ver_reembolsos (Financeiro e Admin, no suporte.). Tetos por pessoa: 60 buscas e 120 fichas em 10 min, 10 documentos inteiros e 20 decisões por hora (acima disso, 429). Erro do Asaas num estorno separado em "falha certa" e "não confirmado".',e:P12_EV+'20261206-1410-rt-c2.md',v:'pytest tests/test_equipe_limites_plan012.py tests/test_asaas_cliente_ambiguo.py'},
+ {g:'Clientes',id:'C3',t:'API de Clientes',s:'feito',p:12,c:'351e5e6',o:'Busca pelo e-mail ou id exatos, ficha só com o que cada papel vê, documento inteiro só para o Admin no admin. (senha de novo, motivo, 10 por hora) e encerrar sessões com motivo. Toda leitura e toda negativa ficam na auditoria. API: 2048 testes (2046 passaram, 1 falha esperada QA-061, 1 pulado de propósito); corridas: 48.',e:P12_EV+'20261206-1845-rt-c3.md',v:'pytest tests/test_equipe_clientes.py tests/test_equipe_clientes_contrato.py'},
+ {g:'Clientes',id:'C4',t:'Tela Clientes com dados reais',s:'feito',p:13,c:'880d409',o:'Com PUBLIC_EQUIPE_API_URL, a tela Clientes usa a API: o e-mail nunca vai para a barra de endereço, a ficha segue o papel, o documento some em 60 s, e o menu mostra só o que o papel pode usar. Site 496, equipe 121, equipe-real 20, build e servidor 48, todos verdes.',e:P12_EV+'20261206-2305-rt-c4.md',v:'npm run test:equipe-real'},
+ {g:'Clientes',id:'P1',t:'Seu teste de Clientes no navegador',s:'andamento',p:null,o:'Você segue o roteiro (semente de exemplo, primeiro Admin, portas 4322 e 4323) e diz se aprova, se quer ajustes e se autoriza enviar C0 a C4 para o GitHub.',e:P12_EV+'20261206-2310-manual-clientes.md',v:'Preencher a seção "Resultado" do roteiro com você'},
+ {g:'Reembolsos',id:'C5',t:'API de Reembolsos: fila e detalhe',s:'falta',p:9,o:'Fila com cursor, detalhe do pedido (o valor pago só ao abrir, D-02) e auditoria de leitura. Só Financeiro e Admin no suporte.'},
+ {g:'Reembolsos',id:'C6',t:'API de Reembolsos: decisão',s:'falta',p:17,o:'Aprovar ou recusar com motivo e senha de novo; chave contra pedido repetido; intenção gravada antes de chamar o Asaas; estorno; "não confirmado" conferido pela reconciliação (rotina a cada 2 min e webhook); corridas 3 vezes sem estorno em dobro. É a etapa mais delicada.'},
+ {g:'Reembolsos',id:'C7',t:'Tela Reembolsos com dados reais',s:'falta',p:12,o:'Fila e detalhe pela API, diálogos de aprovar e recusar com chave própria, aviso "não confirmado" e o botão "Conferir de novo" (D-03).'},
+ {g:'Reembolsos',id:'P2',t:'Seu teste de aprovar e recusar',s:'falta',p:null,o:'Você aprova e recusa pedidos de exemplo no navegador e vê uma falha simulada do Asaas virar "não confirmado".'},
+ {g:'Reembolsos',id:'C8',t:'Documentação de fechamento',s:'falta',p:3,o:'Fichas SEC-021, F-05, QA-090 (parte de clientes e reembolsos), QA-091 e QA-095; "API das telas" em docs/admin.md e docs/suporte.md; este guia.'},
+ {g:'Verificação final do ARES (14% juntas)',id:'TV',t:'Rodada final de testes',s:'falta',p:null,o:'API completa, corridas, test:site, test:equipe, test:equipe-real, build e test:servidor.'},
+ {g:'Verificação final do ARES (14% juntas)',id:'REC',t:'Registro dos testes no ARES',s:'falta',p:null,o:'ares.py record-tests, depois do último commit.'},
+ {g:'Verificação final do ARES (14% juntas)',id:'SAST',t:'Semgrep e CodeQL',s:'falta',p:null,o:'Análise estática de Python e TypeScript; todo achado triado.'},
+ {g:'Verificação final do ARES (14% juntas)',id:'DEP',t:'Dependências',s:'falta',p:null,o:'pip-audit e OSV-Scanner; conferir que nenhuma dependência nova entrou.'},
+ {g:'Verificação final do ARES (14% juntas)',id:'PT',t:'Teste de invasão local',s:'falta',p:null,o:'Contra 127.0.0.1:8001 com banco descartável e Asaas simulado: acesso a objeto de outro, papel errado, campos a mais, decisão repetida e em corrida, cursor, busca e 429. Três rodadas.'},
+ {g:'Verificação final do ARES (14% juntas)',id:'DAST',t:'ZAP (opcional)',s:'falta',p:null,o:'Varredura passiva contra o site e a API locais.'},
+ {g:'Verificação final do ARES (14% juntas)',id:'REV',t:'REVIEW-021, verificação 3×',s:'falta',p:null,o:'Um revisor acha, dois verificadores independentes tentam derrubar; só fica o que sobrevive aos três.'},
+ {g:'Verificação final do ARES (14% juntas)',id:'FIN',t:'Revisão final',s:'falta',p:null,o:'Revisor que não implementou nada confere as evidências e os critérios de aceite e aprova ou reprova o PLAN-012.'}
+];
+const P12_FINAL=14;
+const p12dec=[
+ 'D-01: a aprovação automática por prazo continua; só o texto do aviso "Escalonar" foi corrigido.',
+ 'D-02: o valor pago aparece só ao abrir o pedido; o cartão da fila fica sem valor no modo real.',
+ 'D-03 (do orquestrador, dentro do plano): "Conferir de novo" repete o mesmo pedido de decisão com a mesma chave enquanto a página está aberta; depois de recarregar, a rotina de reconciliação resolve.',
+ 'D-04: a tela usa o id real (UUID) do cliente, sem migração.',
+ 'D-05: o que o banco ainda não guarda aparece omitido ou como "Ainda não ligado"; o modo de exemplo não muda.',
+ 'Erro do Asaas num estorno (06/12/2026): 5xx e 408, 409, 423, 425 e 429 viram "não confirmado", nunca falha certa, para ninguém estornar duas vezes.',
+ 'Encerrar sessões fica sem limite de uso por enquanto (ficha ARES-QA-098, em observação).',
+ 'Commits locais a cada etapa, com o seu OK; o envio para o GitHub só no ponto P1.',
+ 'Perguntas Q-01 a Q-14 do plano: valem as respostas recomendadas.'
+];
+const p12desv=[
+ 'Arquivos a mais, pequenos: api/app/servicos/negativas.py e api/app/equipe/acesso.py (C3) e src/scripts/equipe/menu-real.ts (C4).',
+ 'Encerrar sessões grava a auditoria sem passar por registrar (C3).',
+ 'T-08 (links entre as áreas suporte. e admin.) não feito: o Admin no suporte. vê um aviso sem link (C4).',
+ 'api/app/rotinas.py editado no C2 para limpar os limites antigos.',
+ 'A regra do erro do Asaas ficou mais estrita que o texto do plano, por decisão sua.'
+];
+let p12f=store.get('guia-p12','todas');
+function renderP12(){
+  const soma=s=>p12.filter(x=>x.s===s&&x.p).reduce((a,x)=>a+x.p,0)+(s==='falta'?P12_FINAL:0);
+  const f=soma('feito'),a=soma('andamento'),r=soma('falta');
+  const bar=$('[data-p12-bar]');bar.innerHTML='';
+  [['f',f],['a',a]].forEach(([k,v])=>{if(!v)return;const i=document.createElement('i');i.className=k;i.style.width=v+'%';bar.append(i)});
+  const leg=$('[data-p12-leg]');leg.innerHTML='';
+  [[f+'%','feito'],[p12.filter(x=>x.s==='andamento').length+' etapa','com você agora (P1)'],[r+'%','falta']].forEach(([n,t])=>{const s=document.createElement('span');const b=document.createElement('b');b.textContent=n;s.append(b,' '+t);leg.append(s)});
+  const fl=$('[data-p12-filters]');fl.innerHTML='';
+  [['todas','Todas'],['feito','Feitas'],['andamento','Em andamento'],['falta','Faltam']].forEach(([k,n])=>{const b=document.createElement('button');b.className='btn'+(k===p12f?' main':'');b.setAttribute('aria-pressed',k===p12f);
+    const c=k==='todas'?p12.length:p12.filter(x=>x.s===k).length;b.textContent=`${n} (${c})`;b.onclick=()=>{p12f=k;store.set('guia-p12',k);renderP12()};fl.append(b)});
+  const box=$('[data-p12-list]');box.innerHTML='';let g='';
+  const NOME={feito:['Feita','on'],andamento:['Com você','now'],falta:['Falta','todo']};
+  p12.filter(x=>p12f==='todas'||x.s===p12f).forEach(x=>{
+    if(x.g!==g){g=x.g;const h=document.createElement('p');h.className='p12-grp';h.textContent=g;box.append(h)}
+    const d=document.createElement('details');d.className=x.s;d.id='p12-'+x.id;
+    const sm=document.createElement('summary');
+    const id=document.createElement('span');id.className='sid';id.textContent=x.id;
+    const t=document.createElement('span');t.className='stt';t.textContent=x.t;
+    const pl=document.createElement('span');pl.className='pill '+NOME[x.s][1];pl.textContent=NOME[x.s][0];
+    const pe=document.createElement('span');pe.className='peso';pe.textContent=x.p?x.p+'%':'';
+    sm.append(id,t,pl,pe);d.append(sm);
+    const dl=document.createElement('dl');
+    const lin=(k,v,mono)=>{if(!v)return;const dt=document.createElement('dt');dt.textContent=k;const dd=document.createElement('dd');if(mono){const c=document.createElement('code');c.textContent=v;dd.append(c)}else dd.textContent=v;dl.append(dt,dd)};
+    lin('O que é',x.o);lin('Commit',x.c,1);lin('Evidência',x.e,1);lin('Para conferir',x.v,1);
+    if(x.s==='falta'&&!x.e)lin('Situação','Ainda não começou. Depende da etapa anterior'+(x.id==='C5'?' e do seu teste P1.':'.'));
+    d.append(dl);box.append(d)});
+  const dec=$('[data-p12-dec]');dec.innerHTML='';p12dec.forEach(t=>{const li=document.createElement('li');li.textContent=t;dec.append(li)});
+  const dv=$('[data-p12-desv]');dv.innerHTML='';p12desv.forEach(t=>{const li=document.createElement('li');li.textContent=t;dv.append(li)});
+}
+renderP12();
 </script>

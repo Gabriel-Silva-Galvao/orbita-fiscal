@@ -14,7 +14,7 @@ A segurança da Órbita é documentada em três lugares que andam juntos:
 | Onde | Para quê |
 |---|---|
 | `docs/seguranca/registro.json` | **Fonte única** de todas as vulnerabilidades: uma ficha por achado, com id, situação, gravidade, área, problema, ação, onde, teste, commit e origem. |
-| [Painel de segurança](https://claude.ai/artifact/HPpHTMdkdzKGD2T5Xr41d6) (`docs/seguranca/painel.html`) | Visualização interativa do registro: contagem por situação, filtros, busca, fichas ligadas, checklist de nova funcionalidade. Lê o `registro.json` publicado junto. |
+| [Painel de segurança](https://claude.ai/artifact/45WMoT5mST4oYkXvdt1kV1) (`docs/seguranca/painel.html`) | Visualização interativa do registro: contagem por situação, filtros, busca, fichas ligadas, checklist de nova funcionalidade. Lê o `registro.json` publicado junto. |
 | Este documento | Visão geral: o que protegemos, ameaças, controles que já existem, decisões pendentes, incidentes e regras. |
 
 **As quatro situações de uma ficha**
@@ -516,7 +516,7 @@ A fase de segurança aberta em 26/11/2026 (item 50) termina aqui. O que ela entr
   atual, o open redirect do Entrar, a trava de produção (`ORBITA_ENV`), o `/docs` fechado, a conferência de `Origin` e
   as dependências atualizadas. Cada uma com teste de regressão; 134 testes da API passando.
 - **Sistema de documentação:** registro único em `docs/seguranca/registro.json` (seção 0), painel
-  [Segurança da Órbita](https://claude.ai/artifact/HPpHTMdkdzKGD2T5Xr41d6) e checklist de nova funcionalidade
+  [Segurança da Órbita](https://claude.ai/artifact/45WMoT5mST4oYkXvdt1kV1) e checklist de nova funcionalidade
   (seção 0.1), também em `CLAUDE.md`.
 - **Riscos das próximas partes analisados antes de construir:** login e auditoria da equipe, IDOR, anexos, aprovação do
   reembolso, usuários online, e-mail falsificado, chat, servidor MCP e pacote do plugin (fichas F-01 a F-14), com as
