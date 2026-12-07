@@ -3,7 +3,7 @@
 Este arquivo é lido automaticamente no começo de toda conversa sobre o projeto. Ele diz o que é a Órbita, como
 trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seção "Manter este arquivo").
 
-Última atualização: 05/12/2026 (PLAN-012 em andamento: C0 com as correções do PLAN-011 em `21c0b29`, C1 com a migração 12 e a semente de exemplo; `origin/main` = `87e4adb`, enviado em 05/12/2026 com o OK do dono, antes `1476825`. PLAN-011, tela 12 (Revisão final) aprovada pelo dono, as 12 telas aprovadas; tela 11 em `345b5d8`; tela 10 em `3478de7`; tela 9 em `b17be9c`; tela 8 em `e83cbc0`; tela 7 em `065b91c`; tela 6 em `37537e8`; passos A e B do visual de dashboard em `9b11ccf` e `3be55ef`; tela 5 em `d274fe1`; telas 1 a 4 em `e561782`, `0ce34f3`, `78a4c3c`, `d087512`; C0 em `9f4fed8`).
+Última atualização: 07/12/2026 (PLAN-012 em andamento: C0 a C4 (Clientes) prontos e aprovados pelo dono no navegador (P1, 07/12/2026); `origin/main` = `44266ac`, enviado em 07/12/2026 com o OK do dono, antes `87e4adb`; a seguir C5 (Reembolsos). PLAN-011, tela 12 (Revisão final) aprovada pelo dono, as 12 telas aprovadas; tela 11 em `345b5d8`; tela 10 em `3478de7`; tela 9 em `b17be9c`; tela 8 em `e83cbc0`; tela 7 em `065b91c`; tela 6 em `37537e8`; passos A e B do visual de dashboard em `9b11ccf` e `3be55ef`; tela 5 em `d274fe1`; telas 1 a 4 em `e561782`, `0ce34f3`, `78a4c3c`, `d087512`; C0 em `9f4fed8`).
 
 ---
 
@@ -148,7 +148,7 @@ O plano Demo aparece ao lado de Bronze/Prata/Ouro só com `PUBLIC_DEMO_HABILITAD
 pública emite credencial (depende do OAuth). Para ligar o Demo: `DEMO_HABILITADO=true` e `ANTIABUSO_CHAVE` (≥ 32
 caracteres) no `api/.env`, feitos pelo dono. Falta: telas do Portal lendo a API (a revisão REVIEW-015 e a revisão final já fecharam o PLAN-009).
 
-**Próximo passo (06/12/2026):** (0) **PLAN-012** em andamento (Clientes + Reembolsos reais, ligação à API da equipe): C0 a C3 commitados (`21c0b29`, `1f71d73`, `df1ab1d`, `351e5e6`), C4 (tela Clientes no modo real) pronto; a seguir o **ponto P1** (o dono abre Clientes real com a semente nas portas 4322/4323 e autoriza o push), depois C5 a C8 (Reembolsos). Teste do modo real: `npm run test:equipe-real`. (1) **PLAN-011** (concluído, TV em `audit/evidence/pytest/20261205-201900-plan011-tv-suite`: 1601 = 1600 passando + 1 xfail; corridas, 42, em `…/20261205-202439-plan011-tv-corridas`), telas da equipe com dados de exemplo: C0 feito, tela 1
+**Próximo passo (06/12/2026):** (0) **PLAN-012** em andamento (Clientes + Reembolsos reais, ligação à API da equipe): C0 a C4 commitados e enviados (`21c0b29`, `1f71d73`, `df1ab1d`, `351e5e6`, `880d409`; documentação `44266ac`); **ponto P1 feito** (o dono testou Clientes real no navegador e aprovou sem ajustes em 07/12/2026); a seguir C5 a C8 (Reembolsos) e o ponto P2. Teste do modo real: `npm run test:equipe-real`. (1) **PLAN-011** (concluído, TV em `audit/evidence/pytest/20261205-201900-plan011-tv-suite`: 1601 = 1600 passando + 1 xfail; corridas, 42, em `…/20261205-202439-plan011-tv-corridas`), telas da equipe com dados de exemplo: C0 feito, tela 1
 (Componentes) aprovada pelo dono (cores opção A, D-11; densidade única; sem ferramenta nova de acessibilidade); tela 2
 (Moldura) aprovada (área Admin em `/equipe/admin/*`, "Ver como" por `?como=` conferido no servidor); tela 3
 (Entrar, só o exemplo; erro único sempre no passo 2), tela 4 (Início do suporte; total de online não mostrado) e tela 5 (Chamados) aprovadas;

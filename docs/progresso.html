@@ -191,7 +191,7 @@ details.more ul b { color: var(--ink); font-weight: 600 }
     <svg viewBox="6 14 88 72" role="img" aria-label="Símbolo da Órbita"><g transform="rotate(-28 50 50)"><ellipse cx="50" cy="50" rx="43" ry="28" fill="none" stroke="var(--brand)" stroke-width="2.6"/><ellipse cx="50" cy="50" rx="27" ry="17" fill="none" stroke="var(--brand)" stroke-width="2.6"/><circle cx="23" cy="50" r="3.4" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><circle cx="77" cy="50" r="3.4" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/><circle cx="93" cy="50" r="3.4" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/></g><circle cx="57.2" cy="50" r="4.4" fill="var(--brand)"/><circle cx="46.4" cy="56.236" r="4.4" fill="var(--brand)"/><circle cx="46.4" cy="43.764" r="4.4" fill="var(--brand)"/><circle cx="53.6" cy="56.236" r="4.4" fill="var(--nucleus)"/><circle cx="42.8" cy="50" r="4.4" fill="var(--nucleus)"/><circle cx="53.6" cy="43.764" r="4.4" fill="var(--nucleus)"/><circle cx="50" cy="50" r="4.4" fill="var(--nucleus)"/></svg>
     <div>
       <p class="name">Progresso do site</p>
-      <p class="meta">Órbita · <span id="updated">atualizado em 06/12/2026</span></p>
+      <p class="meta">Órbita · <span id="updated">atualizado em 07/12/2026</span></p>
     </div>
     <span class="spacer"></span>
     <span class="live" id="live"><i></i><span>Conectando</span></span>
@@ -215,11 +215,11 @@ details.more ul b { color: var(--ink); font-weight: 600 }
   <section class="sec" aria-labelledby="ft-t">
     <div class="sec-head">
       <h2 id="ft-t">O que falta</h2>
-      <p class="note">Atualizado em 06/12/2026, depois do commit 880d409 (C4 do PLAN-012).</p>
+      <p class="note">Atualizado em 07/12/2026, depois do seu teste de Clientes (P1) e do envio ao GitHub (87e4adb..44266ac).</p>
     </div>
     <div class="faltam">
       <article><h3><span>1</span>Código</h3><ul>
-        <li>Área da equipe, PLAN-012 (cerca de 45%): seu teste da tela Clientes (P1), depois Reembolsos reais (C5 a C7), seu teste P2 e a verificação final do ARES.</li>
+        <li>Área da equipe, PLAN-012 (cerca de 45%): Clientes testada e aprovada por você (P1, 07/12/2026); falta Reembolsos reais (C5 a C7), seu teste P2 e a verificação final do ARES.</li>
         <li>Ligar as outras telas da equipe (Início, Chamados, Painel, Equipe, Auditoria, Segurança), o convite de membros e a troca de senha da equipe.</li>
         <li>Animação de explosão do átomo, que toca uma vez na confirmação do pagamento, com versão para movimento reduzido e botão Pular.</li></ul></article>
       <article><h3><span>2</span>Depende do CNPJ e de contas externas</h3><ul>
@@ -289,7 +289,6 @@ details.more ul b { color: var(--ink); font-weight: 600 }
     <section class="sec" aria-labelledby="nx-t">
       <h2 id="nx-t" style="font-size:1.75rem">Próximos passos</h2>
       <ol class="steps">
-        <li>Testar a tela Clientes com dados reais (ponto P1 do PLAN-012, roteiro em <code>audit/evidence/api-tests/plan012/20261206-2310-manual-clientes.md</code>) e autorizar o envio de C0 a C4 para o GitHub.</li>
         <li>Reembolsos com dados reais: fila, decisão com estorno pelo Asaas simulado e tela (C5 a C7), e o seu teste P2.</li>
         <li>Verificação final do PLAN-012: testes, Semgrep e CodeQL, dependências, teste de invasão local e revisão 3x.</li>
         <li>Ligar as outras telas da equipe, o convite de membros e a troca de senha (Fases 2 e 3).</li>
@@ -325,7 +324,8 @@ details.more ul b { color: var(--ink); font-weight: 600 }
   <section class="sec" aria-labelledby="hs-t">
     <h2 id="hs-t" style="font-size:1.75rem">Histórico</h2>
     <ol class="timeline">
-      <li><span class="d">06/12/2026</span><span class="t">Clientes com dados reais</span><span class="x">PLAN-012, etapas C0 a C4: migração 12, limites de uso, API de Clientes com auditoria de leitura e a tela Clientes ligada à API. Commits locais 21c0b29 a 880d409, ainda não enviados; espera o seu teste (P1).</span></li>
+      <li><span class="d">07/12/2026</span><span class="t">Clientes aprovada e enviada</span><span class="x">Você testou a tela Clientes no navegador e aprovou sem ajustes (P1). C0 a C4 e a documentação foram enviados ao GitHub (87e4adb..44266ac).</span></li>
+      <li><span class="d">06/12/2026</span><span class="t">Clientes com dados reais</span><span class="x">PLAN-012, etapas C0 a C4: migração 12, limites de uso, API de Clientes com auditoria de leitura e a tela Clientes ligada à API (commits 21c0b29 a 880d409).</span></li>
       <li><span class="d">05/12/2026</span><span class="t">Telas da equipe com dados de exemplo</span><span class="x">PLAN-011: moldura, Início, Chamados, Clientes, Reembolsos, Painel, Equipe, Auditoria, Segurança e celular, só no desenvolvimento. Commit 87e4adb.</span></li>
       <li><span class="d">04/12/2026</span><span class="t">Login da equipe</span><span class="x">PLAN-010: áreas suporte. e admin., app autenticador, permissões por papel, auditoria atômica e três ciclos de correção de segurança.</span></li>
       <li><span class="d">26/11/2026</span><span class="t">Começa a fase de segurança</span><span class="x">Documento de cibersegurança (ameaças, controles, riscos, incidentes e testes). Incidente da API travada por ReDoS corrigido. Próximos: assinatura em dobro (S18), revisão da assinatura com o Asaas (item 37) e os riscos S3 a S9. Telas do suporte e da administração documentadas para começar também.</span></li>

@@ -139,7 +139,7 @@ td:first-child{font-weight:700;white-space:nowrap}
 
 <div class="shell">
   <nav class="toc" aria-label="Seções">
-    <div class="brand">Órbita<small>Guia de uso · planos Bronze, Prata e Ouro · atualizado em 06/12/2026</small></div>
+    <div class="brand">Órbita<small>Guia de uso · planos Bronze, Prata e Ouro · atualizado em 07/12/2026</small></div>
     <a href="#plan012">PLAN-012: etapas</a>
     <a href="#rodar">Como rodar</a>
     <a href="#jornada">Jornada do assinante</a>
@@ -158,13 +158,13 @@ td:first-child{font-weight:700;white-space:nowrap}
 
     <section id="plan012">
       <h2>PLAN-012: todas as etapas</h2>
-      <p class="lede">Ligação real das telas Clientes e Reembolsos da área da equipe (run ARES-2026-003, aprovado em 05/12/2026). A parte de Clientes está pronta e espera o seu teste no navegador (ponto P1). A parte de Reembolsos, que mexe com dinheiro, ainda não começou.</p>
+      <p class="lede">Ligação real das telas Clientes e Reembolsos da área da equipe (run ARES-2026-003, aprovado em 05/12/2026). A parte de Clientes está pronta e foi aprovada no seu teste no navegador (ponto P1, 07/12/2026). A parte de Reembolsos, que mexe com dinheiro, é a próxima.</p>
       <div class="p12-sum">
         <div class="p12-bar" aria-hidden="true" data-p12-bar></div>
         <p class="p12-leg" data-p12-leg></p>
         <p style="font-size:.9rem;color:var(--mute)">A porcentagem é uma estimativa pelo tamanho do trabalho de cada etapa, não pelo número de etapas. Os pontos de parada (P1, P2) e as conferências (R0, T-SK, K, REC) não têm peso.</p>
       </div>
-      <p class="note"><b>Onde estamos (06/12/2026).</b> C0 a C4 estão commitados <b>só no seu computador</b> (<code>main</code> 5 commits à frente de <code>origin/main</code> <code>87e4adb</code>). O envio para o GitHub fica para depois do seu teste P1, com o seu OK. Limite conhecido: ainda não há convite de membros, então no navegador só dá para entrar como Admin; Suporte e Financeiro estão cobertos pelos testes automáticos.</p>
+      <p class="note"><b>Onde estamos (07/12/2026).</b> C0 a C4 e a documentação (<code>44266ac</code>) foram enviados ao GitHub com o seu OK (<code>origin/main</code> passou de <code>87e4adb</code> para <code>44266ac</code>). Você testou Clientes no navegador e aprovou sem ajustes (P1). A seguir vem o C5. Limite conhecido: ainda não há convite de membros, então no navegador só dá para entrar como Admin; Suporte e Financeiro estão cobertos pelos testes automáticos.</p>
       <div class="filters" role="group" aria-label="Filtrar etapas" data-p12-filters></div>
       <div class="p12-list p12" data-p12-list aria-live="polite"></div>
       <h3>Decisões suas que valem para o PLAN-012</h3>
@@ -660,7 +660,7 @@ const p12=[
  {g:'Clientes',id:'C2',t:'Permissão, limites e erro do Asaas',s:'feito',p:7,c:'df1ab1d',o:'Permissão ver_reembolsos (Financeiro e Admin, no suporte.). Tetos por pessoa: 60 buscas e 120 fichas em 10 min, 10 documentos inteiros e 20 decisões por hora (acima disso, 429). Erro do Asaas num estorno separado em "falha certa" e "não confirmado".',e:P12_EV+'20261206-1410-rt-c2.md',v:'pytest tests/test_equipe_limites_plan012.py tests/test_asaas_cliente_ambiguo.py'},
  {g:'Clientes',id:'C3',t:'API de Clientes',s:'feito',p:12,c:'351e5e6',o:'Busca pelo e-mail ou id exatos, ficha só com o que cada papel vê, documento inteiro só para o Admin no admin. (senha de novo, motivo, 10 por hora) e encerrar sessões com motivo. Toda leitura e toda negativa ficam na auditoria. API: 2048 testes (2046 passaram, 1 falha esperada QA-061, 1 pulado de propósito); corridas: 48.',e:P12_EV+'20261206-1845-rt-c3.md',v:'pytest tests/test_equipe_clientes.py tests/test_equipe_clientes_contrato.py'},
  {g:'Clientes',id:'C4',t:'Tela Clientes com dados reais',s:'feito',p:13,c:'880d409',o:'Com PUBLIC_EQUIPE_API_URL, a tela Clientes usa a API: o e-mail nunca vai para a barra de endereço, a ficha segue o papel, o documento some em 60 s, e o menu mostra só o que o papel pode usar. Site 496, equipe 121, equipe-real 20, build e servidor 48, todos verdes.',e:P12_EV+'20261206-2305-rt-c4.md',v:'npm run test:equipe-real'},
- {g:'Clientes',id:'P1',t:'Seu teste de Clientes no navegador',s:'andamento',p:null,o:'Você segue o roteiro (semente de exemplo, primeiro Admin, portas 4322 e 4323) e diz se aprova, se quer ajustes e se autoriza enviar C0 a C4 para o GitHub.',e:P12_EV+'20261206-2310-manual-clientes.md',v:'Preencher a seção "Resultado" do roteiro com você'},
+ {g:'Clientes',id:'P1',t:'Seu teste de Clientes no navegador',s:'feito',p:null,c:'enviado: 87e4adb..44266ac',o:'Você seguiu o roteiro (semente de exemplo, primeiro Admin, portas 4322 e 4323) e aprovou sem ajustes em 07/12/2026 ("Clientes funcionou"). C0 a C4 e a documentação foram enviados ao GitHub com o seu OK.',e:P12_EV+'20261206-2310-manual-clientes.md',v:'audit/evidence/git/plan012-push.txt'},
  {g:'Reembolsos',id:'C5',t:'API de Reembolsos: fila e detalhe',s:'falta',p:9,o:'Fila com cursor, detalhe do pedido (o valor pago só ao abrir, D-02) e auditoria de leitura. Só Financeiro e Admin no suporte.'},
  {g:'Reembolsos',id:'C6',t:'API de Reembolsos: decisão',s:'falta',p:17,o:'Aprovar ou recusar com motivo e senha de novo; chave contra pedido repetido; intenção gravada antes de chamar o Asaas; estorno; "não confirmado" conferido pela reconciliação (rotina a cada 2 min e webhook); corridas 3 vezes sem estorno em dobro. É a etapa mais delicada.'},
  {g:'Reembolsos',id:'C7',t:'Tela Reembolsos com dados reais',s:'falta',p:12,o:'Fila e detalhe pela API, diálogos de aprovar e recusar com chave própria, aviso "não confirmado" e o botão "Conferir de novo" (D-03).'},
@@ -684,7 +684,7 @@ const p12dec=[
  'D-05: o que o banco ainda não guarda aparece omitido ou como "Ainda não ligado"; o modo de exemplo não muda.',
  'Erro do Asaas num estorno (06/12/2026): 5xx e 408, 409, 423, 425 e 429 viram "não confirmado", nunca falha certa, para ninguém estornar duas vezes.',
  'Encerrar sessões fica sem limite de uso por enquanto (ficha ARES-QA-098, em observação).',
- 'Commits locais a cada etapa, com o seu OK; o envio para o GitHub só no ponto P1.',
+ 'Commits locais a cada etapa, com o seu OK; o envio para o GitHub só no ponto P1 (feito em 07/12/2026: 87e4adb..44266ac).',
  'Perguntas Q-01 a Q-14 do plano: valem as respostas recomendadas.'
 ];
 const p12desv=[
@@ -701,7 +701,7 @@ function renderP12(){
   const bar=$('[data-p12-bar]');bar.innerHTML='';
   [['f',f],['a',a]].forEach(([k,v])=>{if(!v)return;const i=document.createElement('i');i.className=k;i.style.width=v+'%';bar.append(i)});
   const leg=$('[data-p12-leg]');leg.innerHTML='';
-  [[f+'%','feito'],[p12.filter(x=>x.s==='andamento').length+' etapa','com você agora (P1)'],[r+'%','falta']].forEach(([n,t])=>{const s=document.createElement('span');const b=document.createElement('b');b.textContent=n;s.append(b,' '+t);leg.append(s)});
+  [[f+'%','feito'],...(a?[[a+'%','em andamento']]:[]),[r+'%','falta']].forEach(([n,t])=>{const s=document.createElement('span');const b=document.createElement('b');b.textContent=n;s.append(b,' '+t);leg.append(s)});
   const fl=$('[data-p12-filters]');fl.innerHTML='';
   [['todas','Todas'],['feito','Feitas'],['andamento','Em andamento'],['falta','Faltam']].forEach(([k,n])=>{const b=document.createElement('button');b.className='btn'+(k===p12f?' main':'');b.setAttribute('aria-pressed',k===p12f);
     const c=k==='todas'?p12.length:p12.filter(x=>x.s===k).length;b.textContent=`${n} (${c})`;b.onclick=()=>{p12f=k;store.set('guia-p12',k);renderP12()};fl.append(b)});
@@ -719,7 +719,7 @@ function renderP12(){
     const dl=document.createElement('dl');
     const lin=(k,v,mono)=>{if(!v)return;const dt=document.createElement('dt');dt.textContent=k;const dd=document.createElement('dd');if(mono){const c=document.createElement('code');c.textContent=v;dd.append(c)}else dd.textContent=v;dl.append(dt,dd)};
     lin('O que é',x.o);lin('Commit',x.c,1);lin('Evidência',x.e,1);lin('Para conferir',x.v,1);
-    if(x.s==='falta'&&!x.e)lin('Situação','Ainda não começou. Depende da etapa anterior'+(x.id==='C5'?' e do seu teste P1.':'.'));
+    if(x.s==='falta'&&!x.e)lin('Situação','Ainda não começou. Depende da etapa anterior'+'.');
     d.append(dl);box.append(d)});
   const dec=$('[data-p12-dec]');dec.innerHTML='';p12dec.forEach(t=>{const li=document.createElement('li');li.textContent=t;dec.append(li)});
   const dv=$('[data-p12-desv]');dv.innerHTML='';p12desv.forEach(t=>{const li=document.createElement('li');li.textContent=t;dv.append(li)});
