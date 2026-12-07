@@ -184,7 +184,7 @@ pedido e a API da equipe em processo separado (`api/app/equipe/`).
 | `docs/backend-e-seguranca.md` | Rotas da API e riscos S1 a S18 |
 | `docs/design-orbita.md` | Hábitos e costumes de design da Órbita (cores, texto, botões, formulários, pop-ups, movimento) para todo design novo |
 | `docs/suporte.md`, `docs/admin.md`, `docs/suporte-e-admin.md` | Planos do suporte e da administração (o login da equipe está na seção 9 do `admin.md`) |
-| `docs/decisoes-admin-suporte.md` | Decisões do dono sobre o admin e o suporte (D-01 a D-08, DN-01 a DN-14) e o que já foi feito de cada uma |
+| `docs/decisoes-admin-suporte.md` | Decisões do dono sobre o admin e o suporte (D-01 a D-08, DN-01 a DN-14) e o que já foi feito de cada uma; seção 6: respostas do dono ao Mapa de Design da Equipe (MD-1 a MD-22), base obrigatória de todo plano novo da equipe |
 | `docs/historia-entrevista.md` | Roteiro da entrevista da página "Nossa história": uma pergunta por texto não revisado, autorizações e fontes |
 | `docs/revisao-oficial.md` | Pedidos de revisão dos textos do site: o que mudou e o que fica para rever depois |
 | `docs/revisao-juridica.docx` | Word para o advogado: Termos, Privacidade, Reembolso na íntegra, frases com efeito jurídico, decisões e exemplos |

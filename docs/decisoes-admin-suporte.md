@@ -6,6 +6,7 @@ desenho do PLAN-010 (tarefa F0-T8). Este arquivo é a lista única: os outros do
 apontam para cá.
 
 **Como ler.** Cada linha diz o que a decisão significa na prática e **onde ela entra** (código da tarefa do plano).
+**Atualizado em 07/12/2026:** seção 6 com as respostas do dono ao Mapa de Design da Equipe (MD-1 a MD-22).
 **Atualizado em 04/12/2026 (remediação do PLAN-010, ciclo 1):** DN-09, D-07 e DN-10 reescritas (ver 3.1).
 **Atualizado em 03/12/2026 (commit `1476825`):** a Fase 0 e a Fase 1 do PLAN-010 estão no código, e cada linha traz, na
 coluna "Situação", o que foi feito e em qual commit; o que é da Fase 2 ou 3 continua planejado. O que foi feito
@@ -130,3 +131,37 @@ Estes atos cabem ao dono pelas regras do ARES. O assistente não os executa nem 
 - Domínio definitivo, hospedagem e SMTP de produção; topologia final dos hosts da API e das telas da equipe.
 - Quais números o Suporte vê fora do Painel (o Painel inteiro é só do Admin).
 - DN-14, até antes da produção.
+- MD-15 (a que sistema "DT" se refere), antes do PLAN-014.
+
+## 6. Respostas do dono ao Mapa de Design da Equipe (MD-1 a MD-22)
+
+Fonte: artefato "Mapa de Design da Equipe", aba "Decisões do dono", respostas salvas pelo dono em **02/12/2026** e
+lidas em 07/12/2026; cópia literal em `audit/reports/RESPOSTAS-decisoes-design-equipe.md` (fora do projeto, na pasta do
+ARES). O prefixo **MD** evita confusão com D-01 a D-11 acima, que são outra numeração. **Todo plano novo da equipe
+(PLAN-013 em diante) parte destas respostas.** Onde uma resposta muda algo já construído ou aprovado, a mudança só entra
+por um plano novo aprovado pelo dono (o PLAN-012 está travado).
+
+| # | Pergunta | Resposta do dono (resumo) | Situação hoje | Para onde vai |
+|---|---|---|---|---|
+| MD-1 | Ações perigosas no `suporte.` ou só no `admin.` | Automatizar o que der; a pessoa só confere. | Compatível com D-01 e D-02: a rotina aprova por prazo os pedidos comuns; a separação de áreas fica. | Sem mudança. |
+| MD-2 | Quem vê o quê | Suporte vê nome, e-mail e ID, **sem** dados pessoais nem de pagamento, mas vê a **situação de quitação** (data de pagamento da fatura, pendência, em dia, suspensa). Financeiro vê tudo da assinatura. Admin vê tudo. | **Conflita com o C3 do PLAN-012** (já aprovado no P1): o Suporte recebe o documento mascarado e não recebe nada da assinatura nem das faturas. | **Decidido em 07/12/2026:** plano curto logo depois do PLAN-012, só para a matriz (`servicos/permissoes.py`) e a ficha do Suporte: sai o documento mascarado, entra a situação de quitação sem valor, QR, linha digitável nem link de pagamento. |
+| MD-3 | Reembolso parado em revisão manual | Prazo do reembolso **não é definido agora** (depende da forma de pagamento e dos bancos). **Lembrete diário** à equipe responsável e aos Admins dos pedidos abertos há mais de 2 dias. | D-03 continua (revisão manual nunca é aprovada sozinha). O "até 2 dias úteis" da D-03 deixa de ser prazo fixo. O lembrete não existe. | Lembrete diário: plano próprio depois do PLAN-012 (rotina + e-mail, horário da MD-17). |
+| MD-4 | Recusar por uso dentro dos 7 dias | **Não recusa por uso.** Quem pediu reembolso depois de **mais de 4 dias de uso** fica com o CPF bloqueado para assinar de novo pelo site; ao tentar, vê "ocorreu um erro, entre em contato pelo e-mail X". | Confirma D-04 (sem motivo "uso"). O bloqueio de CPF não existe. | Plano próprio na API do cliente (Checkout). E-mail da mensagem: **suporte@orbitafiscal.com.br** (decidido em 07/12/2026; provisório até comprar o domínio). Vale passar pelo jurídico junto com a D-04. |
+| MD-5 | Auditar toda leitura | Sim, tudo registrado. | Feito (D-05; leituras do C3 e do C5 auditadas). | Sem mudança. |
+| MD-6 | Troca para plano mais caro no meio do mês | Sem resposta. | D-06 continua em aberto; sem botão "trocar plano". | Em aberto. |
+| MD-7 | Chave física e IPs do `admin.` | Sem resposta no artefato. | Coberta pela D-07 (03/12/2026). | Sem mudança. |
+| MD-8 | Motivo no corpo ou em `X-Motivo` | Sem resposta no artefato. | Coberta pela D-08 (03/12/2026). | Sem mudança. |
+| MD-9 | Suspender conta cancela a cobrança no Asaas? | Sem resposta. | Não construído. | PLAN-013 (suspender): perguntar ao dono antes; padrão do documento: não cancelar sozinho. |
+| MD-10 | Aprovar pelo celular, recusar só no computador | **Tudo no computador.** | O PLAN-012 tem o padrão "recusar só no computador" (só visual; o servidor não confere o aparelho). | **Decidido em 07/12/2026:** aplicar no C7 do PLAN-012, registrado como desvio do plano. No celular, a tela de Reembolsos mostra fila e detalhe sem Aprovar nem Recusar, com o aviso "Decida no computador". Continua só visual (o servidor não confere o aparelho). |
+| MD-11 | Três cores novas de aviso | Aprovado. | Feito no escopo da equipe (D-11). A promoção ao design system fica pendente. | Promoção: decisão futura. |
+| MD-12 | Suporte vê quantas pessoas estão online | Pode ver os online. | **Conflita com o padrão do PLAN-011** (total não mostrado no Início do Suporte). | Início real do Suporte (PLAN-014). **Decidido em 07/12/2026:** o Suporte vê **só o total**; a lista com nomes continua só do Admin. |
+| MD-13 | Números do Painel | Primeira versão com **"-"** onde ainda não há dado; a ligação com tabelas e APIs vem depois. | O exemplo do PLAN-011 mostra "a definir". | PLAN-015 (Painel real): "-" no lugar de "a definir". |
+| MD-14 | Oferta de retenção | **Sem oferta.** O cliente só confirma que quer cancelar. | Feito: o Portal não tem oferta, e a equipe não tem "Fazer oferta". | Sem mudança. |
+| MD-15 | Situações dos chamados | "Similar ao do DT". | Não construído. | PLAN-014 (Chamados). **A decidir:** a que sistema "DT" se refere. |
+| MD-16 | Pedido LGPD "quem acessou meus dados" | Já está nos termos de privacidade. | Texto legal existente (rascunho, revisão jurídica pendente). | Sem tela nova. |
+| MD-17 | Horário e fuso | America/Sao_Paulo, 9h às 18h em dias úteis, ajustável. | As telas usam o fuso de São Paulo; a rotina de prazo usa a data do servidor (ARES-QA-100). | Lembretes e alertas novos (MD-3) seguem esse horário; a QA-100 é resolvida no plano de produção (PLAN-016). |
+| MD-18 | Versão das rotas e endereços | Fazer como achar melhor; ajustar depois. | Feito: `/equipe/v1` (DN-08). Endereços definitivos com a hospedagem. | PLAN-016. |
+| MD-19 | Entrada de e-mail (IMAP ou webhook) e envio em produção | Decidir depois do e-mail organizacional. | Em aberto. | PLAN-014 (Chamados) espera essa decisão. |
+| MD-20 | Senhas vazadas: lista local ou consulta externa | Lista local **e** exigir letra maiúscula, número e símbolo. | A lista local existe (DN-06). A exigência de maiúscula, número e símbolo **não existe** (`validar_senha_nova` só confere tamanho, e-mail, nome e lista). | PLAN-013, junto com a troca de senha da equipe (QA-083). Vale para senha nova; senhas já criadas continuam até a troca. |
+| MD-21 | Clientes e Reembolsos antes de Chamados | Sim. | Feito: é o PLAN-012. | Sem mudança. |
+| MD-22 | Quem confere a revisão manual até a tela existir | Não se aplica: a revisão manual **não vai ao ar antes da tela de Reembolsos**. | Coerente com o PLAN-012: as telas reais só saem do desenvolvimento no PLAN-016. | PLAN-016: a revisão manual e a tela de Reembolsos vão ao ar juntas. |
