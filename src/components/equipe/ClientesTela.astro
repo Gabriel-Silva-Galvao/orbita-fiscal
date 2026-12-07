@@ -16,6 +16,7 @@ import CartaoCliente from './CartaoCliente.astro';
 import DialogoMotivo from './DialogoMotivo.astro';
 import DialogoReauth from './DialogoReauth.astro';
 import DialogoApagar from './DialogoApagar.astro';
+import ClientesReal from './ClientesReal.astro';
 import Estado from './Estado.astro';
 import SoPara from './SoPara.astro';
 import { hrefSeguro } from '../../scripts/equipe/href-seguro';
@@ -47,6 +48,9 @@ interface Props {
 }
 const { area, caminho, q, caso } = Astro.props;
 const visao = visaoDe((Astro.locals as Record<string, unknown>).visaoEquipe);
+// PLAN-012 C4: com sessão real a tela é desenhada no navegador pela API (`ClientesReal`). Falha fechada: só o exemplo desenha dado de exemplo
+// quando a moldura disse `eqReal === false`.
+const real = (Astro.locals as Record<string, unknown>).eqReal !== false;
 
 // Só o arquivo da visão é carregado (os outros nem entram no módulo). A área Admin só lê o seu para a visão `admin`.
 const arquivosSuporte = import.meta.glob('../../equipe/dados/area-suporte/*/clientes.json', { import: 'default' });
@@ -54,8 +58,10 @@ const arquivosAdmin = import.meta.glob('../../equipe/dados/area-admin/admin/clie
 const carregar = area === 'admin'
   ? (visao === 'admin' ? arquivosAdmin['../../equipe/dados/area-admin/admin/clientes.json'] : undefined)
   : arquivosSuporte[`../../equipe/dados/area-suporte/${visao}/clientes.json`];
-if (!carregar) throw new Error('Sem dados de clientes para esta visão.');
-const dados = (await (carregar as () => Promise<Dados>)()) as Dados;
+if (!real && !carregar) throw new Error('Sem dados de clientes para esta visão.');
+const dados: Dados = real
+  ? { textos: { busca: { rotulo: '', dica: '', nada: { titulo: '', texto: '' } }, casos: { titulo: '', texto: '' }, leitura: '', naoAparece: '' }, clientes: [] }
+  : ((await (carregar as () => Promise<Dados>)()) as Dados);
 
 const pilulas: Record<string, PilulaFicha> = {
   ...Object.fromEntries(vocabulario.vocabulario.flatMap((v) => v.itens).map((i) => [i.chave, i])),
@@ -73,6 +79,8 @@ const acoesComDialogo = escolhido ? escolhido.acoes.filter((a) => a.tipo !== 'to
 const destinoFora = dados.foraDaArea ? hrefSeguro(dados.foraDaArea.href) : null;
 ---
 
+{real ? <ClientesReal area={area} caminho={caminho} /> : (
+<>
 <section class="eq-bloco" aria-labelledby="cl-busca-t">
   <h2 id="cl-busca-t">Buscar cliente</h2>
   <form class="eq-cl-busca" role="search" aria-label="Buscar cliente nesta tela" method="get" action={caminho}>
@@ -162,6 +170,8 @@ const destinoFora = dados.foraDaArea ? hrefSeguro(dados.foraDaArea.href) : null;
 ))}
 {escolhido && acoesComDialogo.some((a) => a.reauth || a.id === 'documento') && (
   <DialogoReauth id="cl-reauth" titulo="Confirme que é você" validade="Vale 5 min" codigoDeExemplo="123456" resultadoSolto="Reautenticado por 5 min (exemplo). Fica na auditoria." />
+)}
+</>
 )}
 
 <script>

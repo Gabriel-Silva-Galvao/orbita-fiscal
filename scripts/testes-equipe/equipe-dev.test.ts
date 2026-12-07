@@ -236,8 +236,13 @@ test('recorte no servidor dentro da página: faturas só para financeiro e admin
   const adm = await html('/equipe/clientes?como=admin');
   assert.ok(!sup.includes('Assinatura e faturas') && !sup.includes('Forma de pagamento'));
   assert.ok(fin.includes('Assinatura e faturas') && adm.includes('Assinatura e faturas'));
-  assert.ok(!sup.includes('Suspender conta') && !fin.includes('Suspender conta') && adm.includes('Suspender conta'));
-  assert.ok(!sup.includes('Mostrar inteiro') && adm.includes('Mostrar inteiro'));
+  // PLAN-012 Q-13(a): suspender e mostrar o documento inteiro são da área Admin; o teste confere a tela dela, não o aviso da área Suporte.
+  const admArea = await html('/equipe/admin/clientes?como=admin');
+  assert.ok(!sup.includes('Suspender conta') && !fin.includes('Suspender conta'));
+  // C4-4: o botão confere pelo atributo da ação, que o texto do aviso "ficam na área Admin" não consegue imitar.
+  assert.ok(ACAO_BOTOES(admArea).includes('suspender') && ACAO_BOTOES(admArea).includes('documento'));
+  for (const h of [sup, fin, adm]) assert.ok(!ACAO_BOTOES(h).some((a) => ['suspender', 'documento', 'apagar'].includes(a)) && !h.includes('Mostrar documento inteiro'), 'ação do Admin na área Suporte');
+  assert.ok(!sup.includes('Mostrar inteiro') && admArea.includes('Mostrar documento inteiro'));
   assert.ok(!/data-so=/.test(sup + fin + adm), 'recorte por atributo no navegador');
   // PLAN-011 §7: o número de perguntas do plugin não sai na área Suporte para nenhuma visão.
   for (const h of [sup, fin, adm]) assert.ok(!/<dt[^>]*>Perguntas<\/dt>/.test(h), 'perguntas do plugin na área Suporte');

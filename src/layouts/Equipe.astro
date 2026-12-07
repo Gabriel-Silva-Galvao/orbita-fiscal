@@ -65,18 +65,25 @@ const estadoDaTela = real ? 'normal' : daLista(Astro.url.searchParams.get('estad
 const caminho = Astro.url.pathname;
 const rota = rotaDe(caminho);
 const area: Area = rota?.area ?? 'suporte';
-const pode = podeAbrir(rota?.papeis, visao);
+// PLAN-012 C4 (Q-12): as telas 6 e 7 ligadas à API. Com sessão real o servidor das páginas não sabe o papel; quem decide é a API e, no
+// navegador, a lista `acoes` do `/eu` (cada tela mostra "sem permissão" quando falta). As outras telas seguem como estavam.
+const TELAS_REAIS = new Set(['clientes', 'admin-clientes']);
+const telaReal = real && !!rota?.menu && TELAS_REAIS.has(rota.menu.id);
+const pode = telaReal || podeAbrir(rota?.papeis, visao);
 
 // Dados de exemplo da visão: só o JSON da visão pedida é carregado.
 const arquivosVisao = import.meta.glob('../equipe/dados/visoes/*.json', { import: 'default' });
 const carregarVisao = arquivosVisao[`../equipe/dados/visoes/${visao}.json`] as () => Promise<{ papel: string; pessoa: string }>;
 const dadosVisao = await carregarVisao();
 
-let itens = itensDoMenu(ROTAS_EQUIPE, area, visao);
+// Sessão real: o menu e a barra nascem com TODOS os itens da área, escondidos, e abrem pelas `acoes` do `/eu` (`menu-real.ts`).
+const visaoMenu = real ? 'admin' : visao;
+const semVisao = <T extends { href: string; padrao: string }>(l: T[]): T[] => (real ? l.map((i) => ({ ...i, href: i.padrao })) : l);
+let itens = semVisao(itensDoMenu(ROTAS_EQUIPE, area, visaoMenu));
 let areaDoMenu: Area = area;
 if (itens.length === 0) {
   // Visão sem nenhuma tela nesta área (ex.: suporte numa página de admin): mostra o menu do suporte.
-  itens = itensDoMenu(ROTAS_EQUIPE, 'suporte', visao);
+  itens = semVisao(itensDoMenu(ROTAS_EQUIPE, 'suporte', visaoMenu));
   areaDoMenu = 'suporte';
 }
 const ROTULO_AREA: Record<Area, string> = { suporte: 'Suporte', admin: 'Admin' };
@@ -90,7 +97,9 @@ const outraArea =
       : { rotulo: 'Ir para a área Admin', href: comVisao('/equipe/admin/painel', visao) }
     : undefined;
 // Tela 11: barra inferior do celular (3 itens + "Mais"), por visão, só com rotas que a visão abre.
-const { barra, mais } = itensDaBarra(ROTAS_EQUIPE, visao);
+const { barra: barraBruta, mais: maisBruto } = itensDaBarra(ROTAS_EQUIPE, visaoMenu);
+const barra = semVisao(barraBruta);
+const mais = semVisao(maisBruto);
 // Abaixo de 768 px as telas Admin mostram só "Use o computador" (CSS); a tela que a visão não abre segue como está.
 const soComputador = area === 'admin' && pode;
 const avisoAdminNoSuporte = visao === 'admin' && area === 'suporte' && !!rota;
@@ -103,7 +112,7 @@ const avisoAdminNoSuporte = visao === 'admin' && area === 'suporte' && !!rota;
         <span class="eq-lado-seta" aria-hidden="true"></span><span class="sr-only">Menu lateral</span>
       </button>
       <div class="eq-logo"><Logo /><span class="eq-tag">Equipe</span></div>
-      <div id="eq-menu-lateral"><MenuLateral itens={itens} atual={rota?.menu?.id ?? ''} grupo={ROTULO_AREA[areaDoMenu]} /></div>
+      <div id="eq-menu-lateral"><MenuLateral itens={itens} atual={rota?.menu?.id ?? ''} grupo={ROTULO_AREA[areaDoMenu]} porAcao={real} /></div>
       {real ? (
         <button type="button" class="eq-sair" data-sair><Icon name="solar:logout-2-linear" size={18} /> <span>Sair</span></button>
       ) : (
@@ -122,7 +131,9 @@ const avisoAdminNoSuporte = visao === 'admin' && area === 'suporte' && !!rota;
         outraArea={outraArea}
       />
       <div class="eq-faixa" role="note">
-        {real ? (
+        {telaReal ? (
+          <p><strong>Sessão real.</strong> Esta tela mostra dados reais da API e o menu segue o seu papel. Abrir uma ficha fica na auditoria; nada é guardado no navegador.</p>
+        ) : real ? (
           <p><strong>Sessão real.</strong> O nome e o papel vêm da API. O conteúdo das telas ainda é de exemplo (visão Suporte) e nada é salvo.</p>
         ) : (
           <p><strong>Dados de exemplo.</strong> Nada é real e nada é salvo. Esta área só abre no ambiente de desenvolvimento.</p>
@@ -174,7 +185,7 @@ const avisoAdminNoSuporte = visao === 'admin' && area === 'suporte' && !!rota;
         )}
       </main>
     </div>
-    <BarraInferior barra={barra} mais={mais} atual={rota?.menu?.id ?? ''} />
+    <BarraInferior barra={barra} mais={mais} atual={rota?.menu?.id ?? ''} porAcao={real} />
     <AvisoSessao />
     <Toasts />
   </div>
@@ -182,6 +193,8 @@ const avisoAdminNoSuporte = visao === 'admin' && area === 'suporte' && !!rota;
 
 <script>
   import { baseDoAmbiente, eu, sair } from '../scripts/equipe-api';
+  import { aplicarMenuPorAcoes } from '../scripts/equipe/menu-real';
+  import { TEXTO_NADA, buscarPorTermo, hrefDoCliente, termoDeBusca } from '../scripts/equipe/clientes-real';
   import { iniciarTema } from '../scripts/equipe/tema';
   import { iniciarAvisoSessao } from '../scripts/equipe/aviso-sessao';
   import { iniciarAtalhos } from '../scripts/equipe/atalhos';
@@ -220,7 +233,28 @@ const avisoAdminNoSuporte = visao === 'admin' && area === 'suporte' && !!rota;
       document.querySelector('[data-expira]')!.textContent = `sessão expira em ${falta} min`;
       document.querySelector('[data-papel-nome]')!.textContent = NOMES[d.papel] ?? '';
       document.querySelector<HTMLElement>('[data-conteudo]')!.hidden = false;
+      // Q-12: menu e barra inferior pelas ações da sessão (nascem escondidos; sem `/eu` nada abre).
+      aplicarMenuPorAcoes(d.acoes);
     });
+    // Busca da barra de cima em modo real: POST (o e-mail nunca vai para a URL); achando, abre `?cliente=<id>`.
+    const buscaTopo = document.querySelector<HTMLFormElement>('form.eq-busca');
+    const campoTopo = document.querySelector<HTMLInputElement>('[data-eq-busca-campo]');
+    if (buscaTopo && campoTopo) {
+      buscaTopo.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const termo = termoDeBusca(campoTopo.value);
+        if (!termo) return mostrar('Digite o e-mail inteiro ou o id do cliente.');
+        const botao = buscaTopo.querySelector<HTMLButtonElement>('button[type="submit"]');
+        if (botao) botao.disabled = true;
+        const r = await buscarPorTermo(base, termo);
+        if (botao) botao.disabled = false;
+        campoTopo.value = '';
+        if (r.tipo === 'erro') return r.erro.status === 401 ? location.replace(ENTRAR) : mostrar(r.erro.mensagem);
+        if (r.tipo === 'nada') return mostrar(TEXTO_NADA.titulo);
+        const destino = hrefDoCliente(buscaTopo.getAttribute('action') ?? '', r.id);
+        if (destino) location.assign(destino);
+      });
+    }
     const bt = document.querySelector<HTMLButtonElement>('[data-sair]')!;
     bt.addEventListener('click', async () => {
       bt.disabled = true;

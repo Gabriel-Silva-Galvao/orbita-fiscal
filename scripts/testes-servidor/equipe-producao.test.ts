@@ -116,6 +116,8 @@ const MARCADORES = [
   // Passo B: interação do Admin em Início e Chamados (dados, textos e controles de exemplo) não vai para o dist/.
   'Atalhos do admin', 'Responsável pelo chamado', 'Selecionar todos os chamados visíveis', 'data-eq-lote', 'data-eq-sel', 'data-eq-linha-resp',
   'Marina Lopes', 'Período do gráfico de chamados', 'eq-cartao-link', 'Nada foi alterado de verdade',
+  // PLAN-012 C4 (modo real): marcadores de cada arquivo novo (menu, reauth, esqueleto da tela, contrato da API) não vão para o dist/.
+  'data-eq-clientes-real', 'data-eq-menu-acao', 'cr-dlg-reauth', 'Digite a senha e o código do app para continuar', '/clientes/busca', '/sessao/reautenticar',
   // Tela 6 (Clientes): página, cartão, dados por visão e o documento de exemplo (inválido) não vão para o dist/.
   'Helena Barros', 'cli_4d81a2', 'Nada encontrado para esse e-mail', 'eq-cl-busca', 'data-eq-documento', 'documentoInteiro', '123.456.789-00',
   'Teixeira Consultoria', 'Apagar a conta de', 'Mostrar documento inteiro', 'area-admin', 'eq-autorizado', 'Perguntas feitas',

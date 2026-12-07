@@ -6,14 +6,17 @@
  */
 import Icon from '../Icon.astro';
 import type { ItemDoMenu } from '../../scripts/equipe/visao';
+import { atributosPorAcao } from '../../scripts/equipe/menu-real';
 interface Props {
   itens: ItemDoMenu[];
   /** Id do item da página atual. */
   atual: string;
   /** Rótulo do grupo (a área). */
   grupo: string;
+  /** Só com sessão real (PLAN-012, Q-12): cada item nasce escondido e abre pelas ações do `/eu` (`menu-real.ts`). Sem isto, nada muda. */
+  porAcao?: boolean;
 }
-const { itens, atual, grupo } = Astro.props;
+const { itens, atual, grupo, porAcao = false } = Astro.props;
 const ATALHO: Record<string, string> = { chamados: 'chamados', clientes: 'clientes' };
 ---
 
@@ -21,7 +24,7 @@ const ATALHO: Record<string, string> = { chamados: 'chamados', clientes: 'client
   <p class="eq-grupo-t" aria-hidden="true">{grupo}</p>
   <ul>
     {itens.map((m) => (
-      <li>
+      <li {...atributosPorAcao(m.id, porAcao)}>
         <a href={m.href} aria-current={m.id === atual ? 'page' : undefined} data-eq-atalho={ATALHO[m.id]}>
           <Icon name={m.icone} size={19} />
           <span>{m.rotulo}</span>

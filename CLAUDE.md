@@ -47,9 +47,10 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
 - **Produção do site:** `npm start` (= `node servidor/iniciar.mjs`, com `HOST`/`PORT` pelo ambiente) depois de `npm run build`.
   **Nunca** iniciar por `node dist/server/entry.mjs` nem expor `npm run preview`: não passam pela guarda do servidor
   (ARES-SEC-035; ver `docs/ciberseguranca.md`, 5.1, sexta rodada). A pasta `servidor/` vai junto com o `dist/`.
-- **Testes do site:** `npm run test:site` (**442** passando no TV do PLAN-011; evidência: `audit/evidence/api-tests/plan011/20261205-201900-tv-test-site.txt`). **Testes das telas da equipe:**
-  `npm run test:equipe` (**120**, sobe o `astro dev` numa porta livre; não roda com outro `astro dev` aberto no projeto; evidência: `audit/evidence/api-tests/plan011/20261205-201901-tv-test-equipe.txt`; o build do TV está em `…/20261205-201925-tv-build.txt`). **Testes do servidor:**
-  `npm run test:servidor` (**48** passando contra `npm start`; evidência: `audit/evidence/api-tests/plan011/20261205-201929-tv-test-servidor.txt`; exige `npm run build`;
+- **Testes do site:** `npm run test:site` (**496** passando no C4 do PLAN-012; evidência: `audit/evidence/api-tests/plan012/20261206-230141-c4c-test-site.txt`). **Testes das telas da equipe:**
+  `npm run test:equipe` (**121**, sobe o `astro dev` numa porta livre; não roda com outro `astro dev` aberto no projeto; evidência: `audit/evidence/api-tests/plan012/20261206-230143-c4c-test-equipe.txt`; o build está em `…/20261206-230229-c4c-build.txt`). **Modo real das telas:**
+  `npm run test:equipe-real` (**20**, `astro dev` com uma API falsa em Node em 127.0.0.1; evidência: `…/20261206-230208-c4c-test-equipe-real.txt`). **Testes do servidor:**
+  `npm run test:servidor` (**48** passando contra `npm start`; evidência: `audit/evidence/api-tests/plan012/20261206-230233-c4c-test-servidor.txt`; exige `npm run build`;
   contra o comando antigo continuam vermelhos de propósito, 13 falhas).
 - Estilos com escopo do Astro não pegam em elementos criados por JS: use `:global()`.
 - Edições longas: script Python no scratchpad (heredoc com crase falha no bash).
@@ -147,7 +148,7 @@ O plano Demo aparece ao lado de Bronze/Prata/Ouro só com `PUBLIC_DEMO_HABILITAD
 pública emite credencial (depende do OAuth). Para ligar o Demo: `DEMO_HABILITADO=true` e `ANTIABUSO_CHAVE` (≥ 32
 caracteres) no `api/.env`, feitos pelo dono. Falta: telas do Portal lendo a API (a revisão REVIEW-015 e a revisão final já fecharam o PLAN-009).
 
-**Próximo passo (05/12/2026):** (0) **PLAN-012** em andamento (Clientes + Reembolsos reais, ligação à API da equipe); o C0 corrige o PLAN-011 (varredura da matriz por papel, URL sem esquema, `<script` sem distinguir maiúsculas, e o diálogo de reautenticação sem campo de senha no modo real). Teste do modo real: `npm run test:equipe-real`. (1) **PLAN-011** (concluído, TV em `audit/evidence/pytest/20261205-201900-plan011-tv-suite`: 1601 = 1600 passando + 1 xfail; corridas, 42, em `…/20261205-202439-plan011-tv-corridas`), telas da equipe com dados de exemplo: C0 feito, tela 1
+**Próximo passo (06/12/2026):** (0) **PLAN-012** em andamento (Clientes + Reembolsos reais, ligação à API da equipe): C0 a C3 commitados (`21c0b29`, `1f71d73`, `df1ab1d`, `351e5e6`), C4 (tela Clientes no modo real) pronto; a seguir o **ponto P1** (o dono abre Clientes real com a semente nas portas 4322/4323 e autoriza o push), depois C5 a C8 (Reembolsos). Teste do modo real: `npm run test:equipe-real`. (1) **PLAN-011** (concluído, TV em `audit/evidence/pytest/20261205-201900-plan011-tv-suite`: 1601 = 1600 passando + 1 xfail; corridas, 42, em `…/20261205-202439-plan011-tv-corridas`), telas da equipe com dados de exemplo: C0 feito, tela 1
 (Componentes) aprovada pelo dono (cores opção A, D-11; densidade única; sem ferramenta nova de acessibilidade); tela 2
 (Moldura) aprovada (área Admin em `/equipe/admin/*`, "Ver como" por `?como=` conferido no servidor); tela 3
 (Entrar, só o exemplo; erro único sempre no passo 2), tela 4 (Início do suporte; total de online não mostrado) e tela 5 (Chamados) aprovadas;

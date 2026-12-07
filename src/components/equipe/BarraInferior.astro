@@ -7,13 +7,16 @@
  */
 import Icon from '../Icon.astro';
 import type { ItemDaBarra } from '../../scripts/equipe/visao';
+import { atributosPorAcao } from '../../scripts/equipe/menu-real';
 interface Props {
   barra: ItemDaBarra[];
   mais: ItemDaBarra[];
   /** Id do item da página atual. */
   atual: string;
+  /** Só com sessão real (PLAN-012, Q-12): itens nascem escondidos e abrem pelas ações do `/eu`. Sem isto, nada muda. */
+  porAcao?: boolean;
 }
-const { barra, mais, atual } = Astro.props;
+const { barra, mais, atual, porAcao = false } = Astro.props;
 const noMais = mais.some((m) => m.id === atual);
 const rotuloDe = (m: ItemDaBarra) => (m.area === 'admin' ? `${m.rotulo} (Admin)` : m.rotulo);
 ---
@@ -21,7 +24,7 @@ const rotuloDe = (m: ItemDaBarra) => (m.area === 'admin' ? `${m.rotulo} (Admin)`
 <nav class="eq-barra-inf" aria-label="Telas principais" data-eq-barra-inf>
   <ul>
     {barra.map((m) => (
-      <li>
+      <li {...atributosPorAcao(m.id, porAcao)}>
         <a href={m.href} aria-current={m.id === atual ? 'page' : undefined} data-eq-bi-item={m.id}>
           <Icon name={m.icone} size={22} />
           <span>{m.rotulo}</span>
@@ -37,7 +40,7 @@ const rotuloDe = (m: ItemDaBarra) => (m.area === 'admin' ? `${m.rotulo} (Admin)`
         <ul class="eq-bi-painel" aria-label="Mais telas">
           {mais.length === 0 && <li class="eq-bi-vazio">Não há outras telas para o seu papel.</li>}
           {mais.map((m) => (
-            <li>
+            <li {...atributosPorAcao(m.id, porAcao)}>
               <a href={m.href} aria-current={m.id === atual ? 'page' : undefined} data-eq-bi-mais={m.id}>
                 <Icon name={m.icone} size={20} />
                 <span>{rotuloDe(m)}</span>

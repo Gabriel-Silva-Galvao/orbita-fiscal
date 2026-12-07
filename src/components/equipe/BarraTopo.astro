@@ -29,7 +29,7 @@ const { areaRotulo, destinoBusca, visao, pessoa, papel, real, outraArea } = Astr
   <form class="eq-busca" role="search" method="get" action={destinoBusca}>
     <label class="sr-only" for="eq-busca-campo">Buscar cliente por e-mail completo ou id</label>
     <Icon name="solar:magnifer-linear" size={18} />
-    <input id="eq-busca-campo" name="q" type="search" placeholder="E-mail completo ou id do cliente" autocomplete="off" maxlength="254" data-eq-busca-campo aria-keyshortcuts="/" />
+    <input id="eq-busca-campo" name={real ? undefined : 'q'} type="search" placeholder="E-mail completo ou id do cliente" autocomplete="off" maxlength="254" data-eq-busca-campo aria-keyshortcuts="/" />
     {!real && <input type="hidden" name="como" value={visao} />}
     <button type="submit" class="eq-bt">Buscar</button>
   </form>

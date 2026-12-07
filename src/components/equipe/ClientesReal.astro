@@ -1,0 +1,141 @@
+---
+/**
+ * Tela de Clientes em MODO REAL (PLAN-012, C4): só o esqueleto. Nenhum dado de exemplo e nenhum dado do cliente chega no HTML:
+ * a ficha é desenhada no navegador por `clientes-real.ts`, a partir da resposta da API da equipe (o servidor das páginas não
+ * tem o cookie da API). Aqui ficam a busca, os `<template>` que o script clona, o diálogo de motivo e a casca do diálogo de
+ * reautenticação (o campo de senha é criado por `reauth-real.ts`, nunca escrito aqui).
+ * Texto vindo da API entra só por `textContent`. Sem `set:html`, sem estilo inline.
+ */
+interface Props {
+  area: 'suporte' | 'admin';
+  /** Caminho da própria tela, sem parâmetros. */
+  caminho: string;
+}
+const { area, caminho } = Astro.props;
+const MOTIVO_MAX = 300;
+const MOTIVO_MIN = 3;
+---
+
+<div data-eq-clientes-real data-area={area} data-caminho={caminho}>
+  <section class="eq-bloco" aria-labelledby="cr-busca-t">
+    <h2 id="cr-busca-t">Buscar cliente</h2>
+    <form class="eq-cl-busca" role="search" aria-label="Buscar cliente nesta tela" data-cr="busca" novalidate>
+      <div class="eq-campo">
+        <label for="cr-busca">E-mail completo ou id do cliente</label>
+        <input id="cr-busca" data-cr="termo" type="search" autocomplete="off" maxlength="254" placeholder="nome.sobrenome@empresa.com.br ou id da conta" aria-describedby="cr-busca-dica cr-busca-msg" />
+      </div>
+      <button type="submit" class="eq-bt principal" data-cr="buscar">Buscar</button>
+    </form>
+    <p class="eq-nota" id="cr-busca-dica">Só vale o e-mail inteiro ou o id da conta (36 caracteres). Não busca por parte do nome. O texto digitado não vai para o endereço da página.</p>
+    <p class="eq-msg" id="cr-busca-msg" data-cr="msg" role="status" aria-live="polite"></p>
+  </section>
+
+  <div data-cr="estado"></div>
+
+  <section class="eq-bloco eq-cl-resultado" aria-labelledby="cr-res-t" data-eq-cliente-tela>
+    <h2 id="cr-res-t">Cliente encontrado</h2>
+    <div data-cr="ficha"></div>
+    <p class="eq-nota">Abrir uma ficha gera a linha "ver_ficha" na auditoria, sem pedir motivo. Nada é aberto sozinho.</p>
+    <p class="eq-nota">Não aparece para ninguém: senha, códigos de acesso, temas de alerta e IP do cliente.</p>
+    <div class="eq-resultados" aria-live="polite" data-eq-resultados></div>
+  </section>
+
+  <template data-eq-modelo-resultado>
+    <div class="eq-resultado" data-tom="ok">
+      <p data-eq-resultado-texto></p>
+      <button type="button" class="eq-bt" data-eq-dispensar>Dispensar</button>
+    </div>
+  </template>
+
+  <template data-eq-real-estado>
+    <section class="eq-estado" data-tipo="vazio">
+      <h3 class="eq-estado-t"><span class="eq-pil-m" data-forma="vazado" aria-hidden="true"></span><span data-cr="estado-titulo"></span></h3>
+      <p data-cr="estado-texto"></p>
+      <div class="eq-esqueleto" aria-hidden="true" data-cr="esqueleto" hidden><i></i><i></i><i></i></div>
+    </section>
+  </template>
+
+  <template data-eq-real-ficha>
+    <article class="eq-ficha-cliente" data-eq-ficha-cliente data-eq-cliente-id="" aria-labelledby="cr-nome">
+      <header class="eq-fc-cab">
+        <div class="eq-fc-quem">
+          <h3 id="cr-nome" class="eq-t-h2" data-cr="nome"></h3>
+          <p class="eq-lista-h">
+            <span class="eq-fc-plano" data-cr="plano"></span>
+            <span data-cr="situacao"></span>
+          </p>
+        </div>
+        <dl class="eq-fc-ids">
+          <div>
+            <dt>E-mail</dt>
+            <dd>
+              <span class="eq-mono eq-livre" id="cr-email" data-cr="email"></span>
+              <button type="button" class="eq-bt" data-eq-copiar="cr-email" data-eq-copiar-rotulo="E-mail" aria-label="Copiar o e-mail do cliente">Copiar</button>
+            </dd>
+          </div>
+          <div>
+            <dt>Id</dt>
+            <dd>
+              <span class="eq-mono" id="cr-id" data-cr="id"></span>
+              <button type="button" class="eq-bt" data-eq-copiar="cr-id" data-eq-copiar-rotulo="Id" aria-label="Copiar o id do cliente">Copiar</button>
+            </dd>
+          </div>
+        </dl>
+        <div class="eq-fc-reserva">
+          <label class="sr-only" for="cr-reserva">Valor para copiar com Ctrl+C</label>
+          <input id="cr-reserva" class="eq-fc-reserva-campo" type="text" readonly hidden data-eq-copiar-reserva />
+        </div>
+      </header>
+      <div class="eq-abas" data-eq-abas>
+        <div class="eq-abas-lista" role="tablist" aria-label="Dados do cliente" data-cr="lista"></div>
+        <div data-cr="paineis"></div>
+      </div>
+      <footer class="eq-fc-acoes">
+        <p class="eq-rotulo">Ações</p>
+        <ul class="eq-fc-acoes-lista" data-cr="acoes"></ul>
+      </footer>
+    </article>
+  </template>
+
+  <dialog id="cr-dlg-motivo" class="eq-dlg" aria-labelledby="cr-dlg-motivo-t" data-eq-dialogo data-eq-motivo-dlg data-lenis-prevent>
+    <div class="eq-dlg-corpo">
+      <div class="eq-dlg-topo">
+        <h2 id="cr-dlg-motivo-t" data-cr="m-titulo">Motivo</h2>
+        <button type="button" class="eq-dlg-x" data-eq-fechar aria-label="Fechar">×</button>
+      </div>
+      <form novalidate data-eq-motivo data-cr="m-form">
+        <div class="eq-campo">
+          <label for="cr-dlg-motivo-m">Motivo</label>
+          <textarea id="cr-dlg-motivo-m" name="motivo" rows="4" maxlength={MOTIVO_MAX} autocomplete="off" aria-describedby="cr-dlg-motivo-c cr-dlg-motivo-a cr-dlg-motivo-e"></textarea>
+          <p class="eq-contador" id="cr-dlg-motivo-c" data-eq-contador>{`0/${MOTIVO_MAX} · mínimo ${MOTIVO_MIN}`}</p>
+          <p class="eq-msg" id="cr-dlg-motivo-e" data-eq-msg aria-live="polite"></p>
+        </div>
+        <fieldset class="eq-chips" aria-label="Atalhos de motivo">
+          <button type="button" class="eq-chip" data-eq-chip="Pedido do cliente">Pedido do cliente</button>
+          <button type="button" class="eq-chip" data-eq-chip="Chamado aberto">Chamado aberto</button>
+          <button type="button" class="eq-chip" data-eq-chip="Conta em risco">Conta em risco</button>
+        </fieldset>
+        <p class="eq-aviso-aud" id="cr-dlg-motivo-a">Fica na auditoria. Não escreva e-mail, CPF, senha ou dado de cartão.</p>
+        <div class="eq-acoes fim">
+          <button type="button" class="eq-bt" data-eq-fechar>Cancelar</button>
+          <button type="submit" class="eq-bt principal" data-cr="m-enviar">Continuar</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="cr-dlg-reauth" class="eq-dlg" aria-labelledby="cr-dlg-reauth-t" data-eq-dialogo data-lenis-prevent>
+    <div class="eq-dlg-corpo">
+      <div class="eq-dlg-topo">
+        <h2 id="cr-dlg-reauth-t">Confirme que é você</h2>
+        <button type="button" class="eq-dlg-x" data-eq-fechar aria-label="Fechar">×</button>
+      </div>
+      <div data-cr="reauth-corpo"></div>
+    </div>
+  </dialog>
+</div>
+
+<script>
+  import { iniciarClientesReal } from '../../scripts/equipe/clientes-real';
+  iniciarClientesReal();
+</script>
