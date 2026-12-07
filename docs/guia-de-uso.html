@@ -141,6 +141,7 @@ td:first-child{font-weight:700;white-space:nowrap}
   <nav class="toc" aria-label="Seções">
     <div class="brand">Órbita<small>Guia de uso · planos Bronze, Prata e Ouro · atualizado em 07/12/2026</small></div>
     <a href="#plan012">PLAN-012: etapas</a>
+    <a href="#equipe-tutorial">Área da equipe: entrar e usar</a>
     <a href="#rodar">Como rodar</a>
     <a href="#jornada">Jornada do assinante</a>
     <a href="#codigo">Login com código</a>
@@ -172,6 +173,66 @@ td:first-child{font-weight:700;white-space:nowrap}
       <h3>Desvios do plano (registrados nas notas de cada etapa)</h3>
       <ul class="p12-dec" data-p12-desv></ul>
       <p style="font-size:.9rem;color:var(--mute)">Plano: <code>audit/plans/PLAN-012.md</code> · aprovação e decisões: <code>audit/plans/PLAN-012.aprovacao.md</code> · notas de cada etapa (RT): <code>audit/evidence/api-tests/plan012/</code> · revisões de segurança por etapa: <code>audit/findings/AUDIT-PLAN012-C0..C4-security.json</code> (caminhos na pasta do ARES).</p>
+    </section>
+
+    <section id="equipe-tutorial">
+      <h2>Área da equipe: como entrar e usar</h2>
+      <p class="lede">Passo a passo para entrar no suporte e na administração no seu computador, do zero, e o que cada tela já faz. Situação de 07/12/2026 (PLAN-012, depois do C5).</p>
+      <p class="note"><b>Só no seu computador, por enquanto.</b> As telas da equipe existem só no modo de desenvolvimento (<code>astro dev</code>); no site publicado, <code>/equipe</code> responde 404 até os endereços <code>suporte.</code> e <code>admin.</code> existirem (PLAN-016). Ainda não há convite de membros, então só dá para entrar como <b>Admin</b>. Os comandos abaixo com senha, código ou chave são seus: o Claude não os digita nem os roda num banco real.</p>
+
+      <h3>1. Preparação (uma vez só)</h3>
+      <ol>
+        <li><b>Chave do app autenticador.</b> No arquivo <code>api/.env</code> (só você edita), crie <code>EQUIPE_CHAVE_TOTP</code> com 32 caracteres ou mais e guarde uma cópia fora do computador. Se perder a chave, todo mundo da equipe precisa cadastrar o app de novo.</li>
+        <li><b>Lista de IPs do <code>admin.</code> (opcional no seu computador).</b> Com <code>ADMIN_IPS</code> vazio, no desenvolvimento qualquer IP entra no <code>admin.</code>. Para testar a trava, use <code>ADMIN_IPS=127.0.0.1/32</code>; um IP fora da lista recebe "IP recusado". Em produção a lista é obrigatória.</li>
+        <li><b>Clientes de exemplo (opcional).</b> Com a API parada, na pasta <code>api</code>, o comando abaixo cria 6 clientes fictícios <code>@exemplo.com.br</code> e 6 pedidos de reembolso, e mostra os e-mails e ids. Só funciona fora de produção, com <code>ASAAS_SIM_ENABLED=true</code>, uma vez só e em banco sem usuário real.
+          <div class="cmd"><pre>.venv\Scripts\python.exe -m app.equipe.comando semente-exemplo</pre><button class="btn" data-copy>Copiar</button></div></li>
+        <li><b>Criar o primeiro Admin.</b> Na pasta <code>api</code>, troque o e-mail e o nome pelos seus. O comando pede a senha duas vezes (sem mostrar), mostra um QR para o app autenticador (Google Authenticator, Microsoft Authenticator ou outro), pede um código do app para confirmar e mostra <b>uma vez só</b> 10 códigos de recuperação: guarde-os. Recusa se já existir um Admin.
+          <div class="cmd"><pre>.venv\Scripts\python.exe -m app.equipe.comando primeiro-admin --email seu-email --nome "Seu nome"</pre><button class="btn" data-copy>Copiar</button></div>
+          A senha tem de 12 a 128 caracteres, não pode conter o seu e-mail nem o nome e não pode estar na lista de senhas comuns.</li>
+      </ol>
+
+      <h3>2. Ligar os servidores</h3>
+      <p>No Claude Code, pelo <code>.claude/launch.json</code> do projeto (ou peça ao Claude para iniciar). Feche antes qualquer outro <code>astro dev</code> aberto no projeto.</p>
+      <div class="tablewrap"><table><thead><tr><th>Configuração</th><th>Porta</th><th>Para quê</th></tr></thead><tbody>
+        <tr><td>api-equipe</td><td>8001</td><td>API da equipe (login, Clientes, Reembolsos). Sempre necessária.</td></tr>
+        <tr><td>site-suporte</td><td>4322</td><td>Área do suporte.</td></tr>
+        <tr><td>site-admin</td><td>4323</td><td>Área da administração.</td></tr>
+      </tbody></table></div>
+      <p>As duas áreas usam o mesmo banco de desenvolvimento (<code>api/orbita-dev.db</code>). Sem a API da equipe ligada, as telas continuam como maquete com dados de exemplo.</p>
+
+      <h3>3. Entrar</h3>
+      <ol>
+        <li>Abra <code>http://localhost:4322/equipe/entrar</code> (suporte) ou <code>http://localhost:4323/equipe/entrar</code> (administração).</li>
+        <li>Digite o e-mail e a senha, depois o código de 6 dígitos do app (ou um código de recuperação, que só vale uma vez).</li>
+        <li>Depois de entrar, a tela vai para <code>/equipe</code>. Na administração, abra direto <code>http://localhost:4323/equipe/admin/clientes</code>.</li>
+        <li>Cada área tem login próprio: entrar no suporte não entra na administração. A sessão cai depois de 30 minutos sem uso ou de 8 horas no total, e não existe "lembrar de mim".</li>
+        <li>Ações sensíveis (mostrar o CPF/CNPJ inteiro, e depois aprovar ou recusar reembolso) pedem a senha e o código de novo, e a confirmação vale 5 minutos.</li>
+      </ol>
+
+      <h3>4. O que cada tela faz hoje</h3>
+      <div class="tablewrap"><table><thead><tr><th>Tela</th><th>Situação</th></tr></thead><tbody>
+        <tr><td>Clientes<br><code>4322/equipe/clientes</code></td><td><b>Real.</b> Busca por e-mail inteiro ou id; ficha por papel (conta, assinatura e faturas, plugin, aparelhos, histórico); documento mascarado; "Encerrar sessões" com motivo. Cada busca e cada ficha aberta ficam na auditoria.</td></tr>
+        <tr><td>Clientes (admin)<br><code>4323/equipe/admin/clientes</code></td><td><b>Real.</b> O mesmo, mais o uso do plugin e "Mostrar documento inteiro" (motivo e senha de novo; some em 60 s).</td></tr>
+        <tr><td>Reembolsos<br><code>4322/equipe/reembolsos</code></td><td><b>Exemplo.</b> A API da fila e do detalhe já existe (C5); aprovar e recusar vêm no C6 e a tela real no C7. Só Financeiro e Admin, só no suporte.</td></tr>
+        <tr><td>Início e Chamados<br><code>4322/equipe</code></td><td><b>Exemplo</b> (faixa "conteúdo de exemplo"). Chamados reais no PLAN-014.</td></tr>
+        <tr><td>Painel, Equipe,<br>Auditoria, Segurança<br><code>4323/equipe/admin/…</code></td><td><b>Exemplo.</b> Equipe, Auditoria e Segurança reais no PLAN-013; Painel no PLAN-015. Convite de membros e troca de senha também ficam para depois.</td></tr>
+      </tbody></table></div>
+
+      <h3>5. Quando algo dá errado</h3>
+      <div class="tablewrap"><table><thead><tr><th>Situação</th><th>O que fazer</th></tr></thead><tbody>
+        <tr><td>"E-mail, senha ou código incorretos"</td><td>A mensagem é a mesma para qualquer erro, de propósito. Confira o relógio do computador e do celular (o código do app depende da hora).</td></tr>
+        <tr><td>Bloqueado por tentativas</td><td>5 erros em 15 minutos bloqueiam 15 minutos naquela área e naquela rede; 10 erros do código com a senha certa bloqueiam a conta na área em todas as redes. Espere, ou use o comando <code>desbloquear</code> (abaixo). Se chegou o e-mail de bloqueio do segundo fator, sua senha pode estar com outra pessoa.</td></tr>
+        <tr><td>Perdeu o celular do app</td><td>Entre com um código de recuperação. Sem códigos, use o comando <code>resetar-fator</code> (abaixo): troca o app, gera códigos novos e apaga as suas sessões.</td></tr>
+        <tr><td>"IP recusado" no admin.</td><td>O IP não está em <code>ADMIN_IPS</code>. No seu computador, deixe a lista vazia ou inclua <code>127.0.0.1/32</code>. A sessão não se perde: voltando a um IP da lista, ela vale de novo.</td></tr>
+        <tr><td>A tela mostra dados de exemplo</td><td>A API da equipe (8001) não está ligada, ou o site não foi iniciado pela configuração <code>site-suporte</code>/<code>site-admin</code> (que leva <code>PUBLIC_EQUIPE_API_URL</code>).</td></tr>
+        <tr><td>Muitos pedidos em pouco tempo</td><td>Há tetos por pessoa: 60 buscas e 120 fichas em 10 minutos, 10 documentos inteiros por hora. Espere um pouco.</td></tr>
+      </tbody></table></div>
+      <p><b>Comandos de emergência</b>, na pasta <code>api</code>, no seu terminal (troque <code>seu-email</code>):</p>
+      <p>Destravar o login bloqueado por tentativas (nas duas áreas e em todas as redes):</p>
+      <div class="cmd"><pre>.venv\Scripts\python.exe -m app.equipe.comando desbloquear --email seu-email</pre><button class="btn" data-copy>Copiar</button></div>
+      <p>Trocar o app autenticador de quem perdeu o celular e os códigos:</p>
+      <div class="cmd"><pre>.venv\Scripts\python.exe -m app.equipe.comando resetar-fator --email seu-email</pre><button class="btn" data-copy>Copiar</button></div>
+      <p style="font-size:.9rem;color:var(--mute)">Detalhes: <code>docs/admin.md</code> (seções 2, 3 e 9), <code>docs/decisoes-admin-suporte.md</code> (seção 4, o que só você faz) e o roteiro do seu teste de Clientes, <code>audit/evidence/api-tests/plan012/20261206-2310-manual-clientes.md</code> (pasta do ARES).</p>
     </section>
 
     <section id="rodar">
