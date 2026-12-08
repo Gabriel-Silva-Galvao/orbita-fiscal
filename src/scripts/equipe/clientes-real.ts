@@ -532,10 +532,21 @@ export function iniciarClientesReal(): void {
   }
 
   function abrirMotivo(titulo: string, verbo: string, gatilho: HTMLElement, aoEnviar: (motivo: string) => Promise<Retorno>): void {
+    if (ocupado || dlgMotivo.open) return;
     confirmarMotivo = aoEnviar;
     q<HTMLElement>('[data-cr="m-titulo"]').textContent = titulo;
     q<HTMLElement>('[data-cr="m-enviar"]').textContent = verbo;
     abrirDialogo(dlgMotivo, gatilho);
+  }
+
+  // Durante o envio o diálogo não fecha (QA-110): o fundo (dialogo.ts) respeita aria-busy, × e Cancelar ficam desligados e o
+  // Esc é recusado no "cancel" abaixo.
+  function definirOcupadoMotivo(sim: boolean): void {
+    ocupado = sim;
+    if (sim) dlgMotivo.setAttribute('aria-busy', 'true');
+    else dlgMotivo.removeAttribute('aria-busy');
+    q<HTMLButtonElement>('[data-cr="m-enviar"]').disabled = sim;
+    dlgMotivo.querySelectorAll<HTMLButtonElement>('[data-eq-fechar]').forEach((b) => (b.disabled = sim));
   }
 
   function limparMotivo(): void {
@@ -556,20 +567,28 @@ export function iniciarClientesReal(): void {
       return;
     }
     msgM.textContent = '';
-    ocupado = true;
-    const enviar = q<HTMLButtonElement>('[data-cr="m-enviar"]');
-    enviar.disabled = true;
+    const acao = confirmarMotivo;
+    definirOcupadoMotivo(true);
+    let fechar = false;
     try {
-      const r = await confirmarMotivo(v.texto);
+      const r = await acao(v.texto);
       if (r.mensagem) msgM.textContent = r.mensagem;
-      if (r.fechar) {
-        limparMotivo();
-        if (dlgMotivo.open) dlgMotivo.close();
-      }
+      fechar = r.fechar;
     } finally {
-      ocupado = false;
-      enviar.disabled = false;
+      definirOcupadoMotivo(false);
     }
+    if (fechar && dlgMotivo.open) dlgMotivo.close();
+  });
+
+  dlgMotivo.addEventListener('cancel', (ev) => {
+    if (ocupado) ev.preventDefault();
+  });
+  // Fechar por qualquer caminho (Enviar, ×, Cancelar, Esc, fundo) zera o motivo e esquece a ação: nada passa para a próxima.
+  dlgMotivo.addEventListener('close', () => {
+    limparMotivo();
+    const m = dlgMotivo.querySelector<HTMLElement>('[data-eq-msg]');
+    if (m) m.textContent = '';
+    confirmarMotivo = null;
   });
 
   // ---- ficha ----------------------------------------------------------------------------------------------------------------------

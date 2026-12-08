@@ -116,3 +116,26 @@ test('C4-6: as chamadas do equipe-api levam redirect "error"', () => {
   const a = semComentarios(ler('src/scripts/equipe-api.ts'));
   assert.equal((a.match(/redirect: 'error'/g) ?? []).length, 2);
 });
+
+test('QA-110: o diálogo de motivo não fecha nem reabre durante o envio, e fechar por qualquer caminho limpa o motivo', () => {
+  const c = semComentarios(ler('src/scripts/equipe/clientes-real.ts'));
+  const abrir = c.slice(c.indexOf('function abrirMotivo('));
+  assert.match(abrir.slice(0, abrir.indexOf('\n', abrir.indexOf('{')) + 200), /\{\s*if \(ocupado \|\| dlgMotivo\.open\) return;/, 'abrirMotivo precisa recusar enquanto ocupado ou já aberto');
+  const ocup = c.slice(c.indexOf('function definirOcupadoMotivo('), c.indexOf('function limparMotivo('));
+  assert.ok(ocup.length > 0, 'definirOcupadoMotivo existe antes de limparMotivo');
+  assert.match(ocup, /ocupado = sim;/);
+  assert.match(ocup, /dlgMotivo\.setAttribute\('aria-busy', 'true'\)/, 'o fundo (dialogo.ts) não fecha um diálogo ocupado');
+  assert.match(ocup, /dlgMotivo\.removeAttribute\('aria-busy'\)/);
+  assert.match(ocup, /dlgMotivo\.querySelectorAll<HTMLButtonElement>\('\[data-eq-fechar\]'\)\.forEach\(\(b\) => \(b\.disabled = sim\)\)/, '× e Cancelar desligados durante o envio');
+  assert.match(ocup, /\.disabled = sim;/, 'Enviar desligado durante o envio');
+  assert.match(c, /dlgMotivo\.addEventListener\('cancel', \(ev\) => \{\s*if \(ocupado\) ev\.preventDefault\(\);/, 'Esc não fecha durante o envio');
+  const fechou = c.slice(c.indexOf("dlgMotivo.addEventListener('close'"));
+  assert.ok(fechou.length > 0, 'há um ouvinte de close no diálogo de motivo');
+  const corpo = fechou.slice(0, fechou.indexOf('});'));
+  assert.match(corpo, /limparMotivo\(\)/, 'fechar limpa o motivo (não passa de uma ação para a outra)');
+  assert.match(corpo, /confirmarMotivo = null/, 'fechar esquece a ação');
+  const envio = c.slice(c.indexOf("formMotivo.addEventListener('submit'"), c.indexOf('function desenharFicha('));
+  assert.match(envio, /definirOcupadoMotivo\(true\)/);
+  assert.match(envio, /finally \{\s*definirOcupadoMotivo\(false\);/, 'o fim do envio libera o diálogo em todo caminho');
+  assert.doesNotMatch(envio, /ocupado = (true|false)/, 'o envio usa só definirOcupadoMotivo');
+});
