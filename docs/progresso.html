@@ -215,11 +215,11 @@ details.more ul b { color: var(--ink); font-weight: 600 }
   <section class="sec" aria-labelledby="ft-t">
     <div class="sec-head">
       <h2 id="ft-t">O que falta</h2>
-      <p class="note">Atualizado em 07/12/2026, depois da tela de Reembolsos real (C7).</p>
+      <p class="note">Atualizado em 07/12/2026, depois do seu teste de Reembolsos (P2) e da documentação de fechamento (C8).</p>
     </div>
     <div class="faltam">
       <article><h3><span>1</span>Código</h3><ul>
-        <li>Área da equipe, PLAN-012 (cerca de 83%): Clientes testada e aprovada por você (P1, 07/12/2026); Reembolsos pronto na API (C5 e C6) e na tela (C7); falta seu teste P2, a documentação de fechamento (C8) e a verificação final do ARES.</li>
+        <li>Área da equipe, PLAN-012 (cerca de 86%): Clientes e Reembolsos testados e aprovados por você (P1 e P2, 07/12/2026), API e telas prontas (C0 a C7) e documentação de fechamento feita (C8); falta só a verificação final do ARES. Depois dela vem um plano curto com as decisões D-12, D-14, D-15 e D-16.</li>
         <li>Ligar as outras telas da equipe (Início, Chamados, Painel, Equipe, Auditoria, Segurança), o convite de membros e a troca de senha da equipe.</li>
         <li>Animação de explosão do átomo, que toca uma vez na confirmação do pagamento, com versão para movimento reduzido e botão Pular.</li></ul></article>
       <article><h3><span>2</span>Depende do CNPJ e de contas externas</h3><ul>
@@ -289,8 +289,8 @@ details.more ul b { color: var(--ink); font-weight: 600 }
     <section class="sec" aria-labelledby="nx-t">
       <h2 id="nx-t" style="font-size:1.75rem">Próximos passos</h2>
       <ol class="steps">
-        <li>Seu teste P2: aprovar e recusar pedidos de exemplo no navegador, uma falha simulada virando "não confirmado" e a tela no celular. A API e a tela (C5 a C7) já estão prontas.</li>
-        <li>Verificação final do PLAN-012: testes, Semgrep e CodeQL, dependências, teste de invasão local e revisão 3x.</li>
+        <li>Verificação final do ARES do PLAN-012: testes, Semgrep e CodeQL, dependências, teste de invasão local, revisão 3x e revisão final.</li>
+        <li>Plano curto depois do PLAN-012, com as decisões D-12 (um login para as duas áreas), D-14 (tela de entrar), D-15 (senha e código em toda ação que muda algo) e D-16 (tela de Auditoria real).</li>
         <li>Ligar as outras telas da equipe, o convite de membros e a troca de senha (Fases 2 e 3).</li>
         <li>Animação de explosão do átomo.</li>
         <li>Abrir o CNPJ e trocar a simulação pelo Asaas real.</li>
@@ -324,6 +324,7 @@ details.more ul b { color: var(--ink); font-weight: 600 }
   <section class="sec" aria-labelledby="hs-t">
     <h2 id="hs-t" style="font-size:1.75rem">Histórico</h2>
     <ol class="timeline">
+      <li><span class="d">07/12/2026</span><span class="t">Reembolsos testado por você e documentação fechada</span><span class="x">PLAN-012, etapas P2 e C8: você aprovou 2 pedidos e recusou 1 no navegador, tudo certo. O segundo pedido aprovado não pediu senha e código de novo, por causa da janela de 5 minutos; isso virou a decisão D-15. O registro de segurança e as páginas docs/admin.md e docs/suporte.md (seção "API das telas") foram atualizados. Falta a verificação final do ARES.</span></li>
       <li><span class="d">07/12/2026</span><span class="t">Reembolsos: a tela real</span><span class="x">PLAN-012, etapa C7: a tela de Reembolsos lê a fila e o detalhe pela API, e aprovar e recusar só aparecem no computador (MD-10). Cada janela de decisão tem uma chave própria; nada é enviado de novo sozinho. A revisão achou 3 pontos de comportamento da janela, confirmados por dois verificadores e corrigidos. Falta abrir no navegador (P2).</span></li>
       <li><span class="d">07/12/2026</span><span class="t">Reembolsos: decisão com estorno na API</span><span class="x">PLAN-012, etapa C6: Financeiro e Admin aprovam ou recusam pela API, com chave contra pedido repetido, auditoria antes do Asaas e "não confirmado" reconferido por uma rotina a cada 2 minutos. Dois problemas achados na revisão foram confirmados por dois verificadores e corrigidos; nenhuma corrida estornou em dobro. A tela é o C7.</span></li>
       <li><span class="d">07/12/2026</span><span class="t">Reembolsos: fila e detalhe na API</span><span class="x">PLAN-012, etapa C5: a equipe (Financeiro e Admin) lê a fila de pedidos em 3 abas e o detalhe de cada pedido, com cada leitura registrada na auditoria. Ainda sem aprovar nem recusar (C6) e sem tela (C7).</span></li>

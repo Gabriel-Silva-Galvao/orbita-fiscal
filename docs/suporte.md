@@ -151,7 +151,27 @@ O texto das mensagens é dado pessoal: entra na política de privacidade e tem p
 6. Anexos.
 7. Depois: chat, foto completa de uso, pesquisa de satisfação.
 
-## 12. Ainda em aberto
+## 12. API das telas (PLAN-012, 07/12/2026)
+
+A tabela completa (corpo, erros, linha de auditoria e limites de cada rota) está em [admin.md](admin.md), seção 10. Aqui ficam as rotas
+que a pessoa do `suporte.` usa. Todas em `/equipe/v1`, pela API da equipe, com cookie da área `suporte.`; a API da equipe não publica
+OpenAPI (decisão do PLAN-010) e o contrato vale pelos testes `api/tests/test_equipe_clientes_contrato.py` e
+`api/tests/test_equipe_reembolsos_contrato.py`.
+
+| Rota | Quem usa no `suporte.` | Reautenticação | Limite por pessoa |
+|---|---|---|---|
+| `POST /clientes/busca` (e-mail inteiro ou id da conta) | Suporte, Financeiro e Admin | não | 60 em 10 min |
+| `GET /clientes/{id}` (ficha; assinatura, nota fiscal e faturas só para Financeiro e Admin) | Suporte, Financeiro e Admin | não | 120 em 10 min |
+| `POST /clientes/{id}/sessoes/encerrar` (motivo de 3 a 300 caracteres) | Suporte, Financeiro e Admin | não (a D-15 passa a exigir) | sem limite |
+| `GET /reembolsos` e `GET /reembolsos/{id}` | Financeiro e Admin (Suporte recebe 403) | não | sem limite |
+| `POST /reembolsos/{id}/decisao` (cabeçalho `Idempotency-Key`; aprovar ou recusar, com motivo) | Financeiro e Admin | sim, 5 min (a D-15 passa a exigir em toda decisão) | 20 por hora |
+
+- Ver o documento inteiro do cliente (`POST /clientes/{id}/documento`) não existe no `suporte.`: é só do Admin no `admin.`.
+- Toda leitura e toda decisão grava uma linha na auditoria; um 403 grava `acesso_negado` e um 429 grava `limite_excedido`.
+- Erros no formato `{"detail": {"codigo", "mensagem"}}`; a decisão de reembolso pode responder 202 `nao_confirmado` e 502 `asaas_recusou`
+  (detalhes em `admin.md`).
+
+## 13. Ainda em aberto
 
 - Como o e-mail recebido chega à API (IMAP ou encaminhamento do provedor).
 - Prazo de guarda das mensagens e anexos (jurídico).

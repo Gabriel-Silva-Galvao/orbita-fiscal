@@ -222,7 +222,37 @@ as fases seguintes. Lista completa, por e-mail, na hora:
 7. Conteúdo (avisos do Portal).
 8. Subdomínios no deploy, revisão de segurança dedicada e teste de invasão.
 
-## 10. Ainda em aberto
+## 10. API das telas (PLAN-012, 07/12/2026)
+
+Rotas da API da equipe que as telas Clientes e Reembolsos usam. Tudo em `/equipe/v1`, só pela API da equipe (porta 8001 no
+desenvolvimento), com `Origin` de `SUPORTE_URL` ou `ADMIN_URL`, cookie `__Host-orbita_<área>`, resposta `no-store`, corpo de até
+64 KiB e campos desconhecidos recusados (422). Erros no formato `{"detail": {"codigo", "mensagem"}}`. A autorização de cada rota
+vem da tabela de permissões (`api/app/servicos/permissoes.py`), na ordem: sessão da área (401 `sem_sessao_equipe`), área
+(403 `area_recusada`), papel (403 `papel`) e reautenticação (403 `reautenticar`). No `admin.` o IP também é conferido a cada pedido
+(403 `ip_recusado`). Todo 403 de papel, área ou reautenticação grava a linha `acesso_negado` na auditoria, e todo 429 grava
+`limite_excedido`. Nenhuma rota devolve o e-mail ou o documento fora do que a tela do papel pode ver.
+
+| Rota | Área e papéis | Reautenticação | Corpo | Sucesso | Erros | Repetição | Linha na auditoria | Limite por pessoa |
+|---|---|---|---|---|---|---|---|---|
+| `POST /clientes/busca` | `suporte.`: Suporte, Financeiro e Admin; `admin.`: Admin | não | `{"termo"}`: e-mail inteiro ou id da conta; acima de 254 caracteres dá 422 `termo_invalido` | 200 `{"cliente": {"id", "nome"} \| null}` (nunca `LIKE`; não achar e termo torto dão `null`) | 401, 403, 422, 429 `limite_excedido` | leitura, segura | `buscar_cliente` (alvo: a conta achada ou vazio; o termo não é gravado) | 60 em 10 min |
+| `GET /clientes/{id}` | as mesmas; blocos por papel: assinatura, nota fiscal e faturas só Financeiro e Admin; `pluginUso` só Admin no `admin.` | não | não tem; `id` no formato uuid4 (senão 422) | 200 ficha: `conta` (documento mascarado), `plano`, `plugin`, `pluginUso`, `assinatura`, `notaFiscal`, `faturas`, `faturasErro`, `aparelhos`, `historico`, `acoes` | 401, 403, 404 `cliente_inexistente`, 422, 429 | leitura, segura | `ver_ficha` (alvo: a conta) | 120 em 10 min |
+| `POST /clientes/{id}/documento` | só `admin.`, Admin (no `suporte.` dá 403 `area_recusada`) | sim, 5 min | `{"motivo"}`, 3 a 300 caracteres depois de tirar espaços repetidos | 200 `{"tipo", "documento", "validoAte"}` (`validoAte` = 60 s à frente; a tela esconde o número depois disso) | 401, 403 `reautenticar`, `papel`, `area_recusada` ou `ip_recusado`, 404 `cliente_inexistente` ou `documento_inexistente`, 422 `motivo_obrigatorio` ou `motivo_invalido`, 429 | não é idempotente de propósito: cada revelação é uma linha | `ver_documento_inteiro` (com o motivo), gravada e confirmada antes de o documento sair | 10 por hora |
+| `POST /clientes/{id}/sessoes/encerrar` | `suporte.`: os três papéis; `admin.`: Admin | não (hoje; a D-15 passa a exigir) | `{"motivo"}`, 3 a 300 | 200 `{"encerradas": n}` (0 se não havia sessão) | 401, 403, 404 `cliente_inexistente`, 422 | idempotente por natureza | `equipe_encerrou_sessoes` (com o motivo) e uma linha no histórico da conta | **sem limite** (decisão do dono de 06/12/2026, ficha ARES-QA-098) |
+| `GET /reembolsos` | só `suporte.`: Financeiro e Admin (no `admin.` dá 403 `area_recusada`; Suporte dá 403 `papel`) | não | consulta: `aba` (`para_decidir`, `em_analise` ou `decididos`), `revisao` e `vencido` (0 ou 1), `limite` (1 a 50; padrão 25), `cursor`; parâmetro fora da lista dá 422 `parametro_invalido` | 200 `{"itens", "contagens", "proximoCursor"}` | 401, 403, 422 (`parametro_invalido`, `cursor_invalido`) | leitura, com cursor assinado (vale só no processo que o gerou) | `ver_fila_reembolsos` (uma por página, sem alvo) | sem limite (ficha ARES-QA-101) |
+| `GET /reembolsos/{id}` | as mesmas; `fotoUso` só com a permissão de uso do plugin no reembolso (Financeiro e Admin) | não | não tem; `id` numérico (senão 422) | 200 detalhe: pedido, questionário (texto do cliente, mostrar só como texto), `fotoUso`, `pagamentos`, `pagamentosErro`, motivos de recusa disponíveis | 401, 403, 404 `pedido_inexistente`, 422 | leitura, segura | `ver_reembolso` (alvo: a conta do cliente) | sem limite |
+| `POST /reembolsos/{id}/decisao` | só `suporte.`: Financeiro e Admin | sim, 5 min (a D-15 passa a exigir em toda decisão) | cabeçalho `Idempotency-Key` (uuid4, obrigatório) e `{"acao": "aprovar" \| "recusar", "motivo", "motivoRecusa"}`; `motivo` de 3 a 300; `motivoRecusa` obrigatório e da lista fechada só na recusa, proibido na aprovação | 200 `{"pedido": {"id", "situacao"}}`; 202 `{"codigo": "nao_confirmado"}` quando o Asaas não deu resposta certa | 401, 403, 404 `pedido_inexistente`, 409 `ja_decidido` ou `em_andamento`, 422 (`chave_idempotencia`, `chave_reutilizada`, `entrada_invalida`, `motivo_recusa`, `motivo_indisponivel`, `motivo_obrigatorio`), 429, 502 `asaas_recusou` (nada foi estornado; o pedido volta para "Para decidir") | a mesma chave com o mesmo pedido e corpo devolve a mesma resposta; chave com outro pedido ou corpo dá 422; a chave fica guardada por 30 dias; no 202, repetir com a mesma chave só reconfere no Asaas e nunca estorna de novo | `reembolso_decisao_iniciada` (antes de qualquer chamada ao Asaas) e depois `reembolso_aprovado`, `reembolso_recusado`, `reembolso_estorno_falhou` ou `reembolso_nao_confirmado` | 20 por hora (a repetição também conta) |
+
+- **Fonte da verdade:** a API da equipe não publica OpenAPI (`openapi_url=None`, decisão do PLAN-010). O contrato vale pelos
+  testes: `api/tests/test_equipe_clientes_contrato.py` e `api/tests/test_equipe_reembolsos_contrato.py`, que comparam as chaves e os
+  status por papel e por área, e pelo retrato das rotas em `api/tests/contrato_equipe.json` (conferido por `test_equipe_matriz.py`
+e pelos arquivos de contrato). O arquivo `test_equipe_contrato_plan012.py`, citado no plano, não existe: foi dividido nos dois acima.
+- **Versão:** tudo dentro de `/equipe/v1`, só com acréscimo. `/eu`, `/sessao` e `/sessao/reautenticar` não mudaram.
+- **Cabeçalhos:** o CORS da API da equipe aceita os cabeçalhos `content-type` e `idempotency-key`.
+- **Limites:** contados por pessoa em janela deslizante (tabela `equipe_uso`, só id, ação e hora); a tentativa recusada não é gravada.
+- **O que ainda muda:** a D-15 (senha e código em toda ação que muda algo, sem a janela de 5 minutos) altera a coluna
+  "Reautenticação" das duas rotas de escrita; a D-16 (tela de Auditoria real) vai ler as linhas desta tabela.
+
+## 11. Ainda em aberto
 
 - O domínio definitivo (os nomes `admin.` e `suporte.` dependem dele).
 - ~~Lista de IPs ou VPN na frente do `admin.`.~~ **Decidido em 03/12/2026 (D-07): lista de IPs (`ADMIN_IPS`)**; VPN não
