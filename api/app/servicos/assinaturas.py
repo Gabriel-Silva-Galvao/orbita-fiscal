@@ -438,6 +438,31 @@ def _tem_reembolso_aprovado(con: sqlite3.Connection, conta: str, ignorar_pedido:
     return con.execute(_JA_TEVE_REEMBOLSO_APROVADO, {"conta": conta, "ignorar": ignorar_pedido}).fetchone() is not None
 
 
+# ARES-SEC-049: ao aprovar um pedido, todo OUTRO pedido ainda em análise da mesma conta ou de conta com o mesmo CPF/CNPJ (só dígitos, não vazio)
+# passa a `revisao_manual = 1`. Texto fixo, parâmetros nomeados; a mesma comparação por JOIN de `_JA_TEVE_REEMBOLSO_APROVADO`, sem gravar
+# nenhuma cópia do documento. Não olha `decisao_*`: o marcador é só sinal e nenhum fechador de decisão o lê.
+_MARCA_IRMAOS_EM_REVISAO = f"""
+    UPDATE pedidos_reembolso SET revisao_manual = 1
+    WHERE situacao = 'em_analise' AND revisao_manual = 0 AND id <> :aprovado
+      AND (usuario_id = :conta
+           OR usuario_id IN (
+               SELECT outra.usuario_id FROM assinantes outra
+               JOIN assinantes esta ON {_so_digitos('outra.cpf_cnpj')} = {_so_digitos('esta.cpf_cnpj')}
+               WHERE esta.usuario_id = :conta AND {_so_digitos('esta.cpf_cnpj')} <> ''))
+"""
+
+
+def marcar_irmaos_em_revisao(con: sqlite3.Connection, pedido_id: int, usuario_id: str) -> int:
+    """ARES-SEC-049: `pedido_id` (de `usuario_id`) acabou de ser aprovado; marca `revisao_manual = 1` nos outros pedidos em análise da mesma
+    conta ou do mesmo CPF/CNPJ, para a fila, o filtro "Revisão manual" e o detalhe mostrarem a reincidência (SEC-021 só marcava no nascimento
+    do pedido e a SEC-038 só na rotina por prazo). Roda na transação de quem chama, depois do UPDATE que aprovou. Não bloqueia nada: a equipe
+    ainda aprova ou recusa o pedido marcado (Q-06) e o cliente não percebe (nenhum e-mail, Portal igual). Devolve quantos marcou."""
+    marcados = con.execute(_MARCA_IRMAOS_EM_REVISAO, {"aprovado": pedido_id, "conta": usuario_id}).rowcount
+    if marcados:
+        log.info("Aprovado o pedido %s: %s pedido(s) do mesmo documento foi(ram) para a revisão manual.", pedido_id, marcados)
+    return marcados
+
+
 def _enviar_para_revisao_se_reincidente(banco: Banco, pedido_id: int, usuario_id: str) -> bool:
     """ARES-SEC-038: a conferência de `reembolsar` só vê pedidos já aprovados quando o pedido nasce; dois pedidos do mesmo
     CPF/CNPJ abertos ao mesmo tempo nascem os dois limpos. Refeita na hora de aprovar por prazo: se agora há outro pedido
@@ -688,7 +713,10 @@ def encerrar_falha_do_estorno(banco: Banco, pedido_id: int, r: ResultadoEstorno,
 
 def concluir_aprovacao(con: sqlite3.Connection, pedido_id: int, usuario_id: str, ator_tipo: str, ator_id: str | None, v: Vinculo) -> None:
     """Aprovado: pedido, acesso `reembolsado` e a decisão em curso limpa, na transação de quem chama. `DecisaoFechada` se a decisão `v` sumiu
-    ou já é outra (mais nova)."""
+    ou já é outra (mais nova).
+
+    ARES-SEC-049: na mesma transação, depois do UPDATE que aprovou, os outros pedidos em análise do mesmo CPF/CNPJ vão para `revisao_manual = 1`
+    (`marcar_irmaos_em_revisao`). É o único ponto de aprovação da equipe, da rotina por prazo e da reconciliação."""
     cur = con.execute(
         f"UPDATE pedidos_reembolso SET situacao = 'aprovado', decidido_em = datetime('now'), decidido_por_tipo = ?, decidido_por_id = ?,"
         f" motivo_recusa = NULL, {_LIMPA_DECISAO} WHERE id = ? AND situacao = 'em_analise' AND decisao_pendente IS NOT NULL" + _SO_ESTA_DECISAO,
@@ -696,6 +724,7 @@ def concluir_aprovacao(con: sqlite3.Connection, pedido_id: int, usuario_id: str,
     )
     if cur.rowcount != 1:
         raise DecisaoFechada()
+    marcar_irmaos_em_revisao(con, pedido_id, usuario_id)
     con.execute(
         "UPDATE assinaturas SET status_acesso = 'reembolsado', reembolso_em = ?, acesso_ate = NULL, atualizado_em = datetime('now')"
         " WHERE usuario_id = ?",
@@ -782,11 +811,14 @@ def _registrar_reembolso_externo(banco: Banco, subscription_id: str, sistema: At
             "SELECT 1 FROM pedidos_reembolso WHERE subscription_id = ? AND origem = 'externo'", (subscription_id,)
         ).fetchone():
             return
-        banco.con.execute(
+        cur = banco.con.execute(
             "INSERT INTO pedidos_reembolso (usuario_id, situacao, status_anterior, prazo, decidido_em, decidido_por_tipo,"
             " decidido_por_id, subscription_id, origem) VALUES (?, 'aprovado', ?, ?, datetime('now'), ?, ?, ?, 'externo')",
             (a["usuario_id"], a["status_acesso"], date.today().isoformat(), sistema.tipo, sistema.id, subscription_id),
         )
+        # ARES-SEC-049 (variante, Q-01): este pedido aprovado não passa por `concluir_aprovacao`; o irmão aberto do mesmo CPF/CNPJ também vai
+        # para a revisão manual, na mesma transação do INSERT.
+        marcar_irmaos_em_revisao(banco.con, cur.lastrowid, a["usuario_id"])
     registrar(banco, sistema, a["usuario_id"], "reembolso_externo", {"assinatura": subscription_id})
 
 
