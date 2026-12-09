@@ -6,7 +6,7 @@ Sem FastAPI: recebe o `Ator` (da sessão, com papel e área) e levanta `ErroDeNe
 - Formatos: instantes ISO 8601 UTC com `Z`, datas `AAAA-MM-DD`, dinheiro em centavos inteiros. Campo que o banco não tem não é
   inventado (D-05).
 - Leitura é auditada ANTES de devolver (Q-04). Na busca, a leitura e a linha da auditoria são a mesma transação. Na ficha, as
-  leituras (banco e, para Financeiro/Admin, o Asaas) acontecem PRIMEIRO; depois `ver_ficha` é gravada e confirmada numa transação
+  leituras (banco e, para Financeiro/Admin e, desde o MD-2 (PLAN-014), também o Suporte, o Asaas) acontecem PRIMEIRO; depois `ver_ficha` é gravada e confirmada numa transação
   própria, antes de qualquer coisa ser devolvida. Se a gravação falha: 500 e nenhum dado sai (o custo é uma chamada ao Asaas
   desperdiçada; a ordem não foi mudada de propósito, para não segurar a trava de escrita do SQLite durante a rede).
   O texto digitado na busca nunca é gravado nem logado.
@@ -78,6 +78,11 @@ SITUACAO_FATURA = {
     "CHARGEBACK_REQUESTED": "estornada", "CHARGEBACK_DISPUTE": "estornada",
 }
 FORMA_FATURA = {"CREDIT_CARD": "cartao", "PIX": "pix", "BOLETO": "boleto"}
+# MD-2: `status_acesso` (fora "ativo", que depende de `cancelada_em`) -> situação de pagamento do Suporte. "atrasado" conta como pendente.
+SITUACAO_QUITACAO = {
+    "pendente": "pendente", "atrasado": "pendente", "suspenso": "suspensa", "cancelado": "cancelada",
+    "reembolso_em_analise": "em_analise", "reembolsado": "reembolsada",
+}
 
 ACOES_DA_FICHA = ("encerrar_sessoes_cliente", "ver_documento_inteiro", "suspender_reativar_apagar")
 
@@ -220,13 +225,17 @@ def _plano(plano: object) -> dict | None:
     return {"id": plano, "nome": PLANOS.get(plano, {}).get("nome", plano)}
 
 
-def _conta(u: dict, doc: object) -> dict:
-    return {
+def _conta(u: dict, doc: object, com_documento: bool) -> dict:
+    """`com_documento` vem de `pode(…, "ver_documento_mascarado")` (MD-2): sem ele a chave `documento` não existe na resposta."""
+    saida = {
         "id": u["id"], "nome": u["nome"], "email": u["email"], "criadoEm": _iso_texto(u["criado_em"]),
         "ultimoAcesso": _iso_epoch(u["ultima_atividade"]),
         "situacao": u["situacao"] if u["situacao"] in ("ativa", "suspensa") else "ativa",
-        "suspensaEm": _iso_texto(u["suspensa_em"]), "documento": documento_mascarado(doc),
+        "suspensaEm": _iso_texto(u["suspensa_em"]),
     }
+    if com_documento:
+        saida["documento"] = documento_mascarado(doc)
+    return saida
 
 
 def _bloco_plugin(banco: Banco, usuario_id: str) -> dict:
@@ -255,13 +264,21 @@ def _historico(banco: Banco, usuario_id: str) -> list[dict]:
     return saida
 
 
+def _em_dia(a: dict) -> bool:
+    return a["status_acesso"] == "ativo" and not a["cancelada_em"]
+
+
+def _proxima_cobranca(a: dict) -> str | None:
+    """Só com a assinatura em dia e a primeira cobrança paga conhecida; a mesma conta serve ao Financeiro e ao Suporte."""
+    if _em_dia(a) and _data(a["primeira_paga_em"]):
+        return proxima_cobranca(a["primeira_paga_em"][:10]).isoformat()
+    return None
+
+
 def _bloco_assinatura(a: dict | None) -> dict | None:
     if not a:
         return None
-    em_dia = a["status_acesso"] == "ativo" and not a["cancelada_em"]
-    proxima = None
-    if em_dia and _data(a["primeira_paga_em"]):
-        proxima = proxima_cobranca(a["primeira_paga_em"][:10]).isoformat()
+    proxima = _proxima_cobranca(a)
     preco = PLANOS.get(a["plano"], {}).get("valor")
     return {
         "plano": _plano(a["plano"]), "valorCentavos": _centavos(preco), "periodicidade": "mensal", "forma": a["forma"],
@@ -295,6 +312,35 @@ def _faturas(asaas: AsaasClient, subscription_id: str) -> list[dict]:
     return saida[:FATURAS_MAX]
 
 
+def _ler_faturas(asaas: AsaasClient, a: dict | None) -> tuple[list[dict] | None, str | None]:
+    """(faturas, erro). Sem assinatura ou cancelada: lista vazia, sem chamar o Asaas. Qualquer falha do Asaas (rede, erro, resposta
+    torta) devolve `(None, "asaas_indisponivel")`: só a lista cai, o resto da ficha segue."""
+    if not a or a["status_acesso"] == "cancelado":
+        return [], None
+    try:
+        return _faturas(asaas, a["subscription_id"]), None
+    except Exception:  # noqa: BLE001
+        return None, "asaas_indisponivel"
+
+
+def _situacao_quitacao(a: dict | None) -> str:
+    """Situação de pagamento a partir de `status_acesso` e `cancelada_em`. Status que não conhecemos nunca vira "em_dia"."""
+    if not a:
+        return "sem_assinatura"
+    if a["status_acesso"] == "ativo":
+        return "cancelada" if a["cancelada_em"] else "em_dia"  # cancelou a pedido: o acesso corre até o fim do período pago
+    return SITUACAO_QUITACAO.get(a["status_acesso"], "pendente")
+
+
+def _bloco_quitacao(a: dict | None, faturas: list[dict] | None, erro: str | None) -> dict:
+    """MD-2: o que o Suporte vê do pagamento. Nunca valor, forma, cartão, nota fiscal nem documento: as faturas passam pelo mesmo
+    `_faturas` do Financeiro e aqui só ficam `vencimento`, `pagoEm` e `situacao`."""
+    lista = None if faturas is None else [{"vencimento": f["vencimento"], "pagoEm": f["pagoEm"], "situacao": f["situacao"]} for f in faturas]
+    pagos = [f["pagoEm"] for f in lista or [] if f["pagoEm"]]
+    return {"situacao": _situacao_quitacao(a), "proximaCobranca": _proxima_cobranca(a) if a else None,
+            "ultimoPagamentoEm": max(pagos) if pagos else None, "faturas": lista, "faturasErro": erro}
+
+
 def _acoes(ator: Ator) -> list[dict]:
     return [{"id": a, "reauth": permissoes.ACOES[a].reauth, "motivo": permissoes.ACOES[a].motivo == "obrigatorio"}
             for a in ACOES_DA_FICHA if permissoes.pode(ator.papel, ator.area, a)]
@@ -310,7 +356,8 @@ def ficha(banco: Banco, asaas: AsaasClient, ator: Ator, usuario_id: str, ip: str
     comprador = banco.um("SELECT nome, cpf_cnpj FROM assinantes WHERE usuario_id = ?", uid)
     a = banco.um("SELECT * FROM assinaturas WHERE usuario_id = ?", uid)
 
-    dto: dict = {"conta": _conta(u, comprador["cpf_cnpj"] if comprador else None), "plano": _plano(a["plano"]) if a else None}
+    com_documento = permissoes.pode(ator.papel, ator.area, "ver_documento_mascarado")
+    dto: dict = {"conta": _conta(u, comprador["cpf_cnpj"] if comprador else None, com_documento), "plano": _plano(a["plano"]) if a else None}
     if permissoes.pode(ator.papel, ator.area, "ver_plugin_resumo"):
         dto["plugin"] = _bloco_plugin(banco, uid)
     if permissoes.pode(ator.papel, ator.area, "ver_plugin_uso"):
@@ -318,12 +365,9 @@ def ficha(banco: Banco, asaas: AsaasClient, ator: Ator, usuario_id: str, ip: str
     if permissoes.pode(ator.papel, ator.area, "ver_assinatura_faturas"):
         dto["assinatura"] = _bloco_assinatura(a)
         dto["notaFiscal"] = ({"nome": comprador["nome"], "documento": documento_mascarado(comprador["cpf_cnpj"])} if comprador else None)
-        dto["faturas"], dto["faturasErro"] = [], None
-        if a and a["status_acesso"] != "cancelado":
-            try:
-                dto["faturas"] = _faturas(asaas, a["subscription_id"])
-            except Exception:  # noqa: BLE001 - qualquer falha do Asaas (rede, erro, resposta torta) só derruba este bloco
-                dto["faturas"], dto["faturasErro"] = None, "asaas_indisponivel"
+        dto["faturas"], dto["faturasErro"] = _ler_faturas(asaas, a)
+    if permissoes.pode(ator.papel, ator.area, "ver_quitacao"):  # MD-2 (Q-03 a): o Suporte também lê as faturas, só com datas
+        dto["quitacao"] = _bloco_quitacao(a, *_ler_faturas(asaas, a))
     dto["aparelhos"] = _aparelhos(banco, uid)
     dto["historico"] = _historico(banco, uid)
     dto["acoes"] = _acoes(ator)

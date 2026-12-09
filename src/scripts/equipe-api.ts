@@ -236,6 +236,14 @@ export interface FichaDto {
   notaFiscal?: { nome?: string; documento?: { tipo?: string; mascarado?: string } | null } | null;
   faturas?: { vencimento?: string; pagoEm?: string | null; valorCentavos?: number; forma?: string; situacao?: string }[] | null;
   faturasErro?: string | null;
+  /** MD-2 (PLAN-014): só na ficha do Suporte. Faturas só com datas e situação; nunca valor, forma nem documento. */
+  quitacao?: {
+    situacao?: string;
+    proximaCobranca?: string | null;
+    ultimoPagamentoEm?: string | null;
+    faturas?: { vencimento?: string; pagoEm?: string | null; situacao?: string }[] | null;
+    faturasErro?: string | null;
+  };
   aparelhos?: { nome?: string; ultimoUso?: string | null }[];
   historico?: { quando?: string | null; texto?: string; categoria?: string }[];
   acoes?: AcaoDaFicha[];

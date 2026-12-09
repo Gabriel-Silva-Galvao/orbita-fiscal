@@ -289,7 +289,8 @@ def test_422_nao_devolve_o_valor_enviado(m, ana):
 def test_422_query_string_desconhecida_e_ignorada_e_nao_muda_o_papel(m, ana):
     h = m.http("suporte", "suporte")
     r = h.get(f"{P}/clientes/{ana['id']}", params={"papel": "admin", "area": "admin", "incluirDocumento": "1", "campos": "assinatura"})
-    assert r.status_code == 200 and set(r.json()) == {"conta", "plano", "plugin", "aparelhos", "historico", "acoes"} and "123.456.789-00" not in r.text
+    # MD-2 (PLAN-014, §9.7 "contrato, papel a verificar na execução"): a ficha do Suporte ganha `quitacao`; o conjunto continua exato.
+    assert r.status_code == 200 and set(r.json()) == {"conta", "plano", "plugin", "aparelhos", "historico", "acoes", "quitacao"} and "123.456.789-00" not in r.text
 
 
 # ------------------------------------------------------------------------------------------------ 422: limites do termo e do motivo

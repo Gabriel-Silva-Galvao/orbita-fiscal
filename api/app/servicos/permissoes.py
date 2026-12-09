@@ -69,6 +69,10 @@ ACOES: Mapping[str, Regra] = MappingProxyType(
         "decidir_reembolso": _regra(_FIN_ADM, None, True, "obrigatorio"),
         "suspender_reativar_apagar": _regra(None, _ADM, True, "obrigatorio"),
         "equipe_auditoria_seguranca_painel": _regra(None, _ADM, True, "obrigatorio"),
+        # PLAN-014 C3 (MD-2, D-G): o CPF/CNPJ mascarado na ficha sai do Suporte (Financeiro e Admin em suporte., Admin em admin.);
+        # a situação de pagamento (`quitacao`: situação, próxima cobrança, último pagamento e faturas só com datas) é só do Suporte.
+        "ver_documento_mascarado": _regra(_FIN_ADM, _ADM, False, "nao"),
+        "ver_quitacao": _regra({"suporte"}, None, False, "nao"),
     }
 )
 

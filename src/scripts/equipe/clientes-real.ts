@@ -155,7 +155,18 @@ export interface FaturaView {
   forma: string;
   situacao: Pil;
 }
-export type IdAcao = 'reenviar' | 'sessoes' | 'forma' | 'documento' | 'suspender' | 'reativar' | 'apagar';
+/** MD-2: linha da lista de faturas do Suporte. Só datas e situação; valor e forma não existem aqui. */
+export interface QuitacaoFaturaView {
+  vencimento: string;
+  pagoEm: string;
+  situacao: Pil;
+}
+export interface QuitacaoView {
+  campos: Campo[];
+  faturas: QuitacaoFaturaView[] | null;
+  faturasAviso: string | null;
+}
+export type IdAcao ='reenviar' | 'sessoes' | 'forma' | 'documento' | 'suspender' | 'reativar' | 'apagar';
 export interface AcaoView {
   id: IdAcao;
   rotulo: string;
@@ -173,6 +184,7 @@ export interface FichaView {
   abas: { id: string; rotulo: string }[];
   conta: { campos: Campo[]; documento: { tipo: string; mascarado: string } | null; semDocumento: string | undefined };
   assinatura?: { semAssinatura: boolean; campos: Campo[]; nota: Campo[]; faturas: FaturaView[] | null; faturasAviso: string | null };
+  quitacao?: QuitacaoView;
   plugin?: { campos: Campo[]; camposUso?: Campo[] };
   aparelhos: { nome: string; ultimo: string }[];
   historico: { quando: string; texto: string; forma: string }[];
@@ -195,6 +207,11 @@ const FORMA_PAGAMENTO: Record<string, string> = { cartao: 'Cartão', pix: 'Pix',
 const STATUS_ACESSO: Record<string, string> = {
   ativo: 'Em dia', pendente: 'Primeiro pagamento pendente', cancelado: 'Cancelada', reembolsado: 'Reembolsada', reembolso_em_analise: 'Reembolso em análise',
 };
+const SITUACAO_QUITACAO: Record<string, string> = {
+  em_dia: 'Em dia', pendente: 'Pendente', suspensa: 'Suspensa', cancelada: 'Cancelada', em_analise: 'Reembolso em análise',
+  reembolsada: 'Reembolsada', sem_assinatura: 'Sem assinatura',
+};
+const SEM_PAGAMENTO = 'Sem pagamento';
 const FORMA_HISTORICO: Record<string, string> = { normal: 'vazado', atencao: 'triangulo', alerta: 'losango', mudanca: 'circulo' };
 const pega = <V>(mapa: Record<string, V>, chave: string): V | undefined => (Object.hasOwn(mapa, chave) ? mapa[chave] : undefined);
 
@@ -280,6 +297,27 @@ function montarAssinatura(dto: FichaDto): FichaView['assinatura'] {
   return { semAssinatura: false, campos, nota, faturas, faturasAviso };
 }
 
+/** MD-2: situação de pagamento do Suporte. Sem a chave `quitacao` (Financeiro e Admin) não há seção. Valor e forma não existem aqui. */
+function montarQuitacao(dto: FichaDto): QuitacaoView | undefined {
+  const q = Object.hasOwn(dto, 'quitacao') ? obj(dto.quitacao) : null;
+  if (!q) return undefined;
+  const situacao = txt(q.situacao);
+  const campos: Campo[] = so([
+    { rotulo: 'Situação do pagamento', valor: situacao ? (pega(SITUACAO_QUITACAO, situacao) ?? DESCONHECIDA.rotulo) : '' },
+    { rotulo: 'Próxima cobrança', valor: formatarData(q.proximaCobranca) },
+    { rotulo: 'Último pagamento', valor: formatarData(q.ultimoPagamentoEm) },
+  ]);
+  if (q.faturas === null || q.faturasErro) {
+    return { campos, faturas: null, faturasAviso: 'Faturas indisponíveis agora: o Asaas não respondeu. O resto da ficha segue valendo. Abra a ficha de novo daqui a pouco.' };
+  }
+  const faturas = lista(q.faturas).map(obj).filter((f): f is Record<string, unknown> => f !== null).map((f) => ({
+    vencimento: formatarData(f.vencimento),
+    pagoEm: formatarData(f.pagoEm) || SEM_PAGAMENTO,
+    situacao: pega(SITUACAO_FATURA, txt(f.situacao)) ?? DESCONHECIDA,
+  }));
+  return { campos, faturas, faturasAviso: null };
+}
+
 /** Resposta da API -> o que a tela mostra. Cada campo é tratado como não confiável: tipo errado vira vazio, nunca erro. */
 export function montarFicha(dto: FichaDto): FichaView {
   const c = obj(dto?.conta) ?? {};
@@ -288,6 +326,9 @@ export function montarFicha(dto: FichaDto): FichaView {
   const desde = formatarInstante(c.criadoEm).slice(0, 10);
   const suspensaEm = formatarInstante(c.suspensaEm).slice(0, 10);
   const documento = docView(c.documento);
+  // MD-2: o Suporte recebe `conta` SEM a chave `documento` (a chave nula é conta sem documento, que continua dizendo isso).
+  const veDocumento = Object.hasOwn(c, 'documento');
+  const quitacao = montarQuitacao(dto ?? {});
   const plugin = obj(dto?.plugin);
   const uso = obj(dto?.pluginUso);
   const dias = typeof uso?.diasEntrePrimeiraEUltima === 'number' && Number.isFinite(uso.diasEntrePrimeiraEUltima) ? uso.diasEntrePrimeiraEUltima : null;
@@ -306,7 +347,7 @@ export function montarFicha(dto: FichaDto): FichaView {
         { rotulo: 'Situação da conta', valor: situacaoCod === 'suspensa' ? (suspensaEm ? `Suspensa desde ${suspensaEm}` : 'Suspensa') : 'Ativa' },
       ],
       documento,
-      semDocumento: documento ? undefined : 'Sem documento cadastrado',
+      semDocumento: documento || !veDocumento ? undefined : 'Sem documento cadastrado',
     },
     aparelhos: lista(dto?.aparelhos).map(obj).filter((a): a is Record<string, unknown> => a !== null).map((a) => ({
       nome: txt(a.nome) || 'Aparelho', ultimo: formatarInstante(a.ultimoUso) || SEM_REGISTRO,
@@ -318,6 +359,7 @@ export function montarFicha(dto: FichaDto): FichaView {
     acoes: montarAcoes(dto ?? {}, situacaoCod === 'suspensa', documento !== null),
   };
   if (assinatura) view.assinatura = assinatura;
+  if (quitacao) view.quitacao = quitacao;
   if (plugin || uso) {
     const ias = lista(plugin?.ias).filter((i): i is string => typeof i === 'string' && i !== '');
     view.plugin = {
@@ -339,6 +381,7 @@ export function montarFicha(dto: FichaDto): FichaView {
   view.abas = [
     { id: 'conta', rotulo: 'Conta' },
     ...(view.assinatura ? [{ id: 'assinatura', rotulo: 'Assinatura' }] : []),
+    ...(view.quitacao ? [{ id: 'pagamento', rotulo: 'Pagamento' }] : []),
     ...(view.plugin ? [{ id: 'plugin', rotulo: 'Plugin' }] : []),
     { id: 'aparelhos', rotulo: 'Aparelhos' },
     { id: 'chamados', rotulo: 'Chamados' },
@@ -404,6 +447,33 @@ function tabelaDeFaturas(nome: string, faturas: FaturaView[]): HTMLElement {
   for (const f of faturas) {
     const tr = no('tr');
     const celulas: [string, string | HTMLElement][] = [['Vencimento', f.vencimento], ['Valor', f.valor], ['Forma', f.forma], ['Situação', pilula(f.situacao)]];
+    for (const [rotulo, v] of celulas) {
+      const td = no('td', undefined, undefined, { 'data-rotulo': rotulo });
+      if (typeof v === 'string') td.textContent = v;
+      else td.append(v);
+      tr.append(td);
+    }
+    corpo.append(tr);
+  }
+  tab.append(corpo);
+  wrap.append(tab);
+  return wrap;
+}
+
+/** MD-2: faturas do Suporte, só vencimento, pago em e situação. Tudo por `textContent`. */
+function tabelaDeQuitacao(nome: string, faturas: QuitacaoFaturaView[]): HTMLElement {
+  const wrap = no('div', 'eq-tab-wrap', undefined, { role: 'region', 'aria-label': `Rolagem: Faturas de ${nome}`, tabindex: '0' });
+  const tab = no('table', 'eq-tab');
+  tab.append(no('caption', undefined, `Faturas de ${nome}`));
+  const cab = no('tr');
+  for (const r of ['Vencimento', 'Pago em', 'Situação']) cab.append(no('th', undefined, r, { scope: 'col' }));
+  const cabeca = no('thead');
+  cabeca.append(cab);
+  tab.append(cabeca);
+  const corpo = no('tbody');
+  for (const f of faturas) {
+    const tr = no('tr');
+    const celulas: [string, string | HTMLElement][] = [['Vencimento', f.vencimento], ['Pago em', f.pagoEm], ['Situação', pilula(f.situacao)]];
     for (const [rotulo, v] of celulas) {
       const td = no('td', undefined, undefined, { 'data-rotulo': rotulo });
       if (typeof v === 'string') td.textContent = v;
@@ -615,21 +685,24 @@ export function iniciarClientesReal(): void {
     // Conta
     const pConta = painel(g, 'conta', true);
     const dl = listaDeCampos([]);
-    const docTipo = v.conta.documento?.tipo ?? 'Documento';
-    dl.append(no('dt', undefined, docTipo));
-    const dd = no('dd');
-    if (v.conta.documento) {
-      const caixa = no('span', 'eq-documento');
-      caixa.append(no('span', 'eq-mono', v.conta.documento.mascarado, { 'data-cr': 'doc-texto' }));
-      const oc = no('button', 'eq-bt', 'Ocultar agora', { type: 'button', 'data-cr': 'doc-ocultar' });
-      oc.hidden = true;
-      oc.addEventListener('click', ocultarDocumento);
-      caixa.append(oc, no('span', 'eq-nota', '', { role: 'status', 'aria-live': 'polite', 'data-cr': 'doc-aviso' }));
-      dd.append(caixa);
-    } else {
-      dd.append(no('span', 'eq-livre', v.conta.semDocumento ?? ''));
+    // MD-2: papel que não vê o documento (a API não manda a chave) não ganha nem a linha "Sem documento cadastrado".
+    if (v.conta.documento || v.conta.semDocumento !== undefined) {
+      const docTipo = v.conta.documento?.tipo ?? 'Documento';
+      dl.append(no('dt', undefined, docTipo));
+      const dd = no('dd');
+      if (v.conta.documento) {
+        const caixa = no('span', 'eq-documento');
+        caixa.append(no('span', 'eq-mono', v.conta.documento.mascarado, { 'data-cr': 'doc-texto' }));
+        const oc = no('button', 'eq-bt', 'Ocultar agora', { type: 'button', 'data-cr': 'doc-ocultar' });
+        oc.hidden = true;
+        oc.addEventListener('click', ocultarDocumento);
+        caixa.append(oc, no('span', 'eq-nota', '', { role: 'status', 'aria-live': 'polite', 'data-cr': 'doc-aviso' }));
+        dd.append(caixa);
+      } else {
+        dd.append(no('span', 'eq-livre', v.conta.semDocumento ?? ''));
+      }
+      dl.append(dd);
     }
-    dl.append(dd);
     for (const c of v.conta.campos) {
       const d = no('dd');
       d.append(no('span', 'eq-livre', c.valor));
@@ -649,6 +722,16 @@ export function iniciarClientesReal(): void {
       if (v.assinatura.faturas === null) p.append(no('p', 'eq-msg', v.assinatura.faturasAviso ?? '', { role: 'status' }));
       else if (v.assinatura.faturas.length === 0) p.append(no('p', 'eq-nota', 'Nenhuma fatura deste cliente.'));
       else p.append(tabelaDeFaturas(v.nome, v.assinatura.faturas));
+      paineis.append(p);
+    }
+    // Situação de pagamento (MD-2, só o Suporte)
+    if (v.quitacao) {
+      const p = painel(g, 'pagamento', false);
+      p.append(no('h4', 'eq-fc-sub', 'Situação de pagamento'));
+      if (v.quitacao.campos.length) p.append(listaDeCampos(v.quitacao.campos));
+      if (v.quitacao.faturas === null) p.append(no('p', 'eq-msg', v.quitacao.faturasAviso ?? '', { role: 'status' }));
+      else if (v.quitacao.faturas.length === 0) p.append(no('p', 'eq-nota', 'Nenhuma fatura deste cliente.'));
+      else p.append(tabelaDeQuitacao(v.nome, v.quitacao.faturas));
       paineis.append(p);
     }
     // Plugin

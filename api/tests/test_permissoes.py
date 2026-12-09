@@ -46,6 +46,9 @@ ESPERADO: dict[str, tuple[bool, bool, bool, bool]] = {
     "decidir_reembolso": (False, True, True, False),
     "suspender_reativar_apagar": (False, False, False, True),
     "equipe_auditoria_seguranca_painel": (False, False, False, True),
+    # PLAN-014 C3 (MD-2): o CPF/CNPJ mascarado sai da ficha do Suporte; a situação de pagamento entra só para ele.
+    "ver_documento_mascarado": (False, True, True, True),
+    "ver_quitacao": (True, False, False, False),
 }
 
 # ação: (reauth, motivo)
@@ -66,6 +69,8 @@ REGRAS_ESPERADAS: dict[str, tuple[bool, str]] = {
     "decidir_reembolso": (True, "obrigatorio"),
     "suspender_reativar_apagar": (True, "obrigatorio"),
     "equipe_auditoria_seguranca_painel": (True, "obrigatorio"),
+    "ver_documento_mascarado": (False, "nao"),
+    "ver_quitacao": (False, "nao"),
 }
 
 CELULAS = [

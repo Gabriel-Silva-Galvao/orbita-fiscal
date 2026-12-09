@@ -17,7 +17,9 @@ from .helpers_plan012 import CELULAS, P, novo_mundo, semear_cliente
 BASE = {"conta", "plano", "plugin", "aparelhos", "historico", "acoes"}
 FINANCEIRO = BASE | {"assinatura", "notaFiscal", "faturas", "faturasErro"}
 ADMIN_ADMIN = FINANCEIRO | {"pluginUso"}
-CHAVES = {("suporte", "suporte"): BASE, ("financeiro", "suporte"): FINANCEIRO, ("admin", "suporte"): FINANCEIRO,
+# PLAN-014 C3 (MD-2): o Suporte recebe `quitacao` (e `conta` sem `documento`, conferido nos testes de `conta` abaixo).
+SUPORTE = BASE | {"quitacao"}
+CHAVES = {("suporte", "suporte"): SUPORTE, ("financeiro", "suporte"): FINANCEIRO, ("admin", "suporte"): FINANCEIRO,
           ("admin", "admin"): ADMIN_ADMIN}
 NEGADAS = [("suporte", "admin"), ("financeiro", "admin")]
 
@@ -124,22 +126,25 @@ def test_ficha_nunca_traz_dado_proibido(m, ana, papel, area):
 
 
 def test_ficha_conta_e_documento_mascarado(m, ana):
-    d = ficha(m.http("suporte", "suporte"), ana["id"]).json()
+    # PLAN-014 C3 (MD-2): a máscara é conferida na visão do Financeiro (mesmos valores); o Suporte não recebe `documento`.
+    d = ficha(m.http("financeiro", "suporte"), ana["id"]).json()
     assert d["conta"] == {"id": ana["id"], "nome": "Ana Exemplo", "email": "ana@exemplo.com.br", "criadoEm": "2026-03-12T10:05:00Z",
                           "ultimoAcesso": "2027-01-15T08:00:00Z", "situacao": "ativa", "suspensaEm": None,
                           "documento": {"tipo": "CPF", "mascarado": "***.456.***-**"}}
     assert d["plano"] == {"id": "prata", "nome": "Prata"}
+    assert "documento" not in ficha(m.http("suporte", "suporte"), ana["id"]).json()["conta"]
 
 
 def test_documento_cnpj_mascarado_e_ausente_e_tamanho_estranho(m):
     cnpj = semear_cliente(m, "emp", doc="12345678000100", nome="Emp")
     sem = semear_cliente(m, "sem", doc=None, nome="Sem")
     estranho = semear_cliente(m, "est", doc="123", nome="Est")
-    h = m.http("suporte", "suporte")
+    h = m.http("financeiro", "suporte")  # PLAN-014 C3 (MD-2): era a visão do Suporte; os valores esperados não mudam
     assert ficha(h, cnpj["id"]).json()["conta"]["documento"] == {"tipo": "CNPJ", "mascarado": "**.345.***/0001-**"}
     d = ficha(h, sem["id"]).json()
     assert d["conta"]["documento"] is None and d["plano"] is None
     assert ficha(h, estranho["id"]).json()["conta"]["documento"]["mascarado"] == "***"
+    assert all("documento" not in ficha(m.http("suporte", "suporte"), c["id"]).json()["conta"] for c in (cnpj, sem, estranho))
 
 
 def test_ficha_instantes_iso_e_datas_puras(m, ana):
@@ -181,10 +186,12 @@ def test_ficha_assinatura_notafiscal_e_faturas_por_lista_permitida(m, ana):
 
 
 def test_ficha_suporte_nao_chama_o_asaas(m, ana):
+    # PLAN-014 C3 (MD-2, Q-03 a): mudança de comportamento por decisão do dono: o Suporte passa a chamar o Asaas 1 vez (só a lista de
+    # faturas sem valor nem forma, em `quitacao`); o Financeiro continua chamando 1 vez.
     ficha(m.http("suporte", "suporte"), ana["id"])
-    assert m.asaas.chamadas == 0
-    ficha(m.http("financeiro", "suporte"), ana["id"])
     assert m.asaas.chamadas == 1
+    ficha(m.http("financeiro", "suporte"), ana["id"])
+    assert m.asaas.chamadas == 2
 
 
 def test_asaas_fora_so_derruba_o_bloco_de_faturas(m, ana):
