@@ -548,6 +548,14 @@ Aprovado pelo dono (`aprovo PLAN-013`), execução ARES-2026-004. Sem resposta �
 - [x] **C3 (`c356f44`)**: documentação (este arquivo, o contexto do projeto, painel de progresso, guia) e renumeração dos planos (Q-02): o plano curto com MD-2, D-12, D-14, D-15 e D-16 é o **PLAN-014**; Equipe e papéis (D-13) passa a PLAN-015, Chamados a PLAN-016, Painel a PLAN-017, builds e produção a PLAN-018. EVID: `audit/evidence/api-tests/plan013/20261208-223009-d1-renumeracao.txt`.
 - [x] Verificação final do ARES (09/12/2026): TV com API 2422 (2420 e 2 pulados conhecidos) em `audit/evidence/pytest/20261209-065656-plan013-tv-suite`, corridas 69 em `…/20261209-070356-plan013-tv-corridas`, site 542, equipe 121, equipe-real 23, build e servidor 48 (`audit/evidence/api-tests/plan013/20261209-0708-tv-resumo.md`; a primeira rodada de `test:equipe` e `test:equipe-real` falhou na partida por um `astro dev` do ponto P ainda aberto, e passou depois de pará-lo); SAST `audit/evidence/sast/20261209-070804-orbita-fiscal` (nada nos arquivos alterados); DEP `audit/evidence/deps/20261209-070805-orbita-fiscal` (0 vulnerabilidades); REVIEW-022 (`audit/findings/REVIEW-022.json`, 3×, sem crítico nem alto; SEC-049 e QA-110 confirmadas como corrigidas; novas SEC-050, baixa, e QA-112 a QA-115); revisão final aprovada (`audit/reports/FINAL-REVIEW-PLAN013.md`).
 
+## 09/12/2026: roteiro dos planos finais (pedido do dono)
+
+Durante o PLAN-014 o dono pediu três planos no fim do roteiro: **PLAN-018** Asaas real com o máximo de verificação de segurança,
+**PLAN-019** revisão completa de design e UX (principalmente admin e suporte: simetria, leitura fácil, mapa de tudo o que cada pessoa
+pode fazer) e **PLAN-020** deploy e produção (o antigo "builds e produção", que era PLAN-018). Esboço, ordem e porquê em
+`docs/planos-finais.md`; etapas e27 a e29 no painel de progresso. As menções a "PLAN-018" no sentido de produção (registro,
+`ciberseguranca.md`, `decisoes-admin-suporte.md`, guia) passaram a PLAN-020. Nenhum código mudou.
+
 ## 09/12/2026: PLAN-014, login único, confirmação por ação, Auditoria real e ficha do Suporte (em andamento)
 
 Aprovado pelo dono (`aprovo PLAN-014`), execução ARES-2026-005, com as recomendações das perguntas Q-01 a Q-12 (escopo inteiro, correção da SEC-050, datas das faturas do Asaas na ficha do Suporte, código repetido sem contar como erro, "Mostrar documento" continua pedindo senha e código, "Sair" fecha as duas áreas, sem IP na Auditoria, carimbo da cadeia, QA-112 no C7, cópia de trabalho para o P5, teste de invasão local, envio só com OK). Plano: `audit/plans/PLAN-014.md`. Linha de base: `audit/evidence/git/plan014-antes-20261209-1320.txt` (HEAD `c356f44`, 2422 testes da API, 193 fichas).

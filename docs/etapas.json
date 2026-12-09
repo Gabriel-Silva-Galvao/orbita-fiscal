@@ -180,7 +180,7 @@
     ["Formas de pagamento e faturas no Portal", true],
     ["Liberar acesso só com pagamento confirmado (simulado)", true],
     ["Ajustar Termos, Reembolso, Ajuda e landing para as três formas", true],
-    ["Trocar a simulação pela API real (quando houver CNPJ)", false]
+    ["Trocar a simulação pela API real (sandbox no PLAN-018; produção com CNPJ no PLAN-020)", false]
   ]},
   {"id": "e19", "titulo": "Ranqueamento no Google", "itens": [
     ["Pesquisa aprofundada de SEO", true],
@@ -291,6 +291,32 @@
     ["PT: teste de invasão local", false],
     ["REV: REVIEW-023 com verificação 3x", false],
     ["FIN: revisão final", false]
+  ]},
+  {"id": "e27", "titulo": "PLAN-018: Asaas real, com segurança máxima (planejado em 09/12/2026)", "itens": [
+    ["Você cria a conta do sandbox e põe a chave só no api/.env", false],
+    ["Webhook com token, sem efeito duplo, e consulta de reserva", false],
+    ["Cartão sem passar pelo nosso servidor (tokenização)", false],
+    ["Compra, troca, cancelamento e reembolso no sandbox", false],
+    ["Corridas, webhook falso e valores só do servidor testados", false],
+    ["QA-103, QA-111 e QA-113 conferidas no sandbox", false],
+    ["Revisão de segurança com verificação 3x e seu teste no navegador", false]
+  ]},
+  {"id": "e28", "titulo": "PLAN-019: revisão completa de design e UX (planejado em 09/12/2026)", "itens": [
+    ["Mapa de tudo o que cada pessoa pode fazer, passo a passo", false],
+    ["Simetria, espaçamento e alinhamento iguais em todas as telas", false],
+    ["Admin e suporte mais leves e fáceis de ler", false],
+    ["Celular e tela estreita (375 a 1440 px)", false],
+    ["Acessibilidade WCAG 2.2 AA e leitor de tela", false],
+    ["Sua aprovação tela por tela no navegador", false]
+  ]},
+  {"id": "e29", "titulo": "PLAN-020: deploy e produção (planejado em 09/12/2026)", "itens": [
+    ["Você escolhe hospedagem, domínio e e-mail; decide o banco (DN-14) e o proxy", false],
+    ["Homologação com site, as duas APIs, rotinas e banco ligados", false],
+    ["Backup cifrado e restauração testada", false],
+    ["TLS, cabeçalhos, portas e segredos conferidos de fora", false],
+    ["Pipeline de testes e análises antes de cada deploy", false],
+    ["Teste de invasão na homologação e revisão 3x", false],
+    ["Produção publicada com o seu OK e testes de fumaça", false]
   ]},
   {"id": "e20", "titulo": "Animação da explosão do átomo", "itens": [
     ["Definir quando toca: uma vez, na confirmação do pagamento", true],

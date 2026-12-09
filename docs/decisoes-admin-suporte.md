@@ -149,6 +149,9 @@ por um plano novo aprovado pelo dono (o PLAN-012 está travado).
 **Numeração dos planos (08/12/2026, Q-02 do PLAN-013).** O número PLAN-013 ficou com a correção da ARES-SEC-049 e da
 ARES-QA-110 (achados do REVIEW-021). O plano curto com MD-2, D-12, D-14, D-15 e D-16 é o **PLAN-014**, e os planos da equipe
 andaram dois números: Equipe e papéis (D-13) **PLAN-015**, Chamados **PLAN-016**, Painel **PLAN-017**, builds e produção **PLAN-018**.
+**Roteiro de 09/12/2026 (pedido do dono):** depois do Painel vêm **PLAN-018** Asaas real (sandbox, segurança máxima), **PLAN-019**
+revisão completa de design e UX e **PLAN-020** deploy e produção (o antigo "builds e produção"). Esboço em `docs/planos-finais.md`.
+Onde o PLAN-014 (travado) diz "até o PLAN-018", leia o plano de produção, agora PLAN-020.
 
 | # | Pergunta | Resposta do dono (resumo) | Situação hoje | Para onde vai |
 |---|---|---|---|---|
@@ -173,4 +176,4 @@ andaram dois números: Equipe e papéis (D-13) **PLAN-015**, Chamados **PLAN-016
 | MD-19 | Entrada de e-mail (IMAP ou webhook) e envio em produção | Decidir depois do e-mail organizacional. | Em aberto. | PLAN-016 (Chamados) espera essa decisão. |
 | MD-20 | Senhas vazadas: lista local ou consulta externa | Lista local **e** exigir letra maiúscula, número e símbolo. | A lista local existe (DN-06). A exigência de maiúscula, número e símbolo **não existe** (`validar_senha_nova` só confere tamanho, e-mail, nome e lista). | PLAN-015, junto com a troca de senha da equipe (QA-083). Vale para senha nova; senhas já criadas continuam até a troca. |
 | MD-21 | Clientes e Reembolsos antes de Chamados | Sim. | Feito: é o PLAN-012. | Sem mudança. |
-| MD-22 | Quem confere a revisão manual até a tela existir | Não se aplica: a revisão manual **não vai ao ar antes da tela de Reembolsos**. | Coerente com o PLAN-012: as telas reais só saem do desenvolvimento no PLAN-018. | PLAN-018: a revisão manual e a tela de Reembolsos vão ao ar juntas. |
+| MD-22 | Quem confere a revisão manual até a tela existir | Não se aplica: a revisão manual **não vai ao ar antes da tela de Reembolsos**. | Coerente com o PLAN-012: as telas reais só saem do desenvolvimento no PLAN-020 (produção, antes PLAN-018). | PLAN-020: a revisão manual e a tela de Reembolsos vão ao ar juntas. |
