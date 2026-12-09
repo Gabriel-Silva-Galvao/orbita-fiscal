@@ -18,15 +18,22 @@ LIMITES: dict[str, tuple[int, int]] = {
     "ver_documento_inteiro": (10, 60 * 60),
     "decidir_reembolso": (20, 60 * 60),
 }
+# PLAN-014 C4 (D-16): a lista da auditoria como a ficha (120 em 10 min); a conferência da cadeia lê a tabela inteira: 6 por hora.
+# Tabela à parte de propósito: `test_limites_do_plano` (PLAN-012) trava `LIMITES` por igualdade exata e esta entrega não muda asserção antiga.
+LIMITES_AUDITORIA: dict[str, tuple[int, int]] = {
+    "ver_auditoria": (120, 10 * 60),
+    "conferir_cadeia_auditoria": (6, 60 * 60),
+}
 RETENCAO_SEGUNDOS = 2 * 86400  # maior que a janela mais longa; a rotina `limpeza` apaga o resto
 
 
 def consumir(banco: Banco, equipe_id: str, acao: str, agora: float | None = None) -> None:
     """Conta um uso de `acao` por `equipe_id`; acima do teto da janela: 429 `limite_excedido`, genérico. Ação fora da tabela:
     ValueError (falha fechada: um limite esquecido não vira "sem limite" em silêncio)."""
-    if acao not in LIMITES:
+    regra = LIMITES.get(acao) or LIMITES_AUDITORIA.get(acao)
+    if regra is None:
         raise ValueError(f"Ação sem limite definido: {acao!r}")
-    maximo, janela = LIMITES[acao]
+    maximo, janela = regra
     agora = time.time() if agora is None else agora
     with transacao(banco) as con:
         usados = con.execute(

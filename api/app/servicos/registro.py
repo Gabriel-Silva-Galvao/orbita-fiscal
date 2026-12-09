@@ -13,6 +13,9 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+import time
+from dataclasses import dataclass
+from typing import Callable, Iterator
 
 from app.db import Banco, transacao
 from app.servicos.base import Ator, ErroDeNegocio
@@ -105,17 +108,79 @@ def historico(banco: Banco, usuario_id: str, limite: int = 100) -> list[dict]:
     return [{**l, "detalhe": json.loads(l["detalhe"]) if l["detalhe"] else None} for l in linhas]
 
 
+LOTE_DA_CADEIA = 5000  # PLAN-014 C4 (D-16): linhas lidas por vez; a auditoria de 5 anos nunca vem inteira para a memória
+
+
+@dataclass
+class Verificacao:
+    """Resultado de `verificar_cadeia`. `conferidas` conta só as linhas que bateram (a quebrada não entra); `primeira` é o id da primeira
+    linha lida; `ultima` é `(id, quando)` da última que bateu e `ultimo_hash` o hash dela. `quebrada_na` é o id da primeira linha que não
+    confere. `completa` é False só quando o orçamento de tempo acabou com linhas ainda por ler."""
+
+    conferidas: int = 0
+    primeira: int | None = None
+    ultima: tuple[int, str] | None = None
+    ultimo_hash: str | None = None
+    quebrada_na: int | None = None
+    completa: bool = True
+
+
+def _ler_lote(con: sqlite3.Connection, depois: int, tamanho: int) -> list[sqlite3.Row]:
+    """Até `tamanho` linhas com `id` maior que `depois`, em ordem (SQL fixo; `con.row_factory` deve ser `sqlite3.Row`). Só as colunas
+    que entram no hash, mais `id`."""
+    return con.execute(
+        "SELECT id, quando, equipe_id, papel, acao, alvo_tipo, alvo_id, motivo, ip, aparelho, hash_anterior, hash"
+        " FROM auditoria WHERE id > ? ORDER BY id LIMIT ?", (depois, tamanho)).fetchall()
+
+
+Leitor = Callable[[int, int], list]  # (depois, tamanho) -> lote; quem chama decide a conexão, a trava e o instantâneo
+
+
+def lotes_da_cadeia(ler: Leitor, tamanho: int = LOTE_DA_CADEIA) -> Iterator[list]:
+    """Gerador em lotes por `id` (keyset): nunca mais de `tamanho` linhas na memória. Para quando um lote vem vazio ou curto."""
+    depois = 0
+    while True:
+        lote = ler(depois, tamanho)
+        if not lote:
+            return
+        yield lote
+        if len(lote) < tamanho:
+            return
+        depois = lote[-1]["id"]
+
+
+def verificar_cadeia(ler: Leitor, tamanho: int = LOTE_DA_CADEIA, orcamento: float | None = None,
+                     relogio: Callable[[], float] = time.monotonic) -> Verificacao:
+    """Refaz a cadeia de hashes em lotes. Para na primeira linha que não confere (alterada, ou com a anterior sumida). Com `orcamento`
+    (segundos), depois de cada lote confere o relógio e, se acabou e ainda há linhas, devolve `completa=False` com o que foi conferido.
+    Não detecta o fim cortado nem todos os hashes refeitos por quem tem o arquivo (limite honesto: docs/admin.md)."""
+    v = Verificacao()
+    inicio = relogio()
+    anterior = None
+    for lote in lotes_da_cadeia(ler, tamanho):
+        for l in lote:
+            if v.primeira is None:
+                v.primeira = l["id"]
+            if (anterior is not None and l["hash_anterior"] != anterior) or _hash(l["hash_anterior"], l) != l["hash"]:
+                v.quebrada_na = l["id"]
+                return v
+            anterior = v.ultimo_hash = l["hash"]
+            v.ultima = (l["id"], l["quando"])
+            v.conferidas += 1
+        if orcamento is not None and relogio() - inicio >= orcamento and ler(v.ultima[0], 1):
+            v.completa = False
+            return v
+    return v
+
+
 def conferir_auditoria(banco: Banco) -> int | None:
     """Refaz a cadeia de hashes. Devolve o id da primeira linha que não confere (alterada, ou com a anterior sumida),
-    ou None se tudo confere."""
-    anterior = None
-    for l in banco.todos("SELECT * FROM auditoria ORDER BY id"):
-        if anterior is not None and l["hash_anterior"] != anterior:
-            return l["id"]
-        if _hash(l["hash_anterior"], l) != l["hash"]:
-            return l["id"]
-        anterior = l["hash"]
-    return None
+    ou None se tudo confere. Lê em lotes de `LOTE_DA_CADEIA` (a trava do processo só durante cada lote)."""
+    def ler(depois: int, tamanho: int) -> list:
+        with banco.trava:
+            return _ler_lote(banco.con, depois, tamanho)
+
+    return verificar_cadeia(ler).quebrada_na
 
 
 # Migração 3 (app/migracoes.py). Os gatilhos são o que torna a auditoria "só de inserção" no próprio banco: nem a API

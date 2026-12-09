@@ -237,11 +237,19 @@ MIGRACOES: list[tuple[int, str, Passo]] = [
         "CREATE TABLE equipe_bloqueios (chave_hash TEXT PRIMARY KEY, ate REAL NOT NULL, avisado_em REAL)",
     ),
     (12, "Decisão de reembolso pela equipe, idempotência e limites (PLAN-012)", _v12_decisao_de_reembolso),
+    # PLAN-014 C4 (D-16, D-I): só índices na `auditoria` (a lista filtra por ação e por período; os gatilhos só barram UPDATE e DELETE, então
+    # criar índice não os toca). Caminho de volta (manual, com a API parada e cópia do banco; está em REVERSOES[13] e em docs/admin.md):
+    #   DROP INDEX auditoria_acao; DROP INDEX auditoria_quando; DELETE FROM migracoes WHERE versao = 13
+    # (a tabela de controle é `migracoes`, coluna `versao`; `python -m app.migracoes --reverter-ate 12` faz tudo numa transação).
+    (13, "Índices da auditoria para a tela Auditoria (PLAN-014)",
+        "CREATE INDEX auditoria_acao ON auditoria (acao, id);"
+        "CREATE INDEX auditoria_quando ON auditoria (quando, id)"),
 ]
 
-# Reversão manual (nunca roda na subida nem pela API). Só existe para as migrações do PLAN-009, PLAN-010 e PLAN-012 (9 a 12); as anteriores não
+# Reversão manual (nunca roda na subida nem pela API). Só existe para as migrações do PLAN-009, PLAN-010, PLAN-012 e PLAN-014 (9 a 13); as anteriores não
 # têm reversão e `reverter` recusa descer abaixo da 8. Os índices caem junto com as tabelas.
 REVERSOES: dict[int, Union[str, Callable[[sqlite3.Connection], None]]] = {
+    13: "DROP INDEX auditoria_acao; DROP INDEX auditoria_quando",
     12: _reverter_12,
     11: "DROP TABLE equipe_bloqueios; DROP TABLE equipe_tentativas; DROP TABLE equipe_convites;"
         " DROP TABLE equipe_recuperacao; DROP TABLE equipe_fator",

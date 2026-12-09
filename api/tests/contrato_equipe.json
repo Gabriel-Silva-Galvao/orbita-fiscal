@@ -1,5 +1,35 @@
 {
   "paths": {
+    "/equipe/v1/auditoria": {
+      "GET": {
+        "corpo": null,
+        "respostas": [
+          "200",
+          "422"
+        ]
+      }
+    },
+    "/equipe/v1/auditoria/cadeia": {
+      "POST": {
+        "corpo": {
+          "additionalProperties": false,
+          "properties": {},
+          "type": "object"
+        },
+        "respostas": [
+          "200",
+          "422"
+        ]
+      }
+    },
+    "/equipe/v1/auditoria/opcoes": {
+      "GET": {
+        "corpo": null,
+        "respostas": [
+          "200"
+        ]
+      }
+    },
     "/equipe/v1/clientes/busca": {
       "POST": {
         "corpo": {

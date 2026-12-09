@@ -11,7 +11,7 @@ from datetime import date
 import pytest
 
 from app.asaas.client import AsaasError
-from app.db import Banco
+from app.db import Banco, transacao
 from app.servicos import assinaturas, registro
 
 from .helpers_plan012 import DOCUMENTO_CHAVE, novo_mundo, semear_cliente, semear_pedido
@@ -67,4 +67,50 @@ def test_ares_sec_050_rotina_e_nao_confirmado_de_a_em_paralelo_nunca_aprovam_b(t
     linha_a = m.banco.um("SELECT situacao, decisao_pendente, decisao_estado FROM pedidos_reembolso WHERE id = ?", pa)
     assert (linha_a["situacao"], linha_a["decisao_pendente"], linha_a["decisao_estado"]) == ("em_analise", "aprovar", "nao_confirmado"), linha_a
     assert m.auditoria("reembolso_aprovado") == []
+    assert registro.conferir_auditoria(m.banco) is None
+
+
+@pytest.mark.parametrize("rodada", [1, 2, 3])
+def test_d16_duas_conferencias_da_cadeia_ao_mesmo_tempo_uma_roda_e_a_outra_leva_409_e_a_escrita_nao_espera(tmp_path, monkeypatch, rodada):
+    """PLAN-014 C4 (D-16): A para no meio da conferência (entre dois lotes); B pede a sua e leva 409 `conferencia_em_andamento`; outro `Banco` no
+    mesmo arquivo (como outro processo) grava linhas novas SEM esperar a leitura de A (instantâneo do WAL); A termina `integra` com as linhas
+    do instante em que começou, grava `conferiu_cadeia` e solta a trava; a cadeia segue íntegra."""
+    from app.servicos import auditoria_equipe
+    from app.servicos.base import Ator
+
+    from .test_equipe_auditoria import inserir
+
+    m = novo_mundo(tmp_path)
+    admin = m.http("admin", "admin")
+    ator = Ator("equipe", admin.membro_id, papel="admin", area="admin")
+    for i in range(6):
+        inserir(m, "buscar_cliente", papel="sistema", motivo=f"linha {i}")
+    monkeypatch.setattr(auditoria_equipe, "LOTE", 2)
+    entrou, liberar, chamadas = threading.Event(), threading.Event(), []
+    original = registro._ler_lote
+
+    def espia(con, depois, tamanho):
+        chamadas.append(depois)
+        if len(chamadas) == 2:  # o segundo lote: A espera aqui, com o instantâneo já aberto pelo primeiro
+            entrou.set()
+            assert liberar.wait(30)
+        return original(con, depois, tamanho)
+
+    monkeypatch.setattr(registro, "_ler_lote", espia)
+    with ThreadPoolExecutor(1) as ex:
+        a = ex.submit(auditoria_equipe.conferir_cadeia, m.banco, ator, None)
+        assert entrou.wait(30)
+        with pytest.raises(Exception) as e:
+            auditoria_equipe.conferir_cadeia(m.banco, ator, None)  # B
+        assert (e.value.status, e.value.codigo) == (409, "conferencia_em_andamento")
+        outro = Banco(str(tmp_path / "clientes.db"))  # outro "processo": grava enquanto A lê
+        with transacao(outro) as con:
+            for i in range(3):
+                registro.auditar_em(con, equipe_id=None, papel="sistema", acao="buscar_cliente", alvo_tipo=None, alvo_id=None, motivo=f"nova {i}",
+                                    ip=None, aparelho=None)
+        liberar.set()
+        resultado = a.result(timeout=60)
+    assert resultado["situacao"] == "integra" and resultado["linhasConferidas"] == 6, resultado  # só as 6 do instante em que A começou
+    assert len(m.auditoria("conferiu_cadeia")) == 1 and m.banco.um("SELECT COUNT(*) AS n FROM equipe_uso")["n"] == 1  # B não gastou limite
+    assert not auditoria_equipe._trava_da_conferencia.locked()
     assert registro.conferir_auditoria(m.banco) is None

@@ -15,6 +15,7 @@ from app.asaas.client import AsaasClient
 from app.config import get_settings, problemas_da_equipe
 from app.db import Banco
 from app.equipe.rotas import instalar_rotas
+from app.equipe.rotas_auditoria import instalar_rotas_auditoria
 from app.equipe.rotas_clientes import instalar_rotas_clientes
 from app.equipe.rotas_reembolsos import instalar_rotas_reembolsos
 from app.erros import instalar_handlers
@@ -69,6 +70,8 @@ def create_equipe_app(banco: Banco | None = None, asaas: AsaasClient | None = No
     instalar_rotas_clientes(app)  # PLAN-012 C3: /equipe/v1/clientes (busca, ficha, documento, encerrar sessões)
 
     instalar_rotas_reembolsos(app)  # PLAN-012 C5: /equipe/v1/reembolsos (fila e detalhe, só leitura)
+
+    instalar_rotas_auditoria(app)  # PLAN-014 C4: /equipe/v1/auditoria (lista, opções e conferência da cadeia, só Admin no admin.)
 
     return app
 

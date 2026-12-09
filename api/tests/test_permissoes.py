@@ -49,6 +49,9 @@ ESPERADO: dict[str, tuple[bool, bool, bool, bool]] = {
     # PLAN-014 C3 (MD-2): o CPF/CNPJ mascarado sai da ficha do Suporte; a situação de pagamento entra só para ele.
     "ver_documento_mascarado": (False, True, True, True),
     "ver_quitacao": (True, False, False, False),
+    # PLAN-014 C4 (D-16, D-H): ler a auditoria e conferir a cadeia; só Admin em admin.; leituras (sem reauth, sem motivo).
+    "ver_auditoria": (False, False, False, True),
+    "conferir_cadeia_auditoria": (False, False, False, True),
 }
 
 # ação: (reauth, motivo)
@@ -71,6 +74,8 @@ REGRAS_ESPERADAS: dict[str, tuple[bool, str]] = {
     "equipe_auditoria_seguranca_painel": (True, "obrigatorio"),
     "ver_documento_mascarado": (False, "nao"),
     "ver_quitacao": (False, "nao"),
+    "ver_auditoria": (False, "nao"),
+    "conferir_cadeia_auditoria": (False, "nao"),
 }
 
 CELULAS = [

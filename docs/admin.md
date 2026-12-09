@@ -250,7 +250,31 @@ e pelos arquivos de contrato). O arquivo `test_equipe_contrato_plan012.py`, cita
 - **Cabeçalhos:** o CORS da API da equipe aceita os cabeçalhos `content-type` e `idempotency-key`.
 - **Limites:** contados por pessoa em janela deslizante (tabela `equipe_uso`, só id, ação e hora); a tentativa recusada não é gravada.
 - **O que ainda muda:** a D-15 (senha e código em toda ação que muda algo, sem a janela de 5 minutos) altera a coluna
-  "Reautenticação" das duas rotas de escrita; a D-16 (tela de Auditoria real) vai ler as linhas desta tabela.
+  "Reautenticação" das duas rotas de escrita.
+
+### 10.1 Auditoria (PLAN-014 C4, D-16, 09/12/2026)
+
+Só Admin no `admin.` (com `ADMIN_IPS`), ações `ver_auditoria` e `conferir_cadeia_auditoria` na tabela de permissões, sem
+reautenticação nem motivo (são leituras). Suporte e Financeiro, e o Admin no `suporte.`, recebem 403 auditado.
+
+| Rota | Entrada | Sucesso | Erros | Linha na auditoria | Limite por pessoa |
+|---|---|---|---|---|---|
+| `GET /auditoria` | consulta fechada: `pessoa` (id), `acao` (lista fechada de rótulos), `cliente` (uuid4), `pedido` (número), `de` e `ate` (`AAAA-MM-DD`, dias inteiros no horário de Brasília, no máximo 400 dias), `limite` (1 a 100, padrão 50), `antes` (id); qualquer outra chave, repetida ou fora do formato dá 422 | 200 `{"itens": [{id, quando, pessoa: {id, nome, papel} ou null, acao, acaoRotulo, alvo: {tipo, id} ou null, motivo}], "proximo": id ou null}`; nunca IP, aparelho nem hash (Q-07) | 401, 403, 422, 429 | `ver_auditoria`, na mesma transação da leitura | 120 em 10 min |
+| `GET /auditoria/opcoes` | nenhuma | 200 `{pessoas: [{id, nome, papel, removida}], acoes: [{id, rotulo}]}` | 401, 403, 429 | não grava (só a lista de nomes e ações para os filtros) | o da lista |
+| `POST /auditoria/cadeia` | `{}` (campo a mais dá 422) | 200 `{situacao: "integra", "quebrada" ou "incompleta", linhasConferidas, primeiraLinha, ultimaLinha: {id, quando}, quebradaNaLinha (só quebrada), carimbo (só íntegra, "<id>-<16 hex>")}` | 401, 403, 409 `conferencia_em_andamento`, 422, 429 | `conferiu_cadeia`, depois da conferência; se a gravação falha, 500 sem resultado | 6 por hora |
+
+- **Filtro por pedido:** a decisão de reembolso grava na auditoria a **conta** do cliente, não o número do pedido. O filtro
+  `pedido` acha a conta dona do pedido e mostra as linhas de reembolso dessa conta. Se a conta tiver mais de um pedido, as linhas
+  dos pedidos não se separam.
+- **Conferir a cadeia:** uma conferência por vez no processo; lê em lotes de 5 000 linhas numa leitura separada (instantâneo do
+  WAL, não segura a gravação de ninguém), com orçamento de 20 s ("incompleta" quando acaba). **Limite honesto:** a cadeia sozinha
+  não percebe se alguém com acesso ao arquivo do banco apagar as últimas linhas ou refizer todos os hashes, nem a exclusão das
+  linhas mais antigas (a guarda de 5 anos). Por isso o **carimbo** (id da última linha e o começo do hash dela): anote-o fora do
+  sistema de vez em quando e compare.
+- **Migração 13:** só os índices `auditoria_acao (acao, id)` e `auditoria_quando (quando, id)`. **Caminho de volta (manual, com as
+  duas APIs paradas e cópia do banco):** em `api/`, `python -m app.migracoes --reverter-ate 12`, que numa transação faz
+  `DROP INDEX auditoria_acao; DROP INDEX auditoria_quando` e apaga a linha da versão 13 da tabela `migracoes`. Nenhuma linha da
+  auditoria é tocada.
 
 ## 11. Ainda em aberto
 

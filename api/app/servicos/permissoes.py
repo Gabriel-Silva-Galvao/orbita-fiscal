@@ -10,7 +10,8 @@ Decisões de representação:
   e é negado. Assim a condição é uma chave testável e não um texto livre.
 - "Por ação" (`equipe_auditoria_seguranca_painel`): uma só linha, só Admin em `admin.`, com o mais restrito dos
   dois campos (reauth sim, motivo obrigatório). Ações mais leves dessa família (por exemplo só ver o painel) exigem
-  uma sub-ação nova, acrescentada por um plano novo; até lá vale o rigor máximo.
+  uma sub-ação nova, acrescentada por um plano novo; até lá vale o rigor máximo. O PLAN-014 (D-16) acrescentou duas:
+  `ver_auditoria` e `conferir_cadeia_auditoria` (leituras, sem reauth nem motivo, só Admin em `admin.`).
 - Na área `admin.` só o papel `admin` entra (Suporte e Financeiro não entram), e `decidir_reembolso` não vale lá:
   o Admin em `admin.` recebe um link para o `suporte.` (D-01).
 """
@@ -73,6 +74,10 @@ ACOES: Mapping[str, Regra] = MappingProxyType(
         # a situação de pagamento (`quitacao`: situação, próxima cobrança, último pagamento e faturas só com datas) é só do Suporte.
         "ver_documento_mascarado": _regra(_FIN_ADM, _ADM, False, "nao"),
         "ver_quitacao": _regra({"suporte"}, None, False, "nao"),
+        # PLAN-014 C4 (D-16, D-H): as sub-ações leves da família `equipe_auditoria_seguranca_painel` que o comentário do topo previa.
+        # Ler a lista da auditoria e conferir a cadeia são leituras: só Admin no `admin.`, sem reauth e sem motivo (D-15), mas auditadas (D-05).
+        "ver_auditoria": _regra(None, _ADM, False, "nao"),
+        "conferir_cadeia_auditoria": _regra(None, _ADM, False, "nao"),
     }
 )
 
