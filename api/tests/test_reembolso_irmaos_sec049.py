@@ -128,7 +128,7 @@ def test_ares_sec_049_reconciliar_um_nao_confirmado_marca_o_irmao(m, fin):
     m.asaas.plano_estorno = [("depois", sem_resposta())]  # o Asaas estornou e a resposta se perdeu: A fica "não confirmado"
     assert decidir(fin, d["pa"], APROVAR).status_code == 202
     assert pedido(m, d["pa"])["situacao"] == "em_analise" and pedido(m, d["pa"])["decisao_estado"] == "nao_confirmado"
-    assert marcador(m, d["pb"]) == 0
+    assert marcador(m, d["pb"]) == 1  # SEC-050 (PLAN-014): o "não confirmado" de A já marca o irmão; antes da SEC-050 era 0
     m.banco.executar("UPDATE pedidos_reembolso SET decisao_iniciada_em = ? WHERE id = ?", time.time() - 300, d["pa"])
 
     feito = rotinas.reconciliar_reembolsos(m.banco, time.time(), m.asaas)

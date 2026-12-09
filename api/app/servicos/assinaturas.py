@@ -416,45 +416,55 @@ def _so_digitos(coluna: str) -> str:
     return f"REPLACE(REPLACE(REPLACE({coluna}, '.', ''), '-', ''), '/', '')"
 
 
+# ARES-SEC-050 (observação da FINAL-REVIEW do PLAN-013, item 6): o fragmento "mesma conta ou mesmo documento" fica num lugar só. Texto fixo (só
+# `_so_digitos` de colunas fixas, nunca entrada do usuário) e o único parâmetro é `:conta`, sempre ligado pelo chamador; nenhuma cópia do
+# CPF/CNPJ é gravada. É a lista das OUTRAS contas (e da própria, se tiver comprador) cujo documento sem pontuação, não vazio, é o de `:conta`.
+_CONTAS_DO_MESMO_DOCUMENTO = f"""
+    SELECT outra.usuario_id FROM assinantes outra
+    JOIN assinantes esta ON {_so_digitos('outra.cpf_cnpj')} = {_so_digitos('esta.cpf_cnpj')}
+    WHERE esta.usuario_id = :conta AND {_so_digitos('esta.cpf_cnpj')} <> ''
+"""
+
 # ARES-SEC-021 (decisão do dono, 01/12/2026: "segundo pedido de reembolso vai para a equipe"): há um pedido APROVADO da
 # mesma conta, ou de outra conta com o mesmo CPF/CNPJ em `assinantes`? Compara por JOIN, na hora: nenhuma cópia nova do
 # CPF é gravada. Conta o pedido aprovado de qualquer origem (inclui o reembolso `externo` feito direto no Asaas).
+#
+# ARES-SEC-050: também conta o pedido cujo estorno pode já ter saído do Asaas sem estar concluído: `em_analise` com decisão de APROVAR em
+# curso (`em_curso`: o processo pode ter caído depois de estornar) ou `nao_confirmado` (estorno ambíguo ou parcial, à espera da conferência).
+# Decisão de recusar, decisão liberada por falha certa (`decisao_pendente` nulo) e pedido recusado não contam.
 _JA_TEVE_REEMBOLSO_APROVADO = f"""
     SELECT 1 FROM pedidos_reembolso p
-    WHERE p.situacao = 'aprovado'
+    WHERE (p.situacao = 'aprovado'
+           OR (p.situacao = 'em_analise' AND p.decisao_pendente = 'aprovar'
+               AND p.decisao_estado IN ('em_curso', 'nao_confirmado')))
       AND (:ignorar IS NULL OR p.id <> :ignorar)
       AND (p.usuario_id = :conta
-           OR p.usuario_id IN (
-               SELECT outra.usuario_id FROM assinantes outra
-               JOIN assinantes esta ON {_so_digitos('outra.cpf_cnpj')} = {_so_digitos('esta.cpf_cnpj')}
-               WHERE esta.usuario_id = :conta AND {_so_digitos('esta.cpf_cnpj')} <> ''))
+           OR p.usuario_id IN ({_CONTAS_DO_MESMO_DOCUMENTO}))
     LIMIT 1
 """
 
 
 def _tem_reembolso_aprovado(con: sqlite3.Connection, conta: str, ignorar_pedido: int | None = None) -> bool:
     """Reincidência (SEC-021): a conta, ou outra com o mesmo CPF/CNPJ, tem um pedido aprovado (fora `ignorar_pedido`)?
-    Usada por `reembolsar` (quando o pedido nasce) e por `decidir_reembolso` na aprovação por prazo (SEC-038)."""
+    Usada por `reembolsar` (quando o pedido nasce) e por `decidir_reembolso` na aprovação por prazo (SEC-038).
+    ARES-SEC-050: o pedido com a aprovação em curso ou "não confirmada" (o dinheiro pode já ter saído) conta como aprovado."""
     return con.execute(_JA_TEVE_REEMBOLSO_APROVADO, {"conta": conta, "ignorar": ignorar_pedido}).fetchone() is not None
 
 
-# ARES-SEC-049: ao aprovar um pedido, todo OUTRO pedido ainda em análise da mesma conta ou de conta com o mesmo CPF/CNPJ (só dígitos, não vazio)
-# passa a `revisao_manual = 1`. Texto fixo, parâmetros nomeados; a mesma comparação por JOIN de `_JA_TEVE_REEMBOLSO_APROVADO`, sem gravar
+# ARES-SEC-049 (e SEC-050, quando o estorno de um pedido fica "não confirmado"): todo OUTRO pedido ainda em análise da mesma conta ou de
+# conta com o mesmo CPF/CNPJ (só dígitos, não vazio) passa a `revisao_manual = 1`. Texto fixo, parâmetros nomeados; a mesma comparação por JOIN de `_JA_TEVE_REEMBOLSO_APROVADO`, sem gravar
 # nenhuma cópia do documento. Não olha `decisao_*`: o marcador é só sinal e nenhum fechador de decisão o lê.
 _MARCA_IRMAOS_EM_REVISAO = f"""
     UPDATE pedidos_reembolso SET revisao_manual = 1
     WHERE situacao = 'em_analise' AND revisao_manual = 0 AND id <> :aprovado
       AND (usuario_id = :conta
-           OR usuario_id IN (
-               SELECT outra.usuario_id FROM assinantes outra
-               JOIN assinantes esta ON {_so_digitos('outra.cpf_cnpj')} = {_so_digitos('esta.cpf_cnpj')}
-               WHERE esta.usuario_id = :conta AND {_so_digitos('esta.cpf_cnpj')} <> ''))
+           OR usuario_id IN ({_CONTAS_DO_MESMO_DOCUMENTO}))
 """
 
 
 def marcar_irmaos_em_revisao(con: sqlite3.Connection, pedido_id: int, usuario_id: str) -> int:
-    """ARES-SEC-049: `pedido_id` (de `usuario_id`) acabou de ser aprovado; marca `revisao_manual = 1` nos outros pedidos em análise da mesma
-    conta ou do mesmo CPF/CNPJ, para a fila, o filtro "Revisão manual" e o detalhe mostrarem a reincidência (SEC-021 só marcava no nascimento
+    """ARES-SEC-049: `pedido_id` (de `usuario_id`) acabou de ser aprovado (ou, SEC-050, o estorno dele ficou "não confirmado"); marca
+    `revisao_manual = 1` nos outros pedidos em análise da mesma conta ou do mesmo CPF/CNPJ, para a fila, o filtro "Revisão manual" e o detalhe mostrarem a reincidência (SEC-021 só marcava no nascimento
     do pedido e a SEC-038 só na rotina por prazo). Roda na transação de quem chama, depois do UPDATE que aprovou. Não bloqueia nada: a equipe
     ainda aprova ou recusa o pedido marcado (Q-06) e o cliente não percebe (nenhum e-mail, Portal igual). Devolve quantos marcou."""
     marcados = con.execute(_MARCA_IRMAOS_EM_REVISAO, {"aprovado": pedido_id, "conta": usuario_id}).rowcount
@@ -694,10 +704,20 @@ def liberar_intencao(con: sqlite3.Connection, pedido_id: int, v: Vinculo) -> boo
 
 def marcar_nao_confirmado(con: sqlite3.Connection, pedido_id: int, v: Vinculo) -> bool:
     """O Asaas pode ter feito (parte do) estorno: o pedido fica na aba "Em análise", como "não confirmado", até a reconciliação. Só se
-    ainda for a decisão `v`."""
+    ainda for a decisão `v`.
+
+    ARES-SEC-050: quando marca (rowcount 1), na MESMA transação os outros pedidos em análise da mesma conta ou do mesmo CPF/CNPJ vão para
+    `revisao_manual = 1` (`marcar_irmaos_em_revisao`): com o dinheiro possivelmente fora, a rotina por prazo não pode estornar nem aprovar o irmão
+    sem a equipe ver. Cobre a equipe (`decisao_reembolso._nao_confirmar`) e a rotina (`encerrar_falha_do_estorno`). Se a decisão `v` já não é a do
+    pedido, nada é marcado (nem o irmão)."""
     cur = con.execute("UPDATE pedidos_reembolso SET decisao_estado = 'nao_confirmado' WHERE id = ? AND situacao = 'em_analise'"
                       " AND decisao_pendente IS NOT NULL" + _SO_ESTA_DECISAO, (pedido_id, *v))
-    return cur.rowcount == 1
+    if cur.rowcount != 1:
+        return False
+    dono = con.execute("SELECT usuario_id FROM pedidos_reembolso WHERE id = ?", (pedido_id,)).fetchone()
+    if dono is not None:
+        marcar_irmaos_em_revisao(con, pedido_id, dono["usuario_id"])
+    return True
 
 
 def encerrar_falha_do_estorno(banco: Banco, pedido_id: int, r: ResultadoEstorno, v: Vinculo) -> None:

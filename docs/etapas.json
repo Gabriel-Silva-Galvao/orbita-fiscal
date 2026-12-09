@@ -271,7 +271,7 @@
   {"id": "e26", "titulo": "PLAN-014: login único, confirmação por ação, Auditoria real e ficha do Suporte (em andamento em 09/12/2026)", "itens": [
     ["Plano aprovado por você (aprovo PLAN-014)", true],
     ["C0: registro com os achados do REVIEW-022 (198 fichas) e documentação", true],
-    ["C1: SEC-050, estorno \"não confirmado\" conta como reincidência", false],
+    ["C1: SEC-050, estorno \"não confirmado\" conta como reincidência", true],
     ["C2: D-14, tela de entrar com contorno colado e erro único novo", false],
     ["P1: seu teste da tela de entrar", false],
     ["C3: MD-2, ficha do Suporte com situação de pagamento e sem documento", false],
