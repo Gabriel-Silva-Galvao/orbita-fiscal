@@ -538,15 +538,28 @@ Os pedidos da rodada, com diagnóstico, decisões e testes, estão em [docs/roda
 - Decisões do dono sobre o contrato (05/12/2026): texto do aviso de prazo corrigido (a rotina aprova vencidos fora de revisão manual), valor pago só no detalhe, id real (UUID) do cliente, campos sem dado ficam "Ainda não ligado". Registro: `audit/plans/PLAN-012.aprovacao.md` (repositório ARES).
 - [x] **Verificação final do ARES** (08/12/2026, ARES-2026-003): TV com API 2403 (2401 e 2 pulados conhecidos) em `audit/evidence/pytest/20261208-012704-plan012-tv-suite` e corridas 66 em `…/20261208-013413-plan012-tv-corridas`; SAST e dependências sem achado novo no código do projeto; REVIEW-021 (`audit/findings/REVIEW-021.json`) com teste de invasão local em 3 rodadas num banco descartável, com o OK do dono: nada crítico nem alto, três fichas novas (SEC-049, QA-110, QA-111); revisão final aprovada em `audit/reports/FINAL-REVIEW-PLAN012.md`.
 
-## 08/12/2026: PLAN-013, correções do REVIEW-021 (em andamento)
+## 08/12/2026: PLAN-013, correções do REVIEW-021 (concluído em 09/12/2026)
 
 Aprovado pelo dono (`aprovo PLAN-013`), execução ARES-2026-004. Sem resposta às perguntas Q-01 a Q-05, valeram as recomendações do plano: incluir o reembolso externo, renumerar +2, três commits, sem teste de invasão, envio só com OK.
 
 - [x] **C1 (`dafbd48`)**: ARES-SEC-049 (baixa). Ao aprovar um reembolso (equipe, rotina por prazo, reconciliação) e ao registrar um reembolso feito no painel do Asaas, os outros pedidos em análise da mesma conta ou do mesmo CPF/CNPJ ganham `revisao_manual = 1` na mesma transação (`assinaturas.marcar_irmaos_em_revisao`); a aprovação continua permitida e nada muda para o cliente. Testes `api/tests/test_reembolso_irmaos_sec049.py` (16) e `test_corridas_plan013.py` (3 rodadas), vermelhos antes. EVID: `audit/evidence/pytest/20261208-101818-plan013-sec049-antes`, `…-101929-plan013-sec049-suite` (2422: 2420 e 2 pulados), `…-102642-plan013-sec049-corridas`. Registro: SEC-049 corrigida, QA-110 e QA-111 novas (193 fichas).
 - [x] **C2 (`5ba7e6c`)**: ARES-QA-110. O diálogo de motivo de Clientes não fecha (fundo, ×, Cancelar, Esc) nem reabre enquanto envia, e fechar por qualquer caminho zera o motivo. Teste estático em `scripts/testes/equipe-clientes-real.test.ts`, vermelho antes. EVID: `audit/evidence/api-tests/plan013/20261208-194717-b1-red-qa110.txt`; depois `test:site` 542, `test:equipe` 121, `test:equipe-real` 23, build, `test:servidor` 48 em `…/plan013/20261208-1947*-b2-*.txt`.
 - [x] **P** (08/12/2026, ponto do dono): o dono conferiu o diálogo no navegador e aprovou ("Testei, tudo certo"); o Esc duas vezes não foi descrito à parte. EVID: `audit/evidence/api-tests/plan013/20261208-1955-manual-clientes-motivo.md`.
-- [ ] **C3**: documentação (este arquivo, o contexto do projeto, painel de progresso, guia) e renumeração dos planos (Q-02): o plano curto com MD-2, D-12, D-14, D-15 e D-16 é o **PLAN-014**; Equipe e papéis (D-13) passa a PLAN-015, Chamados a PLAN-016, Painel a PLAN-017, builds e produção a PLAN-018. EVID: `audit/evidence/api-tests/plan013/20261208-223009-d1-renumeracao.txt`.
-- [ ] Verificação final do ARES (TV, SAST, DEP, REVIEW-022 3× e revisão final).
+- [x] **C3 (`c356f44`)**: documentação (este arquivo, o contexto do projeto, painel de progresso, guia) e renumeração dos planos (Q-02): o plano curto com MD-2, D-12, D-14, D-15 e D-16 é o **PLAN-014**; Equipe e papéis (D-13) passa a PLAN-015, Chamados a PLAN-016, Painel a PLAN-017, builds e produção a PLAN-018. EVID: `audit/evidence/api-tests/plan013/20261208-223009-d1-renumeracao.txt`.
+- [x] Verificação final do ARES (09/12/2026): TV com API 2422 (2420 e 2 pulados conhecidos) em `audit/evidence/pytest/20261209-065656-plan013-tv-suite`, corridas 69 em `…/20261209-070356-plan013-tv-corridas`, site 542, equipe 121, equipe-real 23, build e servidor 48 (`audit/evidence/api-tests/plan013/20261209-0708-tv-resumo.md`; a primeira rodada de `test:equipe` e `test:equipe-real` falhou na partida por um `astro dev` do ponto P ainda aberto, e passou depois de pará-lo); SAST `audit/evidence/sast/20261209-070804-orbita-fiscal` (nada nos arquivos alterados); DEP `audit/evidence/deps/20261209-070805-orbita-fiscal` (0 vulnerabilidades); REVIEW-022 (`audit/findings/REVIEW-022.json`, 3×, sem crítico nem alto; SEC-049 e QA-110 confirmadas como corrigidas; novas SEC-050, baixa, e QA-112 a QA-115); revisão final aprovada (`audit/reports/FINAL-REVIEW-PLAN013.md`).
+
+## 09/12/2026: PLAN-014, login único, confirmação por ação, Auditoria real e ficha do Suporte (em andamento)
+
+Aprovado pelo dono (`aprovo PLAN-014`), execução ARES-2026-005, com as recomendações das perguntas Q-01 a Q-12 (escopo inteiro, correção da SEC-050, datas das faturas do Asaas na ficha do Suporte, código repetido sem contar como erro, "Mostrar documento" continua pedindo senha e código, "Sair" fecha as duas áreas, sem IP na Auditoria, carimbo da cadeia, QA-112 no C7, cópia de trabalho para o P5, teste de invasão local, envio só com OK). Plano: `audit/plans/PLAN-014.md`. Linha de base: `audit/evidence/git/plan014-antes-20261209-1320.txt` (HEAD `c356f44`, 2422 testes da API, 193 fichas).
+
+- [ ] **C0**: registro com os achados do REVIEW-022 (198 fichas: SEC-050, QA-112 a QA-115; QA-114 e QA-115 corrigidas aqui), resíduos na SEC-049, hashes `dafbd48`/`5ba7e6c` e ligações; `docs/ciberseguranca.md` 5.1; contexto do projeto; este arquivo; etapas; guia.
+- [ ] **C1**: ARES-SEC-050 (estorno "não confirmado" ou preso conta como reincidência).
+- [ ] **C2** + P1: D-14 (tela de entrar: contorno colado e erro único novo).
+- [ ] **C3** + P2: MD-2 (ficha do Suporte com situação de pagamento, sem documento).
+- [ ] **C4**, **C5** + P3: D-16 (Auditoria real com "Conferir a cadeia").
+- [ ] **C6**, **C7** + P4: D-15 (senha e código em toda ação que muda algo) e QA-112.
+- [ ] **C8**, **C9** + P5: D-12 (um login para as duas áreas).
+- [ ] **C10**: documentação de fechamento; depois TV, SAST, DEP, teste de invasão, REVIEW-023 3× e revisão final.
 
 ## Onde está cada coisa
 

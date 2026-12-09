@@ -215,12 +215,12 @@ details.more ul b { color: var(--ink); font-weight: 600 }
   <section class="sec" aria-labelledby="ft-t">
     <div class="sec-head">
       <h2 id="ft-t">O que falta</h2>
-      <p class="note">Atualizado em 08/12/2026, com o PLAN-012 concluído e o PLAN-013 (correções da revisão) em andamento.</p>
+      <p class="note">Atualizado em 09/12/2026, com o PLAN-013 (correções da revisão) concluído e o PLAN-014 aprovado e em andamento.</p>
     </div>
     <div class="faltam">
       <article><h3><span>1</span>Código</h3><ul>
-        <li>Área da equipe, PLAN-013: as duas correções da revisão do PLAN-012 estão feitas (SEC-049 e QA-110, esta conferida por você no navegador); falta a verificação final do ARES. Depois vem o PLAN-014, plano curto com MD-2, D-12, D-14, D-15 e D-16.</li>
-        <li>Ligar as outras telas da equipe (Início, Chamados, Painel, Equipe, Auditoria, Segurança), o convite de membros e a troca de senha da equipe.</li>
+        <li>Área da equipe, PLAN-014 (aprovado em 09/12/2026): correção da SEC-050, tela de entrar com o erro único novo (D-14), ficha do Suporte com a situação de pagamento (MD-2), Auditoria real (D-16), senha e código em toda ação que muda algo (D-15) e um login para as duas áreas (D-12), com 5 testes seus no navegador.</li>
+        <li>Ligar as outras telas da equipe (Início, Chamados, Painel, Equipe, Segurança), o convite de membros e a troca de senha da equipe.</li>
         <li>Animação de explosão do átomo, que toca uma vez na confirmação do pagamento, com versão para movimento reduzido e botão Pular.</li></ul></article>
       <article><h3><span>2</span>Depende do CNPJ e de contas externas</h3><ul>
         <li>Asaas real: chave no <code>api/.env</code>, webhook, sandbox e produção.</li>
@@ -289,8 +289,7 @@ details.more ul b { color: var(--ink); font-weight: 600 }
     <section class="sec" aria-labelledby="nx-t">
       <h2 id="nx-t" style="font-size:1.75rem">Próximos passos</h2>
       <ol class="steps">
-        <li>Verificação final do ARES do PLAN-013: testes, Semgrep e CodeQL, dependências, revisão 3x e revisão final.</li>
-        <li>PLAN-014, plano curto com a MD-2 e as decisões D-12 (um login para as duas áreas), D-14 (tela de entrar), D-15 (senha e código em toda ação que muda algo) e D-16 (tela de Auditoria real).</li>
+                <li>PLAN-014, em andamento: SEC-050, D-14 (tela de entrar), MD-2 (ficha do Suporte), D-16 (tela de Auditoria real), D-15 (senha e código em toda ação que muda algo) e D-12 (um login para as duas áreas), um commit e um OK seu de cada vez.</li>
         <li>Ligar as outras telas da equipe (Equipe e papéis no PLAN-015, Chamados no PLAN-016, Painel no PLAN-017), o convite de membros e a troca de senha (Fases 2 e 3).</li>
         <li>Animação de explosão do átomo.</li>
         <li>Abrir o CNPJ e trocar a simulação pelo Asaas real.</li>
@@ -324,6 +323,7 @@ details.more ul b { color: var(--ink); font-weight: 600 }
   <section class="sec" aria-labelledby="hs-t">
     <h2 id="hs-t" style="font-size:1.75rem">Histórico</h2>
     <ol class="timeline">
+      <li><span class="d">09/12/2026</span><span class="t">PLAN-013 concluído e PLAN-014 aprovado</span><span class="x">Verificação final do PLAN-013: testes (API 2422), Semgrep e CodeQL, dependências, revisão 3x (nada crítico nem alto; nova SEC-050, baixa) e revisão final aprovada. Você aprovou o PLAN-014; o registro de segurança passou a 198 fichas.</span></li>
       <li><span class="d">08/12/2026</span><span class="t">Correções da revisão (PLAN-013)</span><span class="x">C1: ao aprovar um reembolso, os outros pedidos abertos do mesmo CPF ganham a faixa "Revisão manual" (SEC-049). C2: a janela de motivo de Clientes não fecha durante o envio e sempre volta vazia (QA-110), conferida por você no navegador. Os planos seguintes da equipe andaram dois números: o plano curto é o PLAN-014.</span></li>
       <li><span class="d">08/12/2026</span><span class="t">PLAN-012 concluído</span><span class="x">Verificação final do ARES: testes (API 2403), Semgrep e CodeQL, dependências, teste de invasão local em 3 rodadas com o seu OK, revisão 3x (nada crítico nem alto; três fichas novas) e revisão final aprovada.</span></li>
       <li><span class="d">07/12/2026</span><span class="t">Reembolsos testado por você e documentação fechada</span><span class="x">PLAN-012, etapas P2 e C8: você aprovou 2 pedidos e recusou 1 no navegador, tudo certo. O segundo pedido aprovado não pediu senha e código de novo, por causa da janela de 5 minutos; isso virou a decisão D-15. O registro de segurança e as páginas docs/admin.md e docs/suporte.md (seção "API das telas") foram atualizados. Falta a verificação final do ARES.</span></li>
