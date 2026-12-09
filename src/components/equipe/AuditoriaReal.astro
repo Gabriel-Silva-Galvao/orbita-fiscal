@@ -1,0 +1,84 @@
+---
+/**
+ * Tela de Auditoria em MODO REAL (PLAN-014, C5, D-16): só o esqueleto. Nenhuma linha e nenhum dado de exemplo chega no HTML: a lista, as
+ * opções dos filtros e a conferência da cadeia são desenhadas no navegador por `auditoria-real.ts`, a partir das respostas da API da
+ * equipe (o servidor das páginas não tem o cookie da API). Aqui ficam os filtros, o lugar da tabela, a faixa da cadeia e o modelo de estado
+ * que o script clona. Sem IP, aparelho nem sequência de hashes (Q-07), sem exportação.
+ * Texto vindo da API entra só por `textContent`. Sem `set:html`, sem estilo inline.
+ */
+---
+
+<div data-eq-auditoria-real>
+  <div data-aud="estado"></div>
+
+  <div data-aud="conteudo" hidden>
+    <section class="eq-bloco" aria-labelledby="aud-r-cadeia-t">
+      <h2 id="aud-r-cadeia-t">Conferir a cadeia</h2>
+      <p class="eq-nota">Cada linha da auditoria guarda uma marca da linha anterior. Conferir a cadeia lê o registro inteiro e diz se alguma linha foi alterada ou apagada no meio. A conferência também fica na auditoria.</p>
+      <div class="eq-acoes">
+        <button type="button" class="eq-bt principal" data-aud="cadeia">Conferir a cadeia</button>
+      </div>
+      <div class="eq-aud-cadeia" role="status" aria-live="polite" data-aud="faixa" data-tom="brand" hidden>
+        <strong data-aud="faixa-titulo"></strong>
+        <span data-aud="faixa-texto"></span>
+        <span class="eq-mono eq-aud-carimbo" data-aud="faixa-carimbo" hidden></span>
+      </div>
+    </section>
+
+    <section class="eq-bloco" aria-labelledby="aud-r-lista-t">
+      <h2 id="aud-r-lista-t">Tudo o que a equipe viu e fez</h2>
+      <p class="eq-nota">Quem fez, quando, o quê e sobre quem. Abrir esta lista também fica na auditoria. Esta lista não mostra de onde cada pessoa entrou.</p>
+      <form class="eq-aud-filtros" data-aud="filtros" aria-label="Filtros da auditoria" novalidate>
+        <div class="eq-campo">
+          <label for="aud-r-pessoa">Pessoa</label>
+          <select id="aud-r-pessoa" class="eq-sel" data-aud="pessoa"><option value="">Todas as pessoas</option></select>
+        </div>
+        <div class="eq-campo">
+          <label for="aud-r-acao">Ação</label>
+          <select id="aud-r-acao" class="eq-sel" data-aud="acao"><option value="">Todas as ações</option></select>
+        </div>
+        <div class="eq-campo">
+          <label for="aud-r-cliente">Cliente (id da conta)</label>
+          <input id="aud-r-cliente" type="text" data-aud="cliente" maxlength="36" autocomplete="off" spellcheck="false" />
+        </div>
+        <div class="eq-campo">
+          <label for="aud-r-pedido">Pedido de reembolso (número)</label>
+          <input id="aud-r-pedido" type="text" inputmode="numeric" data-aud="pedido" maxlength="12" autocomplete="off" />
+        </div>
+        <div class="eq-campo">
+          <label for="aud-r-de">De</label>
+          <input id="aud-r-de" type="date" data-aud="de" />
+        </div>
+        <div class="eq-campo">
+          <label for="aud-r-ate">Até</label>
+          <input id="aud-r-ate" type="date" data-aud="ate" />
+        </div>
+        <div class="eq-acoes">
+          <button type="submit" class="eq-bt principal" data-aud="filtrar">Filtrar</button>
+          <button type="button" class="eq-bt" data-aud="limpar">Limpar filtros</button>
+        </div>
+      </form>
+      <p class="eq-msg" data-aud="msg-filtro" role="status" aria-live="polite"></p>
+
+      <div data-aud="tabela"></div>
+      <div class="eq-aud-paginas">
+        <p class="eq-contagem" data-aud="contagem" role="status" aria-live="polite"></p>
+        <button type="button" class="eq-bt" data-aud="mais" hidden>Carregar mais</button>
+      </div>
+      <p class="eq-nota">Os horários são os de Brasília. As linhas mais antigas que 5 anos são apagadas pela rotina de limpeza.</p>
+    </section>
+  </div>
+
+  <template data-eq-real-estado>
+    <section class="eq-estado" data-tipo="vazio">
+      <h3 class="eq-estado-t"><span class="eq-pil-m" data-forma="vazado" aria-hidden="true"></span><span data-cr="estado-titulo"></span></h3>
+      <p data-cr="estado-texto"></p>
+      <div class="eq-esqueleto" aria-hidden="true" data-cr="esqueleto" hidden><i></i><i></i><i></i></div>
+    </section>
+  </template>
+</div>
+
+<script>
+  import { iniciarAuditoriaReal } from '../../scripts/equipe/auditoria-real';
+  iniciarAuditoriaReal();
+</script>

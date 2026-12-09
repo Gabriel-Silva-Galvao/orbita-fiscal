@@ -67,7 +67,7 @@ const rota = rotaDe(caminho);
 const area: Area = rota?.area ?? 'suporte';
 // PLAN-012 C4 e C7 (Q-12): as telas 6 e 7 ligadas à API. Com sessão real o servidor das páginas não sabe o papel; quem decide é a API e, no
 // navegador, a lista `acoes` do `/eu` (cada tela mostra "sem permissão" quando falta). As outras telas seguem como estavam.
-const TELAS_REAIS = new Set(['clientes', 'admin-clientes', 'reembolsos']);
+const TELAS_REAIS = new Set(['clientes', 'admin-clientes', 'reembolsos', 'auditoria']); // 'auditoria': PLAN-014 C5 (D-16)
 const telaReal = real && !!rota?.menu && TELAS_REAIS.has(rota.menu.id);
 const pode = telaReal || podeAbrir(rota?.papeis, visao);
 

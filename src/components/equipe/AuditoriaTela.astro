@@ -12,6 +12,7 @@
 import CartaoKpi from './CartaoKpi.astro';
 import DialogoMotivo from './DialogoMotivo.astro';
 import DialogoReauth from './DialogoReauth.astro';
+import AuditoriaReal from './AuditoriaReal.astro';
 import Estado from './Estado.astro';
 import TabelaDados from './TabelaDados.astro';
 import { daLista, visaoDe } from '../../scripts/equipe/visao';
@@ -40,8 +41,13 @@ interface Dados {
 const visao = visaoDe((Astro.locals as Record<string, unknown>).visaoEquipe);
 const arquivos = import.meta.glob('../../equipe/dados/area-admin/admin/auditoria.json', { import: 'default' });
 const carregar = visao === 'admin' ? arquivos['../../equipe/dados/area-admin/admin/auditoria.json'] : undefined;
-if (!carregar) throw new Error('Sem dados de auditoria para esta visão.');
-const dados = (await (carregar as () => Promise<Dados>)()) as Dados;
+// PLAN-014 C5: com sessão real a tela é desenhada no navegador pela API (`AuditoriaReal`). Falha fechada: só o exemplo desenha dado de
+// exemplo quando a moldura disse `eqReal === false`. Em modo real nenhum JSON de exemplo é carregado.
+const real = (Astro.locals as Record<string, unknown>).eqReal !== false;
+if (!real && !carregar) throw new Error('Sem dados de auditoria para esta visão.');
+const dados: Dados = real
+  ? { textos: { leitura: '', cadeiaConferida: '', cadeiaQuebrada: '', filtros: '', csvLimite: '', csvFormula: '', csvReauth: '', csvSemArquivo: '', guarda: '' }, cadeia: { linhas: 0, quebradaNaLinha: 0 }, porPagina: 1, acoes: [], pessoas: [], periodos: [], periodosCsv: [], linhas: [] }
+  : ((await (carregar as () => Promise<Dados>)()) as Dados);
 
 const motivo = vocabulario.motivo;
 const busca = Astro.url.searchParams;
@@ -88,6 +94,8 @@ const pessoasAtivas = new Set(dados.linhas.filter((l) => l.diasAtras <= 7).map((
 const naSemana = dados.linhas.filter((l) => l.diasAtras <= 7).length;
 ---
 
+{real ? <AuditoriaReal /> : (
+<>
 <section class="eq-bloco" aria-labelledby="aud-resumo-t">
   <h2 id="aud-resumo-t">Auditoria</h2>
   <p class="eq-nota">{dados.textos.leitura} {dados.textos.guarda}</p>
@@ -195,6 +203,8 @@ const naSemana = dados.linhas.filter((l) => l.diasAtras <= 7).length;
   <p class="eq-nota">{dados.textos.csvFormula}</p>
 </DialogoMotivo>
 <DialogoReauth id="aud-reauth" titulo="Confirme que é você" validade="Vale 5 min" codigoDeExemplo="123456" resultadoSolto="Reautenticado por 5 min (exemplo). Fica na auditoria." />
+</>
+)}
 
 <script>
   import { iniciarDialogos } from '../../scripts/equipe/dialogo';

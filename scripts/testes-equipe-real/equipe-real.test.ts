@@ -48,6 +48,10 @@ function subirApiFalsa(): Promise<void> {
           chavesFalsa.set(chave, vistas + 1);
           return vistas === 0 ? json(202, { codigo: 'nao_confirmado' }) : json(200, { pedido: { id: 7, situacao: 'aprovado' } });
         }
+        // PLAN-014 C5: Auditoria (D-16). A lista devolve uma linha com `<script>` no motivo; a conferência devolve íntegra com carimbo.
+        if (req.method === 'GET' && req.url === '/equipe/v1/auditoria/opcoes') return json(200, { pessoas: [{ id: 'p_1', nome: 'Ana', papel: 'admin', removida: false }], acoes: [{ id: 'ver_ficha', rotulo: 'Abriu a ficha' }] });
+        if (req.method === 'GET' && req.url?.startsWith('/equipe/v1/auditoria?')) return json(200, { itens: [{ id: 9, quando: '2026-12-09T15:30:00Z', pessoa: null, acao: 'ver_ficha', acaoRotulo: 'Abriu a ficha', alvo: { tipo: 'conta', id: ID_FALSO }, motivo: '<script>x</script>' }], proximo: 9 });
+        if (req.method === 'POST' && req.url === '/equipe/v1/auditoria/cadeia') return json(200, { situacao: 'integra', linhasConferidas: 9, primeiraLinha: { id: 1, quando: '2026-12-01T10:00:00Z' }, ultimaLinha: { id: 9, quando: '2026-12-09T15:30:00Z' }, carimbo: '9-0123456789abcdef' });
         return json(404, { detail: { codigo: 'nao_achei', mensagem: 'Sem esta rota.' } });
       });
     });
@@ -200,6 +204,26 @@ test('modo real: /equipe/reembolsos não tem nenhum botão de decidir no HTML do
   assert.equal((h.match(/data-rbr-botao/g) ?? []).length, 0, 'botão de decidir já no HTML');
 });
 
+// ---- PLAN-014 C5: tela de Auditoria ligada à API (o desenho no navegador é conferido à mão, no ponto P3) ---------------------------------
+
+const EXEMPLOS_AUDITORIA = ['aud-tab', 'aud-reauth', 'aud-dlg-csv', 'Exportar CSV', 'Cadeia conferida', 'data-eq-aud-cadeia', 'data-eq-aud-csv', 'Linhas no registro', 'Registro de auditoria da equipe: exemplo'];
+
+test('modo real: /equipe/admin/auditoria renderiza a tela real, sem dado de exemplo, sem exportação e sem IP, aparelho ou hash', async () => {
+  const r = await pegar('/equipe/admin/auditoria');
+  assert.equal(r.status, 200);
+  const h = await r.text();
+  assert.match(h, /data-eq-auditoria-real/, 'não montou a tela real');
+  for (const e of EXEMPLOS_AUDITORIA) assert.ok(!h.includes(e), `maquete ou dado de exemplo "${e}" no HTML`);
+  for (const marca of ['data-aud="filtros"', 'data-aud="pessoa"', 'data-aud="acao"', 'data-aud="de"', 'data-aud="ate"', 'data-aud="cadeia"', 'data-aud="mais"', 'Conferir a cadeia']) assert.ok(h.includes(marca), marca);
+  assert.match(h, /<template[^>]*data-eq-real-estado/);
+  assert.match(h, /role="status"/);
+  assert.doesNotMatch(h, SEM_SENHA);
+  assert.doesNotMatch(h, /data-eq-demo|data-eq-reauth(?!-real)/, 'formulário de exemplo numa tela real');
+  assert.ok(!h.includes('<script>x</script>'), 'texto da API no HTML do servidor');
+  assert.ok(h.includes('Sessão real.') && h.includes('mostra dados reais da API'), 'faixa da tela real');
+  assert.match(h, /<li[^>]*data-eq-menu-acao="equipe_auditoria_seguranca_painel"[^>]*hidden/, 'o menu de Auditoria nasce escondido e só abre pelo /eu');
+});
+
 test('modo real: as outras telas seguem com a faixa "conteúdo de exemplo"', async () => {
   const h = await (await pegar('/equipe/chamados')).text();
   assert.ok(h.includes('O conteúdo das telas ainda é de exemplo'));
@@ -250,4 +274,29 @@ test('equipe-api contra um servidor HTTP de verdade: fila, detalhe e a decisão 
   const posts = pedidosFalsa.filter((p) => p.url.endsWith('/decisao'));
   assert.equal(posts.length, 3, 'a API falsa recebeu exatamente 3 POSTs: nada repete sozinho');
   assert.ok(pedidosFalsa.every((p) => !p.url.includes('Dentro') && !p.url.includes('motivo')), 'texto digitado na URL');
+});
+
+test('equipe-api contra um servidor HTTP de verdade: opções, lista por keyset (`antes`) e conferência da cadeia (POST `{}`)', async () => {
+  const api = await import('../../src/scripts/equipe-api.ts');
+  const sem = () => false;
+  const antes = pedidosFalsa.length;
+  const op = await api.opcoesAuditoria(baseFalsa, fetch, sem);
+  assert.ok(op.ok && op.dados.pessoas?.[0]?.id === 'p_1');
+  const p1 = await api.listarAuditoria(baseFalsa, { acao: 'ver_ficha', cliente: ID_FALSO }, undefined, fetch, sem);
+  assert.ok(p1.ok && p1.dados.proximo === 9 && p1.dados.itens?.[0]?.motivo === '<script>x</script>');
+  const p2 = await api.listarAuditoria(baseFalsa, { acao: 'ver_ficha', cliente: ID_FALSO }, 9, fetch, sem);
+  assert.ok(p2.ok);
+  const c = await api.conferirCadeia(baseFalsa, fetch, sem);
+  assert.ok(c.ok && c.dados.situacao === 'integra' && c.dados.carimbo === '9-0123456789abcdef');
+  const meus = pedidosFalsa.slice(antes);
+  assert.deepEqual(meus.map((x) => `${x.metodo} ${x.url}`), [
+    'GET /equipe/v1/auditoria/opcoes',
+    `GET /equipe/v1/auditoria?acao=ver_ficha&cliente=${ID_FALSO}`,
+    `GET /equipe/v1/auditoria?acao=ver_ficha&cliente=${ID_FALSO}&antes=9`,
+    'POST /equipe/v1/auditoria/cadeia',
+  ]);
+  assert.equal(meus[3].corpo, '{}');
+  const ruim = await api.listarAuditoria(baseFalsa, { pessoa: 'a b' }, undefined, fetch, sem);
+  assert.ok(!ruim.ok && ruim.erro.codigo === 'consulta_invalida');
+  assert.equal(pedidosFalsa.length, antes + 4, 'consulta inválida saiu pela rede');
 });

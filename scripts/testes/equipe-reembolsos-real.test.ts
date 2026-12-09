@@ -451,5 +451,6 @@ test('Reembolsos real: o componente só traz esqueleto (nenhum dado de exemplo, 
 
 test('Reembolsos real: a moldura abre a tela real (menu pelo /eu) e as demais telas não mudam', () => {
   const l = semComentarios(ler('src/layouts/Equipe.astro'));
-  assert.match(l, /TELAS_REAIS = new Set\(\['clientes', 'admin-clientes', 'reembolsos'\]\)/);
+  // PLAN-014 C5 (D-16): a Auditoria do admin. passa a ser tela real; a lista continua exata.
+  assert.match(l, /TELAS_REAIS = new Set\(\['clientes', 'admin-clientes', 'reembolsos', 'auditoria'\]\)/);
 });

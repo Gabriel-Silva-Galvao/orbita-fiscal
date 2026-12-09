@@ -452,3 +452,124 @@ export function decidirReembolso(base: string, id: unknown, corpo: CorpoDecisao,
     semRede,
   );
 }
+
+// ---- Tela 10, Auditoria, em modo real (PLAN-014, C5, D-16) -----------------------------------------------------------------------
+// Leitura: `GET /auditoria` (filtros e paginação por `antes`, keyset), `GET /auditoria/opcoes` (pessoas e ações das listas) e
+// `POST /auditoria/cadeia` (conferência, corpo `{}`). Só Admin no `admin.`. Cada leitura é um clique da pessoa e fica na auditoria da API:
+// nunca em laço. A consulta usa `URLSearchParams` e só leva valores já conferidos no formato; nada digitado vai sem conferência.
+
+export const ACAO_DA_AUDITORIA = 'ver_auditoria';
+export const ACAO_DA_CADEIA = 'conferir_cadeia_auditoria';
+const LIMITE_MAXIMO_AUDITORIA = 100;
+const DIAS_MAXIMOS_AUDITORIA = 400;
+const ID_PESSOA = /^[A-Za-z0-9_-]{1,64}$/;
+const DATA_ISO = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+export interface FiltrosAuditoria {
+  pessoa?: string;
+  acao?: string;
+  /** uuid4 do cliente. */
+  cliente?: string;
+  /** Número do pedido de reembolso. */
+  pedido?: string;
+  /** `AAAA-MM-DD` (dia em Brasília). */
+  de?: string;
+  ate?: string;
+  limite?: number;
+}
+export interface ItemAuditoriaDto {
+  id?: number;
+  /** ISO 8601 com Z. */
+  quando?: string;
+  pessoa?: { id?: string; nome?: string; papel?: string } | null;
+  acao?: string;
+  acaoRotulo?: string;
+  alvo?: { tipo?: string; id?: string } | null;
+  motivo?: string | null;
+}
+export interface AuditoriaDto {
+  itens?: ItemAuditoriaDto[];
+  proximo?: number | null;
+}
+export interface OpcoesAuditoriaDto {
+  pessoas?: { id?: string; nome?: string; papel?: string; removida?: boolean }[];
+  acoes?: { id?: string; rotulo?: string }[];
+}
+export interface CadeiaDto {
+  situacao?: string;
+  linhasConferidas?: number;
+  primeiraLinha?: { id?: number; quando?: string } | null;
+  ultimaLinha?: { id?: number; quando?: string } | null;
+  quebradaNaLinha?: number;
+  carimbo?: string;
+}
+
+/** `AAAA-MM-DD` que existe no calendário, como número de dias (UTC) para comparar; senão `null`. */
+function diaDoCalendario(bruto: string): number | null {
+  const m = DATA_ISO.exec(bruto);
+  if (!m) return null;
+  const [a, mes, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const t = Date.UTC(a, mes - 1, d);
+  const x = new Date(t);
+  if (x.getUTCFullYear() !== a || x.getUTCMonth() !== mes - 1 || x.getUTCDate() !== d) return null;
+  return Math.round(t / 86_400_000);
+}
+
+/**
+ * Texto da consulta (`?pessoa=…`) só com chaves da lista fechada e valores no formato certo; `''` sem filtro; `null` se algo fugir disso
+ * (a chamada nem sai). `antes` é o `proximo` da página anterior (keyset).
+ */
+export function consultaDaAuditoria(f: FiltrosAuditoria, antes?: number | null): string | null {
+  const p = new URLSearchParams();
+  if (f.pessoa !== undefined) {
+    if (!ID_PESSOA.test(f.pessoa)) return null;
+    p.set('pessoa', f.pessoa);
+  }
+  if (f.acao !== undefined) {
+    if (!ID_PESSOA.test(f.acao)) return null;
+    p.set('acao', f.acao);
+  }
+  if (f.cliente !== undefined) {
+    const uid = idClienteValido(f.cliente);
+    if (!uid) return null;
+    p.set('cliente', uid);
+  }
+  if (f.pedido !== undefined) {
+    const n = idPedidoValido(f.pedido);
+    if (!n) return null;
+    p.set('pedido', n);
+  }
+  const de = f.de !== undefined ? diaDoCalendario(f.de) : undefined;
+  const ate = f.ate !== undefined ? diaDoCalendario(f.ate) : undefined;
+  if (de === null || ate === null) return null;
+  if (de !== undefined && ate !== undefined && (de > ate || ate - de > DIAS_MAXIMOS_AUDITORIA)) return null;
+  if (de !== undefined) p.set('de', f.de as string);
+  if (ate !== undefined) p.set('ate', f.ate as string);
+  if (f.limite !== undefined) {
+    if (!Number.isInteger(f.limite) || f.limite < 1 || f.limite > LIMITE_MAXIMO_AUDITORIA) return null;
+    p.set('limite', String(f.limite));
+  }
+  if (antes !== undefined && antes !== null) {
+    if (!Number.isSafeInteger(antes) || antes < 1) return null;
+    p.set('antes', String(antes));
+  }
+  const texto = p.toString();
+  return texto === '' ? '' : `?${texto}`;
+}
+
+/** Uma página da auditoria. Cada chamada é um clique da pessoa (a API grava `ver_auditoria`). */
+export function listarAuditoria(base: string, filtros: FiltrosAuditoria, antes?: number | null, buscar: Buscar = fetch, semRede: SemRede = semRedeAgora): Promise<Resultado<AuditoriaDto>> {
+  const q = consultaDaAuditoria(filtros, antes);
+  if (q === null) return Promise.resolve(erroLocal('consulta_invalida', MSG_CONSULTA_INVALIDA));
+  return chamarReal<AuditoriaDto>(base, `/auditoria${q}`, { method: 'GET', headers: CAB_LEITURA }, buscar, semRede);
+}
+
+/** Pessoas e ações para os filtros (a API não grava linha aqui). */
+export function opcoesAuditoria(base: string, buscar: Buscar = fetch, semRede: SemRede = semRedeAgora): Promise<Resultado<OpcoesAuditoriaDto>> {
+  return chamarReal<OpcoesAuditoriaDto>(base, '/auditoria/opcoes', { method: 'GET', headers: CAB_LEITURA }, buscar, semRede);
+}
+
+/** Conferir a cadeia: POST sem corpo útil (`{}`). Só por clique da pessoa; nunca repetido sozinho. */
+export function conferirCadeia(base: string, buscar: Buscar = fetch, semRede: SemRede = semRedeAgora): Promise<Resultado<CadeiaDto>> {
+  return chamarReal<CadeiaDto>(base, '/auditoria/cadeia', { method: 'POST', headers: CAB_JSON, body: '{}' }, buscar, semRede);
+}

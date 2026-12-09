@@ -2156,6 +2156,18 @@
 .eq .eq-aud-cadeia[data-tom='brand'] {
   border-color: var(--brand);
 }
+.eq .eq-aud-cadeia[data-tom='warn'] {
+  border-color: var(--warn);
+}
+.eq .eq-aud-cadeia[hidden],
+.eq .eq-aud-carimbo[hidden] {
+  display: none;
+}
+.eq .eq-aud-carimbo {
+  flex-basis: 100%;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
 .eq .eq-aud-filtros {
   display: flex;
   flex-wrap: wrap;
