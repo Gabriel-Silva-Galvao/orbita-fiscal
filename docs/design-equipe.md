@@ -120,7 +120,7 @@ Chamados (`/equipe/chamados`), aprovada pelo dono com os padrões do plano:
 2. **Anexos:** PNG, JPG ou PDF, 5 MB, 3 por mensagem, só desenho; o PDF só baixa e nunca abre na tela.
 3. **Financeiro e Admin veem os chamados:** sim.
 4. **Conta suspensa:** faixa para todos; o link do pedido de reembolso só para Financeiro e Admin (vem do JSON da visão).
-5. **Para o PLAN-014:** o link do pedido deve vir de uma regra fixa por visão (ou `caminhoSeguro`), não do dado.
+5. **Para o PLAN-016:** o link do pedido deve vir de uma regra fixa por visão (ou `caminhoSeguro`), não do dado.
 
 ### Direção visual nova (04/12/2026, pedido do dono ao aprovar a tela 5)
 
@@ -182,7 +182,7 @@ dashboard coloque o padrão do orbita nessas páginas mas tente deixar mais intu
     D-17 atendimento das 9h às 18h em dias úteis (America/Sao_Paulo). Só números somados; o gráfico de online (24 h e 7 dias) tem
     resumo em texto (`GraficoBarras` ganhou a prop opcional `resumo`, que dá `role="img"`) e tabela; "Quem está online" pede motivo
     e reautenticação e, no exemplo, não tem lista. Revisão de segurança (P8-SEC-C8): o cartão de número usa o id `pn-num-…`.
-    **Para o PLAN-015:** papel e área Admin conferidos no servidor a cada pedido; somas no banco, horas em America/Sao_Paulo,
+    **Para o PLAN-017:** papel e área Admin conferidos no servidor a cada pedido; somas no banco, horas em America/Sao_Paulo,
     número sem fonte sem a chave de valor, `no-store`; a lista nominal com motivo e reautenticação no servidor, linha de auditoria
     antes de devolver (falha se a auditoria falhar), sem IP, páginas nem navegador, limite por pessoa. **Decisão do dono quando
     ligar:** números pequenos de online (madrugada) somados à "última conexão" da ficha podem indicar quem está online; proposta
@@ -192,11 +192,11 @@ dashboard coloque o padrão do orbita nessas páginas mas tente deixar mais intu
     equipe (2º fator só app), convites com papel fixo no botão, mudar papel (`<select>` nativo), resetar 2º fator, encerrar sessões e
     remover (foco em Cancelar), todos com motivo e reautenticação; na própria linha, recusas "não pode mudar o próprio papel", "não
     dá para remover o único Admin" e o próprio 2º fator (comando no servidor). `DialogoMotivo` ganhou `<slot />` e `focoCancelar`.
-    Revisão de segurança: P9-SEC-C13 (a validar no PLAN-013) — o reset pela web promete **link de uso único, 24 h, sem entrar até
+    Revisão de segurança: P9-SEC-C13 (a validar no PLAN-015) — o reset pela web promete **link de uso único, 24 h, sem entrar até
     lá** (nunca "registra o app no próximo acesso", que deixaria quem sabe a senha registrar o próprio app); usar o convite
     `refazer_fator`. Aplicadas também C5 (`dialogo.ts` lê só `textarea[name="motivo"]`), C6 (id do e-mail do convite) e C11
     (marcadores só do JSON no teste do `dist/`).
-    **Para o PLAN-013:** ações só no `admin.` com `ADMIN_IPS`; reautenticação no servidor ligada à pessoa e ao papel novo (o papel
+    **Para o PLAN-015:** ações só no `admin.` com `ADMIN_IPS`; reautenticação no servidor ligada à pessoa e ao papel novo (o papel
     escolhido entra no pedido); contagem de Admins dentro da mesma transação (teste de dois Admins se rebaixando juntos); ninguém
     muda o próprio papel; papel da lista permitida; convite guardado só como hash, 24 h, uso único atômico, papel vindo do convite;
     sessões apagadas ao mudar papel ou remover; auditoria na mesma transação, inclusive das recusas; limites e `no-store`.
@@ -209,11 +209,11 @@ dashboard coloque o padrão do orbita nessas páginas mas tente deixar mais intu
     `ver_auditoria`; "Exportar CSV" com motivo e reautenticação, 31 dias no máximo, aviso de fórmula, sem gerar arquivo. Segurança:
     tentativas de login (sem IP; "IP novo" só em texto), bloqueios, sessões da equipe, "Encerrar sessões da equipe" (foco em
     Cancelar, motivo e reautenticação), avisos de configuração só com o estado, alertas e o link do painel (`rel="noreferrer"`).
-    Revisão de segurança (`AUDIT-PLAN011-P10-security.json`): 15 candidatos, 0 confirmados, 1 a validar no PLAN-013 (P10-SEC-C15:
+    Revisão de segurança (`AUDIT-PLAN011-P10-security.json`): 15 candidatos, 0 confirmados, 1 a validar no PLAN-015 (P10-SEC-C15:
     o gerador do CSV neutraliza também células que começam com tabulação ou retorno de linha e põe toda célula entre aspas).
     Aplicadas C14 ("Cadeia conferida" não promete que nada foi apagado; ARES-QA-075), C13 (o aviso do motivo pede para não escrever
     e-mail), C9 (área fora da lista vira "Área desconhecida") e C5.
-    **Para o PLAN-013:** ações só no `admin.` com `ADMIN_IPS` e `no-store`; registro só de acréscimo; toda leitura da lista grava
+    **Para o PLAN-015:** ações só no `admin.` com `ADMIN_IPS` e `no-store`; registro só de acréscimo; toda leitura da lista grava
     `ver_auditoria` na mesma transação (se a gravação falhar, a leitura falha); faixa da cadeia só pelo resultado de
     `conferir_auditoria` (sem `?estado=`), cadeia com chave (HMAC) e âncora externa; página inteira com teto e paginação por chave;
     CSV por POST com motivo e reautenticação no servidor ligada ao período, teto de 31 dias nas datas, colunas fixas sem IP, aparelho

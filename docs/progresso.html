@@ -200,7 +200,7 @@ details.more ul b { color: var(--ink); font-weight: 600 }
   <section class="summary" aria-labelledby="sum-t">
     <div>
       <h1 id="sum-t" class="big"><span id="done">–</span> <small>de <span id="total">7</span> páginas do MVP prontas</small></h1>
-      <p class="lead">Site e API (FastAPI) prontos e rodando localmente, com cobrança Asaas simulada. A landing de vendas foi reformulada. A área da equipe (suporte e admin) tem login próprio e telas de exemplo; a tela Clientes já funciona com dados reais e Reembolsos vem a seguir (PLAN-012). O resto depende de CNPJ, contas externas e decisões suas.</p>
+      <p class="lead">Site e API (FastAPI) prontos e rodando localmente, com cobrança Asaas simulada. A landing de vendas foi reformulada. A área da equipe (suporte e admin) tem login próprio e telas de exemplo; as telas Clientes e Reembolsos já funcionam com dados reais (PLAN-012, concluído em 08/12/2026). O resto depende de CNPJ, contas externas e decisões suas.</p>
     </div>
     <div>
       <div class="bar" id="bar" aria-hidden="true"></div>
@@ -215,11 +215,11 @@ details.more ul b { color: var(--ink); font-weight: 600 }
   <section class="sec" aria-labelledby="ft-t">
     <div class="sec-head">
       <h2 id="ft-t">O que falta</h2>
-      <p class="note">Atualizado em 07/12/2026, depois do seu teste de Reembolsos (P2) e da documentação de fechamento (C8).</p>
+      <p class="note">Atualizado em 08/12/2026, com o PLAN-012 concluído e o PLAN-013 (correções da revisão) em andamento.</p>
     </div>
     <div class="faltam">
       <article><h3><span>1</span>Código</h3><ul>
-        <li>Área da equipe, PLAN-012 (cerca de 86%): Clientes e Reembolsos testados e aprovados por você (P1 e P2, 07/12/2026), API e telas prontas (C0 a C7) e documentação de fechamento feita (C8); falta só a verificação final do ARES. Depois dela vem um plano curto com as decisões D-12, D-14, D-15 e D-16.</li>
+        <li>Área da equipe, PLAN-013: as duas correções da revisão do PLAN-012 estão feitas (SEC-049 e QA-110, esta conferida por você no navegador); falta a verificação final do ARES. Depois vem o PLAN-014, plano curto com MD-2, D-12, D-14, D-15 e D-16.</li>
         <li>Ligar as outras telas da equipe (Início, Chamados, Painel, Equipe, Auditoria, Segurança), o convite de membros e a troca de senha da equipe.</li>
         <li>Animação de explosão do átomo, que toca uma vez na confirmação do pagamento, com versão para movimento reduzido e botão Pular.</li></ul></article>
       <article><h3><span>2</span>Depende do CNPJ e de contas externas</h3><ul>
@@ -289,9 +289,9 @@ details.more ul b { color: var(--ink); font-weight: 600 }
     <section class="sec" aria-labelledby="nx-t">
       <h2 id="nx-t" style="font-size:1.75rem">Próximos passos</h2>
       <ol class="steps">
-        <li>Verificação final do ARES do PLAN-012: testes, Semgrep e CodeQL, dependências, teste de invasão local, revisão 3x e revisão final.</li>
-        <li>Plano curto depois do PLAN-012, com as decisões D-12 (um login para as duas áreas), D-14 (tela de entrar), D-15 (senha e código em toda ação que muda algo) e D-16 (tela de Auditoria real).</li>
-        <li>Ligar as outras telas da equipe, o convite de membros e a troca de senha (Fases 2 e 3).</li>
+        <li>Verificação final do ARES do PLAN-013: testes, Semgrep e CodeQL, dependências, revisão 3x e revisão final.</li>
+        <li>PLAN-014, plano curto com a MD-2 e as decisões D-12 (um login para as duas áreas), D-14 (tela de entrar), D-15 (senha e código em toda ação que muda algo) e D-16 (tela de Auditoria real).</li>
+        <li>Ligar as outras telas da equipe (Equipe e papéis no PLAN-015, Chamados no PLAN-016, Painel no PLAN-017), o convite de membros e a troca de senha (Fases 2 e 3).</li>
         <li>Animação de explosão do átomo.</li>
         <li>Abrir o CNPJ e trocar a simulação pelo Asaas real.</li>
         <li>Escolher hospedagem, domínio e o provedor de e-mail; publicar.</li>
@@ -303,7 +303,7 @@ details.more ul b { color: var(--ink); font-weight: 600 }
       <h2 id="ln-t" style="font-size:1.75rem">Onde está cada coisa</h2>
       <ul class="links">
         <li><a href="https://claude.ai/artifact/TEyZc3F21X1WFSjo5JwYRn" target="_blank" rel="noopener">Pesquisa: Astro ou React</a></li>
-        <li><a href="https://claude.ai/artifact/A3kQQ8L66aZ4gZJpR1MMnS" target="_blank" rel="noopener">Guia da Órbita (uso, testes e etapas do PLAN-012)</a></li>
+        <li><a href="https://claude.ai/artifact/A3kQQ8L66aZ4gZJpR1MMnS" target="_blank" rel="noopener">Guia da Órbita (uso, testes e etapas)</a></li>
         <li><a href="https://claude.ai/artifact/45WMoT5mST4oYkXvdt1kV1" target="_blank" rel="noopener">Segurança da Órbita (registro de vulnerabilidades)</a></li>
         <li><a href="https://claude.ai/artifact/6AD7jmJdBf7sGfSPry2YrF" target="_blank" rel="noopener">Órbita em ação (proposta da IA gerando)</a></li>
         <li><a href="https://github.com/Gabriel-Silva-Galvao/orbita-fiscal" target="_blank" rel="noopener">Repositório no GitHub</a></li>
@@ -324,6 +324,8 @@ details.more ul b { color: var(--ink); font-weight: 600 }
   <section class="sec" aria-labelledby="hs-t">
     <h2 id="hs-t" style="font-size:1.75rem">Histórico</h2>
     <ol class="timeline">
+      <li><span class="d">08/12/2026</span><span class="t">Correções da revisão (PLAN-013)</span><span class="x">C1: ao aprovar um reembolso, os outros pedidos abertos do mesmo CPF ganham a faixa "Revisão manual" (SEC-049). C2: a janela de motivo de Clientes não fecha durante o envio e sempre volta vazia (QA-110), conferida por você no navegador. Os planos seguintes da equipe andaram dois números: o plano curto é o PLAN-014.</span></li>
+      <li><span class="d">08/12/2026</span><span class="t">PLAN-012 concluído</span><span class="x">Verificação final do ARES: testes (API 2403), Semgrep e CodeQL, dependências, teste de invasão local em 3 rodadas com o seu OK, revisão 3x (nada crítico nem alto; três fichas novas) e revisão final aprovada.</span></li>
       <li><span class="d">07/12/2026</span><span class="t">Reembolsos testado por você e documentação fechada</span><span class="x">PLAN-012, etapas P2 e C8: você aprovou 2 pedidos e recusou 1 no navegador, tudo certo. O segundo pedido aprovado não pediu senha e código de novo, por causa da janela de 5 minutos; isso virou a decisão D-15. O registro de segurança e as páginas docs/admin.md e docs/suporte.md (seção "API das telas") foram atualizados. Falta a verificação final do ARES.</span></li>
       <li><span class="d">07/12/2026</span><span class="t">Reembolsos: a tela real</span><span class="x">PLAN-012, etapa C7: a tela de Reembolsos lê a fila e o detalhe pela API, e aprovar e recusar só aparecem no computador (MD-10). Cada janela de decisão tem uma chave própria; nada é enviado de novo sozinho. A revisão achou 3 pontos de comportamento da janela, confirmados por dois verificadores e corrigidos. Falta abrir no navegador (P2).</span></li>
       <li><span class="d">07/12/2026</span><span class="t">Reembolsos: decisão com estorno na API</span><span class="x">PLAN-012, etapa C6: Financeiro e Admin aprovam ou recusam pela API, com chave contra pedido repetido, auditoria antes do Asaas e "não confirmado" reconferido por uma rotina a cada 2 minutos. Dois problemas achados na revisão foram confirmados por dois verificadores e corrigidos; nenhuma corrida estornou em dobro. A tela é o C7.</span></li>

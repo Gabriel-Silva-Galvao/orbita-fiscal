@@ -231,7 +231,7 @@
     ["Convite de membros e troca de senha da equipe (Fases 2 e 3)", false],
     ["Revisão de segurança dedicada e teste de invasão antes de ligar", false]
   ]},
-  {"id": "e24", "titulo": "PLAN-012: Clientes e Reembolsos com dados reais (cerca de 86% em 07/12/2026)", "itens": [
+  {"id": "e24", "titulo": "PLAN-012: Clientes e Reembolsos com dados reais (concluído em 08/12/2026)", "itens": [
     ["R0: linha de base (git, origin/main 87e4adb, contagens de testes)", true],
     ["T-SK: escolha das skills extras", true],
     ["K: revisão do contrato da API e decisões D-01 a D-05", true],
@@ -246,13 +246,26 @@
     ["C7: tela Reembolsos com dados reais (aprovar e recusar só no computador, MD-10)", true],
     ["P2: seu teste de aprovar e recusar no navegador (2 aprovados e 1 recusado, tudo certo, 07/12/2026)", true],
     ["C8: documentação de fechamento (fichas do registro, API das telas, guia)", true],
+    ["TV: rodada final de testes (API 2403, corridas 66, telas e servidor)", true],
+    ["REC: registro dos testes no ARES", true],
+    ["SAST: Semgrep e CodeQL (nada novo no código do projeto)", true],
+    ["DEP: pip-audit e OSV-Scanner (0 vulnerabilidades)", true],
+    ["PT: teste de invasão local da API da equipe (3 rodadas, com o seu OK; achou a SEC-049)", true],
+    ["DAST: ZAP (opcional; não rodou)", true],
+    ["REV: REVIEW-021 com verificação 3x (nada crítico nem alto)", true],
+    ["FIN: revisão final (aprovada em 08/12/2026)", true]
+  ]},
+  {"id": "e25", "titulo": "PLAN-013: correções do REVIEW-021 (SEC-049 e QA-110), em andamento em 08/12/2026", "itens": [
+    ["Plano aprovado por você (aprovo PLAN-013)", true],
+    ["C1: SEC-049, pedidos irmãos do mesmo CPF marcados para revisão manual ao aprovar (commit dafbd48)", true],
+    ["C2: QA-110, janela de motivo de Clientes não fecha durante o envio e zera o motivo (commit 5ba7e6c)", true],
+    ["P: seu teste da janela de motivo no navegador (aprovado em 08/12/2026)", true],
+    ["C3: documentação e renumeração dos planos (plano curto = PLAN-014; Equipe e papéis 015, Chamados 016, Painel 017, produção 018)", false],
     ["TV: rodada final de testes", false],
     ["REC: registro dos testes no ARES", false],
     ["SAST: Semgrep e CodeQL", false],
     ["DEP: pip-audit e OSV-Scanner", false],
-    ["PT: teste de invasão local da API da equipe", false],
-    ["DAST: ZAP (opcional)", false],
-    ["REV: REVIEW-021 com verificação 3x", false],
+    ["REV: REVIEW-022 com verificação 3x", false],
     ["FIN: revisão final", false]
   ]},
   {"id": "e20", "titulo": "Animação da explosão do átomo", "itens": [

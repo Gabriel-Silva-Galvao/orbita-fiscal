@@ -670,7 +670,7 @@ export function iniciarClientesReal(): void {
       pAp.append(ul);
     }
     paineis.append(pAp);
-    // Chamados (PLAN-014)
+    // Chamados (PLAN-016)
     const pCh = painel(g, 'chamados', false);
     pCh.append(no('p', 'eq-nota', `${v.chamados.aviso}: os chamados do cliente chegam com a tela de Chamados real.`));
     paineis.append(pCh);
