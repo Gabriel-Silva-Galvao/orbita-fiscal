@@ -203,7 +203,7 @@ def test_mesmo_erro_para_email_inexistente_senha_errada_e_codigo_errado(equipe_s
     e4 = erro_de(lambda: entrar(eq, codigo="12ab56"))  # formato inválido
     e5 = erro_de(lambda: entrar(eq, recuperacao="AAAA-BBBB-CCCC-DDDD"))
     e6 = erro_de(lambda: entrar(eq, recuperacao="isto não é um código"))
-    assert {forma(e) for e in (e1, e2, e3, e4, e5, e6)} == {(401, "credenciais_invalidas", "E-mail, senha ou código incorretos.")}
+    assert {forma(e) for e in (e1, e2, e3, e4, e5, e6)} == {(401, "credenciais_invalidas", "Não deu para entrar com esses dados. Confira e tente de novo.")}
     assert sessoes(eq) == []
     assert eq.banco.um("SELECT ultimo_passo FROM equipe_fator WHERE equipe_id='a1'")["ultimo_passo"] == 0
 
@@ -213,7 +213,7 @@ def test_membro_removido_ou_sem_senha_nao_entra(equipe_semeada):
     eq.banco.executar("UPDATE equipe SET removido_em = datetime('now') WHERE id = 's1'")
     eq.banco.executar("UPDATE equipe SET senha_hash = NULL WHERE id = 'f1'")
     for id_ in ("s1", "f1"):
-        assert forma(erro_de(lambda: entrar(eq, id_))) == (401, "credenciais_invalidas", "E-mail, senha ou código incorretos.")
+        assert forma(erro_de(lambda: entrar(eq, id_))) == (401, "credenciais_invalidas", "Não deu para entrar com esses dados. Confira e tente de novo.")
     eq.banco.executar("DELETE FROM equipe_fator WHERE equipe_id = 'a1'")  # sem app cadastrado
     assert erro_de(lambda: entrar(eq, "a1", codigo="123456")).status == 401
 
@@ -261,7 +261,7 @@ def test_quinta_falha_bloqueia_a_conta_audita_e_avisa_os_admins(equipe_semeada):
     assert (a["equipe_id"], a["papel"], a["ip"], a["aparelho"], a["motivo"]) == ("f1", "financeiro", IP, APARELHO, None)
     # 6ª, com tudo certo: mesmo erro (o bloqueio não aparece) e nada de sessão
     e = erro_de(lambda: entrar(eq, "f1", agora=AGORA + 5))
-    assert forma(e) == (401, "credenciais_invalidas", "E-mail, senha ou código incorretos.")
+    assert forma(e) == (401, "credenciais_invalidas", "Não deu para entrar com esses dados. Confira e tente de novo.")
     assert sessoes(eq) == []
     # e-mail aos Admins (a1), uma vez, sem o e-mail digitado
     fila = eq.banco.todos("SELECT * FROM emails_saida WHERE tipo = 'equipe_bloqueio'")
@@ -678,7 +678,7 @@ def test_ares_sec_046_bloqueio_de_outra_rede_nao_tranca_o_membro(equipe_semeada)
 def test_ares_sec_046_mesma_24_continua_bloqueada_com_a_mesma_resposta(equipe_semeada):
     eq = equipe_semeada
     errar(eq, "s1", 5, ip="203.0.113.7", inicio=AGORA)
-    esperado = (401, "credenciais_invalidas", "E-mail, senha ou código incorretos.")
+    esperado = (401, "credenciais_invalidas", "Não deu para entrar com esses dados. Confira e tente de novo.")
     for ip in ("203.0.113.200", "203.0.113.7"):  # outro host da mesma /24 e o mesmo IP, com tudo certo
         e = erro_de(lambda: entrar(eq, "s1", ip=ip, agora=AGORA + 10))
         assert forma(e) == esperado and not any(c.isdigit() for c in e.mensagem)  # igual à senha errada; sem tempo
@@ -1014,7 +1014,7 @@ def test_ares_sec_047_mesmo_401_em_todos_os_casos(equipe_semeada):
         forma_ou_ok(lambda: entrar(eq, email="fantasma@orbita.test", ip=ip_da_rede(14), agora=AGORA + 43)),  # e-mail inexistente
         forma_ou_ok(lambda: entrar(eq, "f1", ip=ip_da_rede(20), agora=AGORA + 44)),  # tudo certo, rede trancada
     ]
-    assert set(casos) == {(401, "credenciais_invalidas", "E-mail, senha ou código incorretos.")}, casos
+    assert set(casos) == {(401, "credenciais_invalidas", "Não deu para entrar com esses dados. Confira e tente de novo.")}, casos
 
 
 # Guardas (verdes antes e depois): o anônimo continua sem poder trancar ninguém (SEC-046) e o resto do desenho não muda.

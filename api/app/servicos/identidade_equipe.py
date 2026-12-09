@@ -158,7 +158,7 @@ class ResultadoReautenticacao:
 
 
 def _credenciais_invalidas() -> ErroDeNegocio:
-    return ErroDeNegocio(401, "credenciais_invalidas", "E-mail, senha ou código incorretos.")
+    return ErroDeNegocio(401, "credenciais_invalidas", "Não deu para entrar com esses dados. Confira e tente de novo.")
 
 
 def _muitas_tentativas() -> ErroDeNegocio:

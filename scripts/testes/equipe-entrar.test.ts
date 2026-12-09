@@ -8,7 +8,7 @@ const PAGINA = 'src/equipe/paginas/entrar.astro';
 const dados = JSON.parse(ler('src/equipe/dados/comum/entrar.json'));
 
 test('entrar: a mensagem de erro é uma só e os três casos não têm texto próprio', () => {
-  assert.equal(dados.erroUnico, 'E-mail, senha ou código incorretos.');
+  assert.equal(dados.erroUnico, 'Não deu para entrar com esses dados. Confira e tente de novo.');
   const t = ler(PAGINA);
   assert.equal((t.match(/\{dados\.erroUnico\}/g) ?? []).length, 1, 'a mensagem única é usada num só lugar');
   assert.doesNotMatch(JSON.stringify(dados.telas), /incorret|inválid/i, 'o JSON tem mensagem de erro por campo');

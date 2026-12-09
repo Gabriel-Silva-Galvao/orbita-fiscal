@@ -496,6 +496,11 @@ const ROTULOS_ESTADOS: Array<[string, string]> = [
   .ent-form .field input {
     background: var(--bg);
   }
+  /* D-14 (PLAN-014): nesta tela o contorno de foco fica colado à borda do campo (o de forms.css, com 2px de afastamento,
+     quase encostava no rótulo e no botão de baixo). Só aqui: forms.css e global.css não mudam. */
+  .ent-form .field input:focus-visible {
+    outline-offset: 0;
+  }
   .ent-form .codigo input {
     width: calc(9ch + 32px);
     letter-spacing: 0.3em;

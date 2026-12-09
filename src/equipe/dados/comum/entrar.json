@@ -1,6 +1,6 @@
 {
   "aviso": "Dados fictícios para a revisão visual. Nada aqui é uma credencial, um segredo ou um código de ninguém.",
-  "erroUnico": "E-mail, senha ou código incorretos.",
+  "erroUnico": "Não deu para entrar com esses dados. Confira e tente de novo.",
   "telas": {
     "bloqueio": {
       "titulo": "Acesso temporariamente bloqueado",

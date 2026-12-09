@@ -334,7 +334,7 @@ test('modo maquete: o seletor "Ver como" é feito de links ?como= e mantém o va
 
 // ---- Tela 3: Entrar (maquete) -----------------------------------------------------------------------------------------
 
-const ERRO_UNICO = 'E-mail, senha ou código incorretos.';
+const ERRO_UNICO = 'Não deu para entrar com esses dados. Confira e tente de novo.';
 
 test('entrar: cada estado de ?passo= abre (200), sem eco do parâmetro e sem requisição', async () => {
   for (const p of ['senha', 'app', 'recuperacao', 'erro-senha', 'erro-app', 'erro-recuperacao', 'bloqueio', 'expirada', 'convite-senha', 'convite-qr', 'convite-codigos', 'convite-vencido', 'convite-usado']) {
