@@ -636,7 +636,16 @@ Aprovado pelo dono (`aprovo PLAN-014`), execução ARES-2026-005, com as recomen
   `futura`); a cadeia da auditoria sem âncora (QA-075), o 403 `papel` (QA-052), a SEC-042, a SEC-021 e a QA-113 já tinham ficha;
   seção 5.1 de `docs/ciberseguranca.md` e `CLAUDE.md` atualizados. EVID: registro válido (203 fichas, ids únicos, CRLF, uma por
   linha) em `audit/evidence/api-tests/plan014/20261210-011431-registro-check-c10.txt`.
-- [ ] Depois do C10: TV, SAST, DEP, teste de invasão local, REVIEW-023 3× e revisão final.
+- [x] Depois do C10 (10/12/2026): TV (API 2708, corridas 87, site 617, equipe 122, equipe-real 31, build ok e servidor 49, `audit/evidence/pytest/20261210-121330-plan014-tv-suite` e `audit/evidence/api-tests/plan014/20261210-1225-tv-resumo.md`), SAST e DEP (nada novo no código), teste de invasão local em 3 rodadas (`audit/evidence/api-tests/plan014/pt023`, 0 falhas), REVIEW-023 3× (`audit/findings/REVIEW-023.json`, nada crítico nem alto; SEC-051, QA-121, QA-122 e DEP-009 novas) e revisão final aprovada (`audit/reports/FINAL-REVIEW-PLAN014.md`). PLAN-014 fechado; `origin/main` = `d6e6377`.
+
+## 10/12/2026: PLAN-015, Asaas: verificação e preparação sem rede externa (em andamento)
+
+Aprovado pelo dono (`aprovo PLAN-015`), execução ARES-2026-006. Plano: `audit/plans/PLAN-015.md`. Nenhuma chamada à rede externa: tudo contra a simulação local ou um duplo de testes; a conta e a chave do sandbox do Asaas só entram no PLAN-016. Um commit por item e o OK do dono em cada um.
+
+**Numeração nova dos planos (decidida pelo dono em 10/12/2026; `docs/planos-finais.md`):** PLAN-015 verificação e preparação do Asaas, PLAN-016 Asaas no sandbox, PLAN-017 Equipe e papéis (D-13; antes 015), PLAN-018 Chamados (antes 016), PLAN-019 Painel real (antes 017), PLAN-020 revisão de design e UX (antes 019), PLAN-021 deploy e produção (antes 020; o Asaas de produção entra aqui). Por último, a animação do átomo. As menções antigas a "PLAN-020" no sentido de produção viram PLAN-021 no registro, no `ciberseguranca.md` e no `CLAUDE.md`; os textos mais antigos deste arquivo e dos documentos de decisão continuam com a numeração da época.
+
+- [ ] **C0**: registro com o REVIEW-023 (203 → 207 fichas: SEC-051, QA-121, QA-122, DEP-009; QA-046 ampliada; QA-119 com o pivô REV023-X1; hashes de SEC-050, QA-112, QA-114 e QA-115; QA-103, QA-111, QA-113 e SEC-021 apontando o PLAN-016), numeração nova, `CLAUDE.md`, `ciberseguranca.md` (décima sexta rodada), este arquivo e `etapas.json`. Preparado em 10/12/2026, falta o commit. EVID: `audit/evidence/api-tests/plan015/20261210-170749-registro-check-c0.txt`.
+- [ ] C1 SEC-051 (P1) · C2 inventário e STRIDE · C3 duplo de testes · C4 cliente blindado · C5 assinar sem órfã (migração 15) · C6 webhook e QA-046 (migração 16) · C7 consulta de reserva (P2) · C8 fechamento e lista do PLAN-016 (P3) · TV, SAST, DEP, teste de invasão local, REVIEW-024 3× e revisão final.
 
 ## Onde está cada coisa
 

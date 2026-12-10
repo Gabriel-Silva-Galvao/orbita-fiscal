@@ -1,7 +1,7 @@
 # Planos finais: Asaas real, revisão de design e produção
 
-Pedido do dono em 09/12/2026, durante o PLAN-014: acrescentar ao fim do roteiro um plano só para o **Asaas de verdade**, com o
-máximo de verificação de segurança; um plano de **revisão completa do design** (principalmente o admin e o suporte); e um plano de
+Pedido do dono em 09/12/2026, durante o PLAN-014: acrescentar ao fim do roteiro um plano para o **Asaas de verdade**, com o
+máximo de verificação de segurança (em 10/12/2026 ele foi dividido em dois: PLAN-015, verificação e preparação sem rede externa, e PLAN-016, no sandbox); um plano de **revisão completa do design** (principalmente o admin e o suporte); e um plano de
 **deploy em servidor**, com o banco funcionando, tudo ligado e todas as verificações de segurança.
 
 Este arquivo é o **esboço** de cada plano. O plano de verdade (`audit/plans/PLAN-NNN.md`, com modelo de ameaças, testes, tarefas e
@@ -12,33 +12,43 @@ do `aprovo PLAN-NNN` do dono. Nada aqui muda código.
 
 | Plano | Conteúdo | Situação |
 |---|---|---|
-| PLAN-014 | Login único, confirmação por ação, Auditoria real, ficha do Suporte | Em andamento (C0 a C5 feitos) |
-| PLAN-015 | Equipe e papéis pela tela (D-13) | A planejar |
-| PLAN-016 | Chamados (espera MD-15 "DT" e MD-19 e-mail) | A planejar |
-| PLAN-017 | Painel real | A planejar |
-| **PLAN-018** | **Asaas real (sandbox, depois produção), segurança máxima** | Novo (09/12/2026) |
-| **PLAN-019** | **Revisão completa de design e UX (site, Portal, Checkout, suporte e admin)** | Novo (09/12/2026) |
-| **PLAN-020** | **Deploy e produção (antes "builds e produção", PLAN-018)** | Novo número (09/12/2026) |
+| PLAN-014 | Login único, confirmação por ação, Auditoria real, ficha do Suporte | Fechado em 10/12/2026 (REVIEW-023 e revisão final aprovadas) |
+| **PLAN-015** | **Asaas: verificação e preparação (sem rede externa), ARES-SEC-051 e o registro do REVIEW-023** | **Aprovado e em andamento (ARES-2026-006, 10/12/2026)** |
+| **PLAN-016** | **Asaas no sandbox, segurança máxima (precisa da conta e da chave do dono)** | A planejar (era a segunda metade do antigo PLAN-018) |
+| PLAN-017 | Equipe e papéis pela tela (D-13; antes PLAN-015) | A planejar |
+| PLAN-018 | Chamados (antes PLAN-016; espera MD-15 "DT" e MD-19 e-mail) | A planejar |
+| PLAN-019 | Painel real (antes PLAN-017) | A planejar |
+| PLAN-020 | Revisão completa de design e UX (site, Portal, Checkout, suporte e admin; antes PLAN-019) | Novo número (10/12/2026) |
+| PLAN-021 | Deploy e produção (o Asaas de produção entra aqui; antes PLAN-020, e antes disso "builds e produção", PLAN-018) | Novo número (10/12/2026) |
 | Último | Animação da explosão do átomo | Regra do projeto: sempre a última etapa |
 
-**Por que essa ordem.** O Asaas vem antes do design porque a tokenização do cartão muda o formulário do Checkout e as telas de
-pagamento. O design vem depois de todas as telas existirem (as do PLAN-015 a 017 ainda não existem), para a revisão cobrir o produto
+**Por que essa ordem.** O Asaas vem primeiro porque a tokenização do cartão muda o formulário do Checkout e as telas de
+pagamento, e porque a parte sem rede externa (PLAN-015) pode ser feita sem a conta do sandbox: assim o PLAN-016 só troca a ponta.
+O design vem depois de todas as telas existirem (as do PLAN-017 a 019 ainda não existem), para a revisão cobrir o produto
 inteiro de uma vez. O deploy vem por último porque publica o que estiver pronto, com cobrança real e o design final. Se o dono preferir
 outra ordem, só os números mudam.
 
-**Números.** "Builds e produção" era o PLAN-018 e agora é o **PLAN-020**. O PLAN-014 (aprovado e travado) cita "até o PLAN-018" para a
-rota `/sessao/reautenticar` ficar: leia como o plano de produção, agora PLAN-020. As fichas e os documentos que diziam "PLAN-018" no
-sentido de produção foram trocados para PLAN-020 em 09/12/2026.
+**Números (decididos pelo dono em 10/12/2026).** O PLAN-015 virou o Asaas (verificação e preparação) e o antigo PLAN-018 "Asaas real" foi
+dividido nele e no PLAN-016. Os planos da equipe andaram dois números: Equipe e papéis 015 → **017**, Chamados 016 → **018**, Painel
+017 → **019**; revisão de design e UX 019 → **020**; deploy e produção 020 → **021** (antes, "builds e produção" era o 018). O PLAN-014
+(aprovado e travado) cita "até o PLAN-018" para a rota `/sessao/reautenticar` ficar: leia como o plano de produção, agora **PLAN-021**.
+Onde um documento ou ficha antigos dizem PLAN-015, 016 ou 017 no sentido da equipe, leia 017, 018 e 019; onde dizem PLAN-020 no sentido
+de produção, leia PLAN-021. As fichas do registro e o CLAUDE.md já usam a numeração nova.
 
 ---
 
-## PLAN-018: Asaas real, com segurança máxima
+## PLAN-015 e PLAN-016: Asaas real, com segurança máxima (um plano dividido em dois)
 
-**Objetivo.** Trocar a simulação local (`api/app/asaas_sim`) pelo Asaas de verdade, primeiro no **sandbox** e, só no PLAN-020, na
+**Divisão (10/12/2026).** **PLAN-015 (aprovado, `audit/plans/PLAN-015.md`):** tudo o que se faz e se prova **sem rede externa**, contra a simulação local
+e um duplo de testes: inventário e STRIDE por fluxo, cliente do Asaas blindado, assinar sem assinatura órfã (item 37), webhook à prova de falha
+(QA-046), consulta de reserva, mais a correção da ARES-SEC-051 e o registro do REVIEW-023. **PLAN-016:** o que exige a conta e a chave do sandbox do
+dono (cada fluxo no sandbox, cartão, QA-103, QA-111, QA-113, SEC-021, túnel do webhook). O texto abaixo é o esboço de origem dos dois.
+
+**Objetivo.** Trocar a simulação local (`api/app/asaas_sim`) pelo Asaas de verdade, primeiro no **sandbox** e, só no PLAN-021, na
 produção. Cada fluxo de dinheiro testado de ponta a ponta, sem dinheiro real, antes de ir ao ar.
 
 **O que depende do dono (antes de começar).**
-1. Criar a conta no sandbox (`sandbox.asaas.com`). A produção do Asaas espera o CNPJ (etapa "Integração real suspensa até haver CNPJ").
+1. Criar a conta no sandbox (`sandbox.asaas.com`; antes do PLAN-016). A produção do Asaas espera o CNPJ (etapa "Integração real suspensa até haver CNPJ").
 2. Gerar a chave do sandbox e colocá-la **só** no `api/.env` (`ASAAS_BASE_URL=https://api-sandbox.asaas.com/v3`, `ASAAS_API_KEY`,
    `ASAAS_SIM_ENABLED=false`, `ASAAS_WEBHOOK_TOKEN` com 32 caracteres ou mais). Claude nunca vê nem digita a chave.
 3. Escolher como o webhook alcança a máquina local: túnel (Cloudflare Tunnel ou ngrok, decisão e instalação do dono) e/ou só a
@@ -54,7 +64,7 @@ produção. Cada fluxo de dinheiro testado de ponta a ponta, sem dinheiro real, 
 - **Cartão sem passar pelo nosso servidor** (tokenização ou página do Asaas): o número do cartão nunca chega à API (escopo PCI mínimo).
 - Fechar o que ficou do item 37 (`docs/rodada-de-testes.md`): trocar o `INSERT OR REPLACE`, rede de segurança pela `externalReference`,
   assinatura anterior encerrada e erro do Asaas no meio.
-- Validar no sandbox as fichas que esperam por ele: **ARES-QA-103**, **ARES-QA-111**, **ARES-QA-113** (e o reembolso pelo painel do
+- Validar no sandbox (PLAN-016) as fichas que esperam por ele: **ARES-QA-103**, **ARES-QA-111**, **ARES-QA-113** (e o reembolso pelo painel do
   Asaas), e reavaliar a **SEC-021** (reincidência) com estornos reais.
 - Webhooks de estorno, chargeback e cobrança vencida mudando o acesso como o Portal promete (Termos e política de reembolso).
 
@@ -76,7 +86,7 @@ confirmadas ou descartadas com evidência; o dono testou compra, troca, cancelam
 
 ---
 
-## PLAN-019: revisão completa de design e UX
+## PLAN-020: revisão completa de design e UX (antes PLAN-019)
 
 **Objetivo.** Deixar o produto inteiro mais suave, simétrico e fácil de ler, **principalmente o admin e o suporte**, e conferir se cada
 coisa que cada pessoa pode fazer é intuitiva. Base obrigatória: `docs/design-orbita.md` e `docs/design-equipe.md`.
@@ -111,7 +121,7 @@ apontado pelo dono; `design-orbita.md` e `design-equipe.md` atualizados.
 
 ---
 
-## PLAN-020: deploy e produção (antes PLAN-018)
+## PLAN-021: deploy e produção (antes PLAN-020, e antes disso PLAN-018)
 
 **Objetivo.** Colocar o site, o Portal, o Checkout, a API do cliente, a API da equipe e as rotinas num servidor de verdade, com o banco
 funcionando, os endereços `suporte.` e `admin.` ligados, a cobrança real e todas as verificações de segurança, primeiro num ambiente de
@@ -122,8 +132,8 @@ funcionando, os endereços `suporte.` e `admin.` ligados, a cobrança real e tod
    com SPF, DKIM e DMARC (MD-19).
 2. Decisões em aberto: banco compartilhado entre as duas APIs (DN-14, ARES-QA-059: SQLite com disco persistente ou PostgreSQL),
    proxy de produção (seção 4.2 de `docs/ciberseguranca.md`), cobrança do upgrade (D-06), CNPJ e chave de produção do Asaas.
-3. O **OK do dono para cada push** e para cada publicação (regra do projeto). Hoje `origin/main` está em `44266ac` e os commits do
-   PLAN-012 (C5 a C8), do PLAN-013 e do PLAN-014 esperam esse OK.
+3. O **OK do dono para cada push** e para cada publicação (regra do projeto). Em 10/12/2026 `origin/main` está em `d6e6377` (o
+   PLAN-014 inteiro foi enviado); os commits do PLAN-015 em diante esperam esse OK, um a um.
 
 **Escopo.**
 - **Processos separados:** site (`npm start` = `node servidor/iniciar.mjs`, nunca `dist/server/entry.mjs` nem `preview`, SEC-035), API do

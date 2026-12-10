@@ -177,9 +177,9 @@ td:first-child{font-weight:700;white-space:nowrap}
       <ul>
         <li><b>MD-10:</b> aprovar e recusar reembolso só no computador. Entra no C7 deste plano, como desvio registrado; no celular a tela mostra a fila e o detalhe com o aviso "Decida no computador". É só visual: o servidor não confere o aparelho.</li>
         <li><b>MD-2:</b> o Suporte deixa de ver o CPF/CNPJ mascarado e passa a ver a situação de quitação (datas da fatura, pendência, em dia, suspensa), sem valor nem link de pagamento. Vem no plano curto, o PLAN-014.</li>
-        <li><b>MD-12:</b> o Suporte vê só o total de pessoas online (PLAN-016); a lista com nomes continua só do Admin.</li>
+        <li><b>MD-12:</b> o Suporte vê só o total de pessoas online (PLAN-018); a lista com nomes continua só do Admin.</li>
         <li><b>MD-4:</b> sem recusa por uso; quem pedir reembolso depois de mais de 4 dias de uso não assina de novo pelo site e vê uma mensagem com <code>suporte@orbitafiscal.com.br</code> (plano próprio).</li>
-        <li>Também entram depois: o lembrete diário dos pedidos abertos há mais de 2 dias (MD-3), o "-" no Painel (MD-13, PLAN-017) e a senha da equipe com maiúscula, número e símbolo (MD-20, PLAN-015). Em aberto: o que é o "DT" da MD-15, antes de Chamados.</li>
+        <li>Também entram depois: o lembrete diário dos pedidos abertos há mais de 2 dias (MD-3), o "-" no Painel (MD-13, PLAN-019) e a senha da equipe com maiúscula, número e símbolo (MD-20, PLAN-017). Em aberto: o que é o "DT" da MD-15, antes de Chamados.</li>
       </ul>
       <p style="font-size:.9rem;color:var(--mute)">Plano: <code>audit/plans/PLAN-012.md</code> · aprovação e decisões: <code>audit/plans/PLAN-012.aprovacao.md</code> · notas de cada etapa (RT): <code>audit/evidence/api-tests/plan012/</code> · revisões de segurança por etapa: <code>audit/findings/AUDIT-PLAN012-C0..C4-security.json</code> (caminhos na pasta do ARES).</p>
     </section>
@@ -187,7 +187,7 @@ td:first-child{font-weight:700;white-space:nowrap}
     <section id="equipe-tutorial">
       <h2>Área da equipe: como entrar e usar</h2>
       <p class="lede">Passo a passo para entrar no suporte e na administração no seu computador, do zero, e o que cada tela já faz. Situação de 07/12/2026 (PLAN-012, depois do C5).</p>
-      <p class="note"><b>Só no seu computador, por enquanto.</b> As telas da equipe existem só no modo de desenvolvimento (<code>astro dev</code>); no site publicado, <code>/equipe</code> responde 404 até os endereços <code>suporte.</code> e <code>admin.</code> existirem (PLAN-020, produção). Ainda não há convite de membros, então só dá para entrar como <b>Admin</b>. Os comandos abaixo com senha, código ou chave são seus: o Claude não os digita nem os roda num banco real.</p>
+      <p class="note"><b>Só no seu computador, por enquanto.</b> As telas da equipe existem só no modo de desenvolvimento (<code>astro dev</code>); no site publicado, <code>/equipe</code> responde 404 até os endereços <code>suporte.</code> e <code>admin.</code> existirem (PLAN-021, produção). Ainda não há convite de membros, então só dá para entrar como <b>Admin</b>. Os comandos abaixo com senha, código ou chave são seus: o Claude não os digita nem os roda num banco real.</p>
 
       <h3>1. Preparação (uma vez só)</h3>
       <ol>
@@ -200,7 +200,7 @@ td:first-child{font-weight:700;white-space:nowrap}
           <div class="cmd"><pre>.venv\Scripts\python.exe -m app.equipe.comando semente-exemplo</pre><button class="btn" data-copy>Copiar</button></div></li>
         <li><b>Criar o primeiro Admin.</b> Na pasta <code>api</code>, troque o e-mail e o nome pelos seus. O comando pede a senha duas vezes (sem mostrar), mostra um QR para o app autenticador (Google Authenticator, Microsoft Authenticator ou outro), pede um código do app para confirmar e mostra <b>uma vez só</b> 10 códigos de recuperação: guarde-os. Recusa se já existir um Admin.
           <div class="cmd"><pre>.venv\Scripts\python.exe -m app.equipe.comando primeiro-admin --email seu-email --nome "Seu nome"</pre><button class="btn" data-copy>Copiar</button></div>
-          A senha tem de 12 a 128 caracteres, não pode conter o seu e-mail nem o nome e não pode estar na lista de senhas comuns. Depois de guardar os códigos, limpe o terminal (<code>cls</code>): a chave e os códigos ficam na tela. Criar contas e cadastrar o app pela tela, sem terminal, vem no PLAN-015 (decisão D-13).</li>
+          A senha tem de 12 a 128 caracteres, não pode conter o seu e-mail nem o nome e não pode estar na lista de senhas comuns. Depois de guardar os códigos, limpe o terminal (<code>cls</code>): a chave e os códigos ficam na tela. Criar contas e cadastrar o app pela tela, sem terminal, vem no PLAN-017 (decisão D-13).</li>
       </ol>
 
       <h3>2. Ligar os servidores</h3>
@@ -227,8 +227,8 @@ td:first-child{font-weight:700;white-space:nowrap}
         <tr><td>Clientes<br><code>4322/equipe/clientes</code></td><td><b>Real.</b> Busca por e-mail inteiro ou id; ficha por papel (conta, assinatura e faturas, plugin, aparelhos, histórico); documento mascarado; "Encerrar sessões" com motivo. Cada busca e cada ficha aberta ficam na auditoria.</td></tr>
         <tr><td>Clientes (admin)<br><code>4323/equipe/admin/clientes</code></td><td><b>Real.</b> O mesmo, mais o uso do plugin e "Mostrar documento inteiro" (motivo e senha de novo; some em 60 s).</td></tr>
         <tr><td>Reembolsos<br><code>4322/equipe/reembolsos</code></td><td><b>Real.</b> Fila em 3 abas, detalhe do pedido, aprovar e recusar com motivo e senha de novo; "Não confirmado" com "Conferir de novo". Só no computador (768 px ou mais), só Financeiro e Admin, só no suporte. Cada leitura e cada decisão ficam na auditoria.</td></tr>
-        <tr><td>Início e Chamados<br><code>4322/equipe</code></td><td><b>Exemplo</b> (faixa "conteúdo de exemplo"). Chamados reais no PLAN-016.</td></tr>
-        <tr><td>Painel, Equipe,<br>Auditoria, Segurança<br><code>4323/equipe/admin/…</code></td><td><b>Exemplo.</b> Auditoria real no PLAN-014; Equipe e Segurança reais no PLAN-015; Painel no PLAN-017. Convite de membros e troca de senha também ficam para depois.</td></tr>
+        <tr><td>Início e Chamados<br><code>4322/equipe</code></td><td><b>Exemplo</b> (faixa "conteúdo de exemplo"). Chamados reais no PLAN-018.</td></tr>
+        <tr><td>Painel, Equipe,<br>Auditoria, Segurança<br><code>4323/equipe/admin/…</code></td><td><b>Exemplo.</b> Auditoria real no PLAN-014; Equipe e Segurança reais no PLAN-017; Painel no PLAN-019. Convite de membros e troca de senha também ficam para depois.</td></tr>
       </tbody></table></div>
 
       <h3>5. Quando algo dá errado</h3>
