@@ -734,7 +734,8 @@ def sair(banco: Banco, token: str | None, *, area: str | None = None, ip: str | 
          agora: float | None = None) -> bool:
     """Apaga a sessão e audita `saiu` na mesma transação. Idempotente: token ausente, desconhecido ou vencido não audita (o
     vencido é só apagado). Com `area`, uma sessão de OUTRA área não é tocada (o token de uma área não derruba a da outra).
-    Devolve True se havia uma sessão viva e ela foi encerrada."""
+    Apaga também as sessões do mesmo `login_id` MESMO QUANDO a clicada já estava ociosa (ARES-SEC-051). Devolve True se encerrou
+    alguma sessão viva (a clicada ou a irmã)."""
     if not isinstance(token, str) or not token:
         return False
     agora = time.time() if agora is None else agora
@@ -748,12 +749,16 @@ def sair(banco: Banco, token: str | None, *, area: str | None = None, ip: str | 
             return False
         s = dict(linha)
         con.execute("DELETE FROM equipe_sessoes WHERE token_hash = ?", (h,))
-        if not _sessao_viva(s, agora):
-            return False
-        _auditar(con, {"id": s["id"], "papel": s["papel"]}, "saiu", ip, aparelho)
+        encerrou_viva = _sessao_viva(s, agora)
+        if encerrou_viva:
+            _auditar(con, {"id": s["id"], "papel": s["papel"]}, "saiu", ip, aparelho)
         # PLAN-014 C8 (Q-06, D-12): as outras sessões do MESMO login (a da outra área) caem na mesma transação, uma linha `saiu` por sessão
         # viva. Só da mesma pessoa e do mesmo `login_id`; logins feitos separadamente têm outro `login_id` e seguem independentes; sessão
         # antiga (`login_id` NULL) só encerra a própria.
+        # PLAN-015 C1 (ARES-SEC-051): este bloco roda SEMPRE que a linha clicada existir com `login_id`, também quando ela já passou dos 30 min
+        # sem uso (viva ou não): a aba parada é justamente a que a próxima pessoa usa para "Sair" e a outra área não pode ficar de pé. `saiu`
+        # na auditoria só para sessão viva. A linha ociosa não é mais apagada pela leitura nem pela limpeza antes das 8 h (Q-01 a), para
+        # que o `login_id` ainda esteja aqui; `_sessao_viva` continua a porta de acesso (ociosa segue 401).
         if s["login_id"]:
             irmas = [dict(r) for r in con.execute(_SQL_SESSAO.replace("WHERE s.token_hash = ?", "WHERE s.login_id = ? AND s.equipe_id = ?"),
                                                    (s["login_id"], s["id"])).fetchall()]
@@ -761,7 +766,8 @@ def sair(banco: Banco, token: str | None, *, area: str | None = None, ip: str | 
                 con.execute("DELETE FROM equipe_sessoes WHERE token_hash = ?", (o["token_hash"],))
                 if _sessao_viva(o, agora):
                     _auditar(con, {"id": o["id"], "papel": o["papel"]}, "saiu", ip, aparelho)
-    return True
+                    encerrou_viva = True
+    return encerrou_viva
 
 
 # --------------------------------------------------------------------------------------------------------------------

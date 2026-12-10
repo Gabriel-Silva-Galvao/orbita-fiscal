@@ -92,8 +92,12 @@ def sessao_da_area(req: Request) -> dict:
     if not s or s["area"] != area:
         # Token de outra área: só recusa. Apagar aqui deixaria qualquer um que tenha o token derrubar a sessão certa.
         raise _erro_sessao()
-    if s["removido_em"] or agora - s["ultimo_uso"] > OCIOSA_SEGUNDOS or agora - s["criada_em"] > MAXIMO_SEGUNDOS:
+    if s["removido_em"] or agora - s["criada_em"] > MAXIMO_SEGUNDOS:
         banco.executar("DELETE FROM equipe_sessoes WHERE token_hash = ?", s["token_hash"])
+        raise _erro_sessao()
+    if agora - s["ultimo_uso"] > OCIOSA_SEGUNDOS:
+        # ARES-SEC-051 (Q-01 a): sessão parada por inatividade é recusada, mas a linha NÃO é apagada antes das 8 h: o "Sair" dessa aba ainda
+        # precisa achar o `login_id` para derrubar a outra área do mesmo login. A limpeza só apaga depois das 8 h.
         raise _erro_sessao()
     if agora - s["ultimo_uso"] >= USO_INTERVALO_SEGUNDOS:
         banco.executar("UPDATE equipe_sessoes SET ultimo_uso = ? WHERE token_hash = ? AND ultimo_uso < ?", agora, s["token_hash"], agora)

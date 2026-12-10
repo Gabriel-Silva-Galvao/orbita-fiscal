@@ -77,10 +77,12 @@ def test_sessao_cai_por_ociosidade_tempo_maximo_e_remocao(equipe):
     agora = time.time()
     criar_sessao(banco, "a1", "suporte", "ociosa", agora=agora - 31 * 60)
     assert _get(http, SUP, "suporte", "ociosa").status_code == 401
-    assert banco.um("SELECT COUNT(*) AS n FROM equipe_sessoes")["n"] == 0  # apagada
+    # PLAN-015 C1 (ARES-SEC-051, Q-01 a): a ociosa segue 401, mas a linha NÃO é apagada antes das 8 h (o "Sair" precisa achar o `login_id`).
+    assert banco.um("SELECT COUNT(*) AS n FROM equipe_sessoes")["n"] == 1
     criar_sessao(banco, "a1", "suporte", "velha", agora=agora - 9 * 3600)
     banco.executar("UPDATE equipe_sessoes SET ultimo_uso = ?", agora)
     assert _get(http, SUP, "suporte", "velha").status_code == 401
+    assert banco.um("SELECT COUNT(*) AS n FROM equipe_sessoes WHERE criada_em < ?", agora - 8 * 3600)["n"] == 0  # a de mais de 8 h é apagada
     criar_sessao(banco, "s1", "suporte", "removido")
     banco.executar("UPDATE equipe SET removido_em = datetime('now') WHERE id = 's1'")
     assert _get(http, SUP, "suporte", "removido").status_code == 401

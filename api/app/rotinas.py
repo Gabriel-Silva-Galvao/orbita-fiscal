@@ -41,9 +41,9 @@ def limpeza(banco: Banco, agora: float) -> dict:
     feito = {
         "sessoes": banco.executar("DELETE FROM sessoes WHERE expira < ?", agora),
         "desafios": banco.executar("DELETE FROM desafios WHERE expira < ?", agora),
-        "sessoes_equipe": banco.executar(
-            "DELETE FROM equipe_sessoes WHERE ultimo_uso < ? OR criada_em < ?", agora - 30 * 60, agora - 8 * 3600
-        ),
+        # ARES-SEC-051 (Q-01 a): só passadas as 8 h. A sessão ociosa (30 min) já é recusada por `_sessao_viva`/`sessao_da_area` e a linha fica
+        # até lá para o "Sair" achar o `login_id` e derrubar a outra área do mesmo login.
+        "sessoes_equipe": banco.executar("DELETE FROM equipe_sessoes WHERE criada_em < ?", agora - 8 * 3600),
         "online": banco.executar("DELETE FROM online_contagens WHERE momento < ?", corte),
         "emails": banco.executar("DELETE FROM emails_saida WHERE situacao <> 'pendente' AND criado_em < ?", corte),
         # Os gatilhos da auditoria só deixam apagar linhas com mais de 5 anos (registro.py).
