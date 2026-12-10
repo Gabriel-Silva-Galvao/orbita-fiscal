@@ -8,8 +8,9 @@
  *   O que o papel não vê não vem na resposta e, portanto, não aparece (bloco ausente continua ausente). Nada vai para armazenamento
  *   do navegador, URL ou log.
  * - Decisão: a chave (`crypto.randomUUID()`) nasce ao ABRIR o diálogo e morre ao fechá-lo. O mesmo diálogo reenvia sempre a mesma
- *   chave (depois de reautenticar, depois de rede caída, em "Conferir de novo"); um diálogo novo tem chave nova. Nenhum POST é
- *   repetido sozinho.
+ *   chave (depois de rede caída, em "Conferir de novo"); um diálogo novo tem chave nova. Nenhum POST é repetido sozinho.
+ * - D-15 (PLAN-014): cada tentativa de decisão pede a senha e um código novo do app num diálogo próprio e leva `confirmacao` no corpo do
+ *   MESMO pedido (a confirmação fica fora do hash da chave). "Conferir de novo" também pede de novo. Não há janela de reautenticação.
  * - MD-10 (decisão do dono, 07/12/2026, desvio do plano, que dizia "recusar só no computador"): APROVAR e RECUSAR só no computador,
  *   a partir de 768 px (o ponto de corte da tela 11). Abaixo disso a fila e o detalhe continuam visíveis, os dois botões nem são
  *   criados e a tela diz "Decida no computador.". É só interface: o servidor não sabe do aparelho e nada aqui olha User-Agent.
@@ -40,7 +41,7 @@ import {
 import { proximaAba } from './abas.ts';
 import { formatarCentavos, formatarData, formatarInstante, validarMotivo } from './clientes-real.ts';
 import { abrirDialogo, iniciarDialogos } from './dialogo.ts';
-import { pedirReauth } from './reauth-real.ts';
+import { pedirReauth, textoDaConfirmacao } from './reauth-real.ts';
 import { MSG_ESCOLHA_MOTIVO, textoDia } from './reembolsos.ts';
 
 // ---- MD-10: aprovar e recusar só no computador --------------------------------------------------------------------------------
@@ -401,8 +402,8 @@ export function novaDecisao(pedidoId: string, acao: AcaoDecisao, gerar?: () => s
 }
 
 export type TipoDecisao =
-  | 'ok' | 'reauth' | 'reauth_cancelada' | 'nao_enviado' | 'nao_confirmado' | 'ja_decidido' | 'em_andamento' | 'asaas_recusou'
-  | 'sem_permissao' | 'sessao' | 'limite' | 'invalido' | 'erro' | 'so_computador';
+  | 'ok' | 'reauth' | 'reauth_cancelada' | 'confirmacao_recusada' | 'codigo_repetido' | 'nao_enviado' | 'nao_confirmado' | 'ja_decidido'
+  | 'em_andamento' | 'asaas_recusou' | 'sem_permissao' | 'sessao' | 'limite' | 'invalido' | 'erro' | 'so_computador';
 
 export interface Classificacao {
   tipo: TipoDecisao;
@@ -427,7 +428,14 @@ export function classificarDecisao(r: Resultado<DecisaoDto>): Classificacao {
   if (e.codigo === 'nao_confirmado') return cls('nao_confirmado', e.mensagem, { conferir: true, atualizar: true });
   if (e.codigo === 'nao_enviado') return cls('nao_enviado', e.mensagem || MSG_NAO_ENVIADO);
   if (e.status === 401) return cls('sessao', e.mensagem, { final: true });
-  if (e.status === 403) return e.codigo === 'reautenticar' ? cls('reauth', e.mensagem) : cls('sem_permissao', e.mensagem, { final: true });
+  if (e.status === 403) {
+    if (e.codigo === 'reautenticar') return cls('reauth', e.mensagem);
+    // D-15: senha ou código errados. A decisão não chegou a rodar: nada final, nada a reler; a pessoa digita de novo.
+    if (e.codigo === 'confirmacao_recusada') return cls('confirmacao_recusada', e.mensagem);
+    return cls('sem_permissao', e.mensagem, { final: true });
+  }
+  // D-15 (Q-04): senha certa, mas o código é o que acabou de ser usado. Não é conflito de decisão: é esperar o próximo código.
+  if (e.status === 409 && e.codigo === 'codigo_repetido') return cls('codigo_repetido', e.mensagem);
   if (e.status === 409) return e.codigo === 'ja_decidido' ? cls('ja_decidido', e.mensagem, { final: true, atualizar: true }) : cls('em_andamento', e.mensagem, { final: true, atualizar: true });
   if (e.status === 502 && e.codigo === 'asaas_recusou') return cls('asaas_recusou', e.mensagem, { final: true, atualizar: true });
   // Qualquer outro 5xx pode chegar depois de a decisão ser reservada no servidor: nunca "tente de novo" (C7-3).
@@ -436,6 +444,11 @@ export function classificarDecisao(r: Resultado<DecisaoDto>): Classificacao {
   if (e.status === 404) return cls('invalido', e.mensagem, { final: true, atualizar: true });
   if (e.status === 422) return cls('invalido', e.mensagem);
   return cls('erro', e.mensagem);
+}
+
+/** Erros da PRÓPRIA confirmação (ou limite): o diálogo de senha e código fica aberto para a pessoa tentar de novo; o resto fecha. */
+export function repetirNaConfirmacao(c: Classificacao): boolean {
+  return c.tipo === 'confirmacao_recusada' || c.tipo === 'codigo_repetido' || c.tipo === 'limite' || c.tipo === 'reauth';
 }
 
 /** A caixa "Conferir de novo" fica na tela? */
@@ -447,15 +460,19 @@ export function mostrarConferir(d: SessaoDecisao, c: Classificacao): boolean {
 export interface DepsDecisao {
   buscar?: typeof fetch;
   semRede?: () => boolean;
-  /** Abre a reautenticação real e resolve `true` só se a API aceitou. */
-  reautenticar: () => Promise<boolean>;
+  /**
+   * Gancho antigo (PLAN-012): reenvia depois de um 403 `reautenticar`. Desde o D-15 a tela NÃO o passa: a confirmação vai no corpo
+   * (`corpo.confirmacao`) e um 403 `reautenticar` termina em `reauth`, sem laço.
+   */
+  reautenticar?: () => Promise<boolean>;
   /** A largura comporta decidir? Padrão: a consulta de mídia do navegador (`larguraAtualServe`). */
   noComputador?: () => boolean;
 }
 
 /**
- * Uma tentativa de decisão, com a chave do diálogo. Se a API pedir reautenticação (403 `reautenticar`), pede, e só então reenvia o
- * MESMO POST com a MESMA chave (uma vez). Chamar de novo com a mesma sessão é o "Conferir de novo". Nada repete sozinho.
+ * Uma tentativa de decisão, com a chave do diálogo e, em `corpo.confirmacao`, a senha e o código desta tentativa (D-15). Chamar de novo com
+ * a mesma sessão é o "Conferir de novo" (com uma confirmação nova). Se `deps.reautenticar` existir e a API pedir reautenticação (403
+ * `reautenticar`), pede, e só então reenvia o MESMO POST com a MESMA chave (uma vez). Nada repete sozinho.
  */
 export async function executarDecisao(base: string, decisao: SessaoDecisao, corpo: CorpoDecisao, deps: DepsDecisao): Promise<Classificacao> {
   if (!(deps.noComputador ?? larguraAtualServe)()) return cls('so_computador', TEXTO_SO_NO_COMPUTADOR);
@@ -467,7 +484,7 @@ export async function executarDecisao(base: string, decisao: SessaoDecisao, corp
     return c;
   };
   let c = await tentar();
-  if (c.tipo === 'reauth') {
+  if (c.tipo === 'reauth' && deps.reautenticar) {
     if (!(await deps.reautenticar())) return cls('reauth_cancelada', MSG_REAUTH_CANCELADA);
     c = await tentar();
     if (c.tipo === 'reauth') return cls('reauth', MSG_REAUTH_NAO_ACEITA);
@@ -941,15 +958,26 @@ export function iniciarReembolsosReal(): void {
     if (c.final) enviarD().hidden = true;
   }
 
-  async function enviar(corpo: CorpoDecisao): Promise<void> {
+  // D-15: cada envio (o primeiro e cada "Conferir de novo") abre o diálogo de senha e código e a decisão sai UMA vez, de dentro dele, com
+  // `confirmacao` no mesmo corpo. O diálogo da decisão fica ocupado do começo ao fim. Erro da própria confirmação deixa o diálogo de senha
+  // aberto (próximo código); qualquer outro resultado fecha esse diálogo e é mostrado no da decisão, como antes.
+  async function enviar(corpo: CorpoDecisao, gatilho: HTMLElement): Promise<void> {
     const d = decisaoAtual;
     if (!d || ocupado) return;
     definirOcupado(true);
-    statusD().textContent = 'Enviando…';
+    statusD().textContent = '';
     statusD().removeAttribute('data-tom');
+    const saida: { c?: Classificacao } = {};
     try {
-      const c = await executarDecisao(base!, d, corpo, { reautenticar: () => pedirReauth(base!, dlgReauth, dlgDecisao) });
-      aplicarResultado(d, c);
+      const acao = d.acao === 'aprovar' ? `aprovar e estornar o pedido ${d.pedidoId}` : `recusar o pedido ${d.pedidoId}`;
+      const confirmou = await pedirReauth(dlgReauth, gatilho, textoDaConfirmacao(acao), async (confirmacao) => {
+        statusD().textContent = 'Enviando…';
+        const c = await executarDecisao(base!, d, { ...corpo, confirmacao }, {});
+        saida.c = c;
+        return repetirNaConfirmacao(c) ? { fechar: false, mensagem: c.mensagem } : { fechar: true };
+      });
+      // Cancelou (ou nada saiu): "Nada foi decidido". Senão o último resultado, também se o navegador fechou o diálogo no meio do envio.
+      aplicarResultado(d, confirmou && saida.c ? saida.c : cls('reauth_cancelada', MSG_REAUTH_CANCELADA));
     } finally {
       definirOcupado(false);
       if (decisaoAtual === d && !dq<HTMLElement>('[data-rbr="d-nao-confirmado"]').hidden) enviarD().hidden = true;
@@ -973,12 +1001,12 @@ export function iniciarReembolsosReal(): void {
     msgRecusa.textContent = v.campo === 'recusa' ? v.mensagem : '';
     if (!v.ok || !v.corpo) return;
     corpoDaDecisao = v.corpo;
-    void enviar(v.corpo);
+    void enviar(v.corpo, enviarD());
   });
 
   dq<HTMLButtonElement>('[data-rbr="d-conferir"]').addEventListener('click', () => {
     // Conferir de novo = o MESMO POST com a MESMA chave do diálogo. Nunca um POST novo.
-    if (corpoDaDecisao) void enviar(corpoDaDecisao);
+    if (corpoDaDecisao) void enviar(corpoDaDecisao, dq<HTMLButtonElement>('[data-rbr="d-conferir"]'));
   });
 
   // Fechar o diálogo (por qualquer caminho) encerra a decisão: a chave morre e a próxima abertura gera outra.

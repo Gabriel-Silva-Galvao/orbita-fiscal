@@ -23,6 +23,27 @@ const pedidosFalsa: { metodo: string; url: string; corpo: string }[] = [];
 const chavesFalsa = new Map<string, number>();
 
 const ID_FALSO = '3f2b8c1e-5a7d-4e90-9b3c-1d2e3f4a5b6c';
+// PLAN-014 C7 (D-15): as ações que mudam algo levam `confirmacao` {senha, codigo} no corpo. A API falsa age como a de verdade: sem
+// confirmação 403 `reautenticar`; senha ou código fora do formato 403 `confirmacao_recusada`; o mesmo código duas vezes seguidas com a
+// senha certa 409 `codigo_repetido`. Só a confirmação decide; o resto da ação segue como antes.
+const SENHA_FALSA = 'senha-certa-da-api-falsa';
+const conf = (codigo: string, senha = SENHA_FALSA) => ({ senha, codigo });
+let ultimoCodigoFalso = '';
+function confirmacaoFalsa(corpo: string): { status: number; corpo: unknown } | null {
+  let c: { senha?: unknown; codigo?: unknown } | undefined;
+  try {
+    c = JSON.parse(corpo).confirmacao;
+  } catch {
+    c = undefined;
+  }
+  if (!c || typeof c !== 'object') return { status: 403, corpo: { detail: { codigo: 'reautenticar', mensagem: 'Confirme sua senha e o código do app para continuar.' } } };
+  if (c.senha !== SENHA_FALSA || typeof c.codigo !== 'string' || !/^[0-9]{6}$/.test(c.codigo)) {
+    return { status: 403, corpo: { detail: { codigo: 'confirmacao_recusada', mensagem: 'Senha ou código incorretos.' } } };
+  }
+  if (c.codigo === ultimoCodigoFalso) return { status: 409, corpo: { detail: { codigo: 'codigo_repetido', mensagem: 'Este código já foi usado. Espere o próximo código do app.' } } };
+  ultimoCodigoFalso = c.codigo;
+  return null;
+}
 
 /** API falsa mínima: responde o suficiente para provar que `equipe-api.ts` fala o contrato certo por HTTP de verdade. */
 function subirApiFalsa(): Promise<void> {
@@ -38,11 +59,20 @@ function subirApiFalsa(): Promise<void> {
         };
         if (req.method === 'POST' && req.url === '/equipe/v1/clientes/busca') return json(200, { cliente: JSON.parse(corpo).termo === 'ana@exemplo.com.br' ? { id: ID_FALSO, nome: 'Ana' } : null });
         if (req.method === 'GET' && req.url === `/equipe/v1/clientes/${ID_FALSO}`) return json(200, { conta: { id: ID_FALSO, nome: 'Ana' }, acoes: [] });
-        if (req.method === 'POST' && req.url === `/equipe/v1/clientes/${ID_FALSO}/sessoes/encerrar`) return json(200, { encerradas: 1 });
+        if (req.method === 'POST' && req.url === `/equipe/v1/clientes/${ID_FALSO}/sessoes/encerrar`) {
+          const recusa = confirmacaoFalsa(corpo);
+          return recusa ? json(recusa.status, recusa.corpo) : json(200, { encerradas: 1 });
+        }
+        if (req.method === 'POST' && req.url === `/equipe/v1/clientes/${ID_FALSO}/documento`) {
+          const recusa = confirmacaoFalsa(corpo);
+          return recusa ? json(recusa.status, recusa.corpo) : json(200, { tipo: 'CPF', documento: '123.456.789-09', validoAte: '2030-01-01T00:00:00Z' });
+        }
         // PLAN-012 C7: Reembolsos. A decisão responde 202 na primeira vez e 200 na repetição com a mesma chave (como a API de verdade).
         if (req.method === 'GET' && req.url?.startsWith('/equipe/v1/reembolsos?')) return json(200, { itens: [], contagens: { paraDecidir: 0, emAnalise: 0, decididos: 0, vencidos: 0 }, proximoCursor: null });
         if (req.method === 'GET' && req.url === '/equipe/v1/reembolsos/7') return json(200, { id: 7, situacao: 'em_analise', aba: 'para_decidir', motivosRecusa: [] });
         if (req.method === 'POST' && req.url === '/equipe/v1/reembolsos/7/decisao') {
+          const recusa = confirmacaoFalsa(corpo);
+          if (recusa) return json(recusa.status, recusa.corpo);
           const chave = String(req.headers['idempotency-key'] ?? '');
           const vistas = chavesFalsa.get(chave) ?? 0;
           chavesFalsa.set(chave, vistas + 1);
@@ -242,7 +272,7 @@ test('equipe-api contra um servidor HTTP de verdade: busca pelo corpo, ficha e e
   assert.ok(nada.ok && nada.dados.cliente === null);
   const ficha = await api.fichaCliente(baseFalsa, ID_FALSO, fetch, sem);
   assert.ok(ficha.ok && ficha.dados.conta?.nome === 'Ana');
-  const enc = await api.encerrarSessoes(baseFalsa, ID_FALSO, 'Pedido do cliente', fetch, sem);
+  const enc = await api.encerrarSessoes(baseFalsa, ID_FALSO, 'Pedido do cliente', conf('111111'), fetch, sem);
   assert.ok(enc.ok && enc.dados.encerradas === 1);
   assert.ok(pedidosFalsa.every((p) => !p.url.includes('@') && !p.url.includes('ana')), 'e-mail na URL');
   const busca = pedidosFalsa.filter((p) => p.url.endsWith('/clientes/busca'));
@@ -250,7 +280,7 @@ test('equipe-api contra um servidor HTTP de verdade: busca pelo corpo, ficha e e
   assert.equal(JSON.parse(busca[0].corpo).termo, 'ana@exemplo.com.br');
   const re = await api.reautenticar(baseFalsa, { senha: 'x', codigo: '123456' }, fetch, sem);
   assert.ok(!re.ok && re.erro.status === 404);
-  const caida = await api.encerrarSessoes('http://127.0.0.1:9', ID_FALSO, 'Pedido do cliente', fetch, sem);
+  const caida = await api.encerrarSessoes('http://127.0.0.1:9', ID_FALSO, 'Pedido do cliente', conf('111112'), fetch, sem);
   assert.ok(!caida.ok && caida.erro.codigo === 'nao_confirmado');
 });
 
@@ -263,11 +293,11 @@ test('equipe-api contra um servidor HTTP de verdade: fila, detalhe e a decisão 
   assert.ok(det.ok && det.dados.id === 7);
   const chave = api.novaChaveDeDecisao();
   const corpo = { acao: 'aprovar' as const, motivo: 'Dentro do prazo' };
-  const a = await api.decidirReembolso(baseFalsa, 7, corpo, chave, fetch, sem);
+  const a = await api.decidirReembolso(baseFalsa, 7, { ...corpo, confirmacao: conf('222222') }, chave, fetch, sem);
   assert.ok(!a.ok && a.erro.codigo === 'nao_confirmado' && a.erro.status === 202, 'a primeira resposta é 202');
-  const b = await api.decidirReembolso(baseFalsa, 7, corpo, chave, fetch, sem);
+  const b = await api.decidirReembolso(baseFalsa, 7, { ...corpo, confirmacao: conf('333333') }, chave, fetch, sem);
   assert.ok(b.ok && b.dados.pedido?.situacao === 'aprovado', 'a repetição com a mesma chave conclui');
-  const outra = await api.decidirReembolso(baseFalsa, 7, corpo, api.novaChaveDeDecisao(), fetch, sem);
+  const outra = await api.decidirReembolso(baseFalsa, 7, { ...corpo, confirmacao: conf('444444') }, api.novaChaveDeDecisao(), fetch, sem);
   assert.ok(!outra.ok && outra.erro.codigo === 'nao_confirmado', 'um diálogo novo tem outra chave');
   assert.equal(chavesFalsa.get(chave), 2);
   assert.equal(chavesFalsa.size, 2);
@@ -299,4 +329,33 @@ test('equipe-api contra um servidor HTTP de verdade: opções, lista por keyset 
   const ruim = await api.listarAuditoria(baseFalsa, { pessoa: 'a b' }, undefined, fetch, sem);
   assert.ok(!ruim.ok && ruim.erro.codigo === 'consulta_invalida');
   assert.equal(pedidosFalsa.length, antes + 4, 'consulta inválida saiu pela rede');
+});
+
+test('D-15 contra um servidor HTTP de verdade: a confirmação vai no corpo; sem ela, 403 reautenticar; senha errada, 403 confirmacao_recusada; o mesmo código, 409 codigo_repetido', async () => {
+  const api = await import('../../src/scripts/equipe-api.ts');
+  const sem = () => false;
+  const antes = pedidosFalsa.length;
+  const doc = await api.documentoCliente(baseFalsa, ID_FALSO, 'Pedido do cliente', conf('555551'), fetch, sem);
+  assert.ok(doc.ok && doc.dados.documento === '123.456.789-09');
+  // Código repetido com a senha certa: a mensagem da API chega inteira e o status é 409 (não é "Não confirmado" nem erro de sessão).
+  const repetido = await api.documentoCliente(baseFalsa, ID_FALSO, 'Pedido do cliente', conf('555551'), fetch, sem);
+  assert.ok(!repetido.ok && repetido.erro.status === 409 && repetido.erro.codigo === 'codigo_repetido');
+  assert.equal(repetido.erro.mensagem, 'Este código já foi usado. Espere o próximo código do app.');
+  // Senha errada: 403 com o texto único (não 401, para a tela não achar que a sessão caiu).
+  const errada = await api.encerrarSessoes(baseFalsa, ID_FALSO, 'Conta em risco', conf('555552', 'outra-senha'), fetch, sem);
+  assert.ok(!errada.ok && errada.erro.status === 403 && errada.erro.codigo === 'confirmacao_recusada' && errada.erro.mensagem === 'Senha ou código incorretos.');
+  // O código seguinte, certo, passa.
+  const certa = await api.encerrarSessoes(baseFalsa, ID_FALSO, 'Conta em risco', conf('555553'), fetch, sem);
+  assert.ok(certa.ok && certa.dados.encerradas === 1);
+  // Decisão sem confirmação: mesmo 403 `reautenticar` de antes (a API nunca decide sem ela).
+  const sem_ = await api.decidirReembolso(baseFalsa, 7, { acao: 'aprovar', motivo: 'Dentro do prazo' }, api.novaChaveDeDecisao(), fetch, sem);
+  assert.ok(!sem_.ok && sem_.erro.status === 403 && sem_.erro.codigo === 'reautenticar');
+  const meus = pedidosFalsa.slice(antes);
+  assert.equal(meus.length, 5);
+  assert.ok(meus.every((p) => !p.url.includes(SENHA_FALSA) && !p.url.includes('555') && !p.url.includes('?')), 'senha ou código na URL');
+  for (const p of meus.slice(0, 4)) {
+    const c = JSON.parse(p.corpo).confirmacao;
+    assert.deepEqual(Object.keys(c).sort(), ['codigo', 'senha'], 'a confirmação leva só senha e código');
+  }
+  assert.equal(JSON.parse(meus[4].corpo).confirmacao, undefined);
 });

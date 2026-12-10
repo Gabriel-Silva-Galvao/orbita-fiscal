@@ -17,6 +17,7 @@ import {
 
 const BASE = 'http://127.0.0.1:8001';
 const ID = '3f2b8c1e-5a7d-4e90-9b3c-1d2e3f4a5b6c';
+const CONF = { senha: 'segredo', codigo: '123456' };
 
 interface Chamada {
   url: string;
@@ -78,19 +79,19 @@ test('fichaCliente: GET /clientes/{id}, credentials include, id inválido nem sa
   assert.equal(g.chamadas.length, 0, 'id inválido saiu para a rede');
 });
 
-test('documentoCliente e encerrarSessoes: POST com o motivo no corpo, no caminho do id', async () => {
+test('documentoCliente e encerrarSessoes: POST com o motivo e a confirmação no corpo, no caminho do id', async () => {
   const d = falso([json({ tipo: 'CPF', documento: '123.456.789-00', validoAte: '2026-12-06T12:01:00Z' })]);
-  const rd = await documentoCliente(BASE, ID, 'Pedido do cliente', d.buscar, ONLINE);
+  const rd = await documentoCliente(BASE, ID, 'Pedido do cliente', CONF, d.buscar, ONLINE);
   assert.ok(rd.ok && rd.dados.documento === '123.456.789-00');
   assert.equal(d.chamadas[0].url, `${BASE}/equipe/v1/clientes/${ID}/documento`);
   assert.equal(d.chamadas[0].init.method, 'POST');
   assert.equal(d.chamadas[0].init.credentials, 'include');
-  assert.deepEqual(JSON.parse(String(d.chamadas[0].init.body)), { motivo: 'Pedido do cliente' });
+  assert.deepEqual(JSON.parse(String(d.chamadas[0].init.body)), { motivo: 'Pedido do cliente', confirmacao: CONF });
   const e = falso([json({ encerradas: 2 })]);
-  const re = await encerrarSessoes(BASE, ID, 'Conta em risco', e.buscar, ONLINE);
+  const re = await encerrarSessoes(BASE, ID, 'Conta em risco', CONF, e.buscar, ONLINE);
   assert.ok(re.ok && re.dados.encerradas === 2);
   assert.equal(e.chamadas[0].url, `${BASE}/equipe/v1/clientes/${ID}/sessoes/encerrar`);
-  assert.deepEqual(JSON.parse(String(e.chamadas[0].init.body)), { motivo: 'Conta em risco' });
+  assert.deepEqual(JSON.parse(String(e.chamadas[0].init.body)), { motivo: 'Conta em risco', confirmacao: CONF });
 });
 
 test('reautenticar: POST /sessao/reautenticar com senha e código; dados ruins nem saem', async () => {
@@ -112,8 +113,8 @@ test('sem rede ANTES de enviar: escrita vira "Não enviado" e nada sai; leitura 
   const f = falso([json({})]);
   for (const chamar of [
     () => buscarCliente(BASE, 'a@b.co', f.buscar, OFFLINE),
-    () => documentoCliente(BASE, ID, 'motivo', f.buscar, OFFLINE),
-    () => encerrarSessoes(BASE, ID, 'motivo', f.buscar, OFFLINE),
+    () => documentoCliente(BASE, ID, 'motivo', CONF, f.buscar, OFFLINE),
+    () => encerrarSessoes(BASE, ID, 'motivo', CONF, f.buscar, OFFLINE),
     () => reautenticar(BASE, { senha: 'x', codigo: '123456' }, f.buscar, OFFLINE),
   ]) {
     const r = await chamar();
@@ -129,8 +130,8 @@ test('sem rede ANTES de enviar: escrita vira "Não enviado" e nada sai; leitura 
 test('escrita rejeitada depois de sair: "Não confirmado", UMA chamada só (sem repetir sozinho)', async () => {
   for (const chamar of [
     (b: typeof fetch) => buscarCliente(BASE, 'a@b.co', b, ONLINE),
-    (b: typeof fetch) => documentoCliente(BASE, ID, 'motivo', b, ONLINE),
-    (b: typeof fetch) => encerrarSessoes(BASE, ID, 'motivo', b, ONLINE),
+    (b: typeof fetch) => documentoCliente(BASE, ID, 'motivo', CONF, b, ONLINE),
+    (b: typeof fetch) => encerrarSessoes(BASE, ID, 'motivo', CONF, b, ONLINE),
     (b: typeof fetch) => reautenticar(BASE, { senha: 'x', codigo: '123456' }, b, ONLINE),
   ]) {
     const f = falso([new TypeError('Failed to fetch')]);
@@ -146,7 +147,7 @@ test('escrita rejeitada depois de sair: "Não confirmado", UMA chamada só (sem 
 test('202 e 504 em escrita: "Não confirmado"; a leitura rejeitada mantém o texto de rede', async () => {
   for (const status of [202, 504]) {
     const f = falso([json({ codigo: 'nao_confirmado' }, status)]);
-    const r = await encerrarSessoes(BASE, ID, 'motivo', f.buscar, ONLINE);
+    const r = await encerrarSessoes(BASE, ID, 'motivo', CONF, f.buscar, ONLINE);
     assert.ok(!r.ok && r.erro.codigo === 'nao_confirmado' && r.erro.status === status, String(status));
     assert.equal(f.chamadas.length, 1);
   }
@@ -159,7 +160,7 @@ test('202 e 504 em escrita: "Não confirmado"; a leitura rejeitada mantém o tex
 test('erros da API: a mensagem da API prevalece; 429 é genérico; 401 e 403 chegam com o status', async () => {
   const e = (status: number, codigo: string, mensagem: string) => falso([json({ detail: { codigo, mensagem } }, status)]);
   const a = e(403, 'reautenticar', 'Confirme sua senha de novo.');
-  const ra = await documentoCliente(BASE, ID, 'motivo', a.buscar, ONLINE);
+  const ra = await documentoCliente(BASE, ID, 'motivo', CONF, a.buscar, ONLINE);
   assert.ok(!ra.ok && ra.erro.status === 403 && ra.erro.codigo === 'reautenticar' && ra.erro.mensagem === 'Confirme sua senha de novo.');
   const b = falso([json({ detail: { codigo: 'x', mensagem: 'tempo 59 s' } }, 429)]);
   const rb = await buscarCliente(BASE, 'a@b.co', b.buscar, ONLINE);
@@ -174,7 +175,7 @@ test('erros da API: a mensagem da API prevalece; 429 é genérico; 401 e 403 che
 
 test('200 sem corpo legível numa escrita: "Não confirmado" (pode ter sido feito); numa leitura: erro genérico', async () => {
   const f = falso([new Response('<html>', { status: 200 })]);
-  const r = await encerrarSessoes(BASE, ID, 'motivo', f.buscar, ONLINE);
+  const r = await encerrarSessoes(BASE, ID, 'motivo', CONF, f.buscar, ONLINE);
   assert.ok(!r.ok && r.erro.codigo === 'nao_confirmado');
   const g = falso([new Response('<html>', { status: 200 })]);
   const l = await fichaCliente(BASE, ID, g.buscar, ONLINE);
@@ -185,7 +186,7 @@ test('C4-6: toda chamada real leva redirect "error" (um 307/308 nunca reenvia o 
   const f = falso([json({ cliente: null }), json({}), json({ encerradas: 0 })]);
   await buscarCliente(BASE, 'a@b.co', f.buscar, ONLINE);
   await fichaCliente(BASE, ID, f.buscar, ONLINE);
-  await encerrarSessoes(BASE, ID, 'motivo', f.buscar, ONLINE);
+  await encerrarSessoes(BASE, ID, 'motivo', CONF, f.buscar, ONLINE);
   assert.equal(f.chamadas.length, 3);
   for (const c of f.chamadas) assert.equal(c.init.redirect, 'error', c.url);
 });

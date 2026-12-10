@@ -9,7 +9,7 @@
  *   `?cliente=<id>`.
  * - Tudo o que vem da API entra no DOM só por `textContent` (ou nó de texto); nenhum HTML é escrito. O que o papel não vê não vem
  *   na resposta e, portanto, não aparece. Campos que o banco não tem ficam de fora ou dizem "Ainda não ligado".
- * - O documento inteiro só existe na resposta do POST (depois da reautenticação), fica numa variável e num nó de texto, e some em
+ * - O documento inteiro só existe na resposta do POST (a confirmação de senha e código vai no mesmo corpo, D-15), fica numa variável e num nó de texto, e some em
  *   `validoAte` (no máximo 60 s). Nunca em atributo, URL ou armazenamento.
  * - Suspender, reativar e apagar existem na matriz (`suspender_reativar_apagar`) mas ainda não têm rota: aparecem desligados.
  */
@@ -22,14 +22,18 @@ import {
   fichaCliente,
   idClienteValido,
   lerErro,
+  MSG_PADRAO,
+  type DocumentoDto,
+  type EncerradasDto,
   type ErroApi,
   type Eu,
   type FichaDto,
+  type Resultado,
 } from '../equipe-api.ts';
 import { abrirDialogo, iniciarDialogos } from './dialogo.ts';
 import { iniciarAbas } from './abas.ts';
 import { iniciarFichasCliente } from './ficha-cliente.ts';
-import { pedirReauth } from './reauth-real.ts';
+import { desfechoDoResultado, pedirReauth, textoDaConfirmacao } from './reauth-real.ts';
 
 export const BUSCA_MAX = 254;
 export const DOCUMENTO_SEGUNDOS = 60;
@@ -236,7 +240,7 @@ function montarAcoes(dto: FichaDto, suspensa: boolean, temDocumento: boolean): A
   const saida: AcaoView[] = [desligada('reenviar', 'Reenviar verificação do e-mail')];
   if (liberadas.has('encerrar_sessoes_cliente')) {
     saida.push({
-      id: 'sessoes', rotulo: 'Encerrar sessões', estado: 'ativa', reauth: reauthDe('encerrar_sessoes_cliente', false), perigo: false,
+      id: 'sessoes', rotulo: 'Encerrar sessões', estado: 'ativa', reauth: reauthDe('encerrar_sessoes_cliente', true), perigo: false,
       ajuda: 'Sai de todos os aparelhos. O cliente recebe um e-mail avisando que a equipe encerrou as sessões.',
     });
   }
@@ -246,7 +250,7 @@ function montarAcoes(dto: FichaDto, suspensa: boolean, temDocumento: boolean): A
   } else if (liberadas.has('ver_documento_inteiro')) {
     saida.push({
       id: 'documento', rotulo: 'Mostrar documento inteiro', estado: 'ativa', reauth: reauthDe('ver_documento_inteiro', true), perigo: false,
-      ajuda: 'Pede motivo e reautenticação. O documento fica visível por 60 segundos e a leitura entra na auditoria.',
+      ajuda: 'Pede motivo, senha e código do app. O documento fica visível por 60 segundos e a leitura entra na auditoria.',
     });
   }
   if (liberadas.has('suspender_reativar_apagar')) {
@@ -572,9 +576,19 @@ export function iniciarClientesReal(): void {
   }
 
   // ---- ações ------------------------------------------------------------------------------------------------------------------
+  // D-15 (PLAN-014): toda ação que muda algo pede a senha e um código do app. A ação sai UMA vez, de dentro do diálogo de confirmação, com
+  // `confirmacao` no mesmo corpo; erro da confirmação deixa o diálogo aberto para o próximo código, e o resto volta para o diálogo do motivo.
   async function encerrar(motivo: string): Promise<Retorno> {
-    if (!clienteId) return { fechar: false, mensagem: 'Abra uma ficha primeiro.' };
-    const r = await encerrarSessoes(base!, clienteId, motivo);
+    const id = clienteId;
+    if (!id) return { fechar: false, mensagem: 'Abra uma ficha primeiro.' };
+    const saida: { r?: Resultado<EncerradasDto> } = {};
+    const confirmou = await pedirReauth(dlgReauth, q<HTMLElement>('[data-cr="m-enviar"]'), textoDaConfirmacao(`encerrar as sessões de ${nomeCliente}`), async (confirmacao) => {
+      saida.r = await encerrarSessoes(base!, id, motivo, confirmacao);
+      return desfechoDoResultado(saida.r);
+    });
+    if (!confirmou) return { fechar: false, mensagem: 'Confirmação cancelada. Nenhuma sessão foi encerrada.' };
+    const r = saida.r;
+    if (!r) return { fechar: false, mensagem: MSG_PADRAO };
     if (!r.ok) {
       if (irParaEntrar(r.erro)) return { fechar: true };
       return { fechar: false, mensagem: r.erro.mensagem };
@@ -587,11 +601,17 @@ export function iniciarClientesReal(): void {
   }
 
   async function mostrarDocumento(motivo: string): Promise<Retorno> {
-    if (!clienteId) return { fechar: false, mensagem: 'Abra uma ficha primeiro.' };
-    // A reautenticação vem ANTES do POST: o cookie muda quando ela vale, e o servidor exige a recente.
-    const confirmou = await pedirReauth(base!, dlgReauth, dlgMotivo);
+    const id = clienteId;
+    if (!id) return { fechar: false, mensagem: 'Abra uma ficha primeiro.' };
+    // D-15: o POST sai de dentro do diálogo de confirmação, com a senha e o código no mesmo corpo (não há mais janela de reautenticação).
+    const saida: { r?: Resultado<DocumentoDto> } = {};
+    const confirmou = await pedirReauth(dlgReauth, q<HTMLElement>('[data-cr="m-enviar"]'), textoDaConfirmacao(`mostrar o documento de ${nomeCliente}`), async (confirmacao) => {
+      saida.r = await documentoCliente(base!, id, motivo, confirmacao);
+      return desfechoDoResultado(saida.r);
+    });
     if (!confirmou) return { fechar: false, mensagem: 'Confirmação cancelada. Nada foi mostrado.' };
-    const r = await documentoCliente(base!, clienteId, motivo);
+    const r = saida.r;
+    if (!r) return { fechar: false, mensagem: MSG_PADRAO };
     if (!r.ok) {
       if (irParaEntrar(r.erro)) return { fechar: true };
       return { fechar: false, mensagem: r.erro.mensagem };
@@ -604,6 +624,9 @@ export function iniciarClientesReal(): void {
   function abrirMotivo(titulo: string, verbo: string, gatilho: HTMLElement, aoEnviar: (motivo: string) => Promise<Retorno>): void {
     if (ocupado || dlgMotivo.open) return;
     confirmarMotivo = aoEnviar;
+    // QA-112: uma mensagem de uma ação anterior nunca aparece no diálogo da ação seguinte.
+    const antiga = dlgMotivo.querySelector<HTMLElement>('[data-eq-msg]');
+    if (antiga) antiga.textContent = '';
     q<HTMLElement>('[data-cr="m-titulo"]').textContent = titulo;
     q<HTMLElement>('[data-cr="m-enviar"]').textContent = verbo;
     abrirDialogo(dlgMotivo, gatilho);
@@ -642,12 +665,13 @@ export function iniciarClientesReal(): void {
     let fechar = false;
     try {
       const r = await acao(v.texto);
-      if (r.mensagem) msgM.textContent = r.mensagem;
+      // QA-112: só escreve se o diálogo continua aberto e ainda é o desta mesma ação.
+      if (r.mensagem && dlgMotivo.open && confirmarMotivo === acao) msgM.textContent = r.mensagem;
       fechar = r.fechar;
     } finally {
       definirOcupadoMotivo(false);
     }
-    if (fechar && dlgMotivo.open) dlgMotivo.close();
+    if (fechar && dlgMotivo.open && confirmarMotivo === acao) dlgMotivo.close();
   });
 
   dlgMotivo.addEventListener('cancel', (ev) => {

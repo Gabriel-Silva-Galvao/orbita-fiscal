@@ -586,7 +586,22 @@ Aprovado pelo dono (`aprovo PLAN-014`), execução ARES-2026-005, com as recomen
   pulados conhecidos) em `…/20261209-181300-plan014-d15api-suite2`; corridas **84** em `…/20261209-182339-plan014-d15api-corridas2`;
   assertivas `audit/evidence/api-tests/plan014/20261209-182630-c6-assertivas.txt` (15 linhas, todas da §9.7 ou mais estritas).
   Até o C7 as telas não mandam a confirmação: as três ações ficam recusadas no `astro dev`.
-- [ ] **C7** + P4: D-15 nas telas e QA-112.
+- [x] **C6 (`d1a4b4c`)** commitado.
+- [x] **C7** + P4: D-15 nas telas e QA-112. Em Clientes (mostrar documento, encerrar sessões) e Reembolsos (aprovar, recusar, "Conferir de
+  novo"), depois do motivo abre "Confirme que é você" (senha e código do app, `autocomplete` `current-password`/`one-time-code`,
+  `inputmode` numérico) e a ação sai uma vez, de dentro desse diálogo, com `confirmacao` no mesmo corpo; os campos são zerados logo depois
+  de montar o pedido e em todo caminho (sucesso, erro, fechar, Esc, 401), nunca em armazenamento, URL ou console; ocupado durante o envio
+  (Esc, × e Cancelar desligados); erros da confirmação (403 `confirmacao_recusada`, 409 `codigo_repetido`, 429) mantêm o diálogo aberto com
+  a mensagem da API por `textContent`; se o navegador fechar no meio do envio, o resultado real é esperado (nunca "cancelado" para ação que
+  saiu). Sem "Vale 5 min". QA-112 (Q-09): a resposta só escreve a mensagem e só fecha o diálogo de motivo se ele continua aberto na mesma
+  ação, e `abrirMotivo` limpa a mensagem; ficha `corrigida` no registro. A API falsa de `test:equipe-real` passou a exigir `confirmacao`
+  como a real. Testes `scripts/testes/equipe-confirmacao-d15.test.ts` (18; 17 vermelhos antes por falta da função, do tipo ou do texto) e
+  1 caso novo em `test:equipe-real`; 19 linhas antigas trocadas, todas só para passar a `confirmacao` (§9.7). **P4 feito (09/12/2026):** o
+  dono testou no navegador (`suporte.`, 4322, API com o C6) e aprovou sem ajustes; para isso, com o OK dele, 2 clientes fictícios
+  `@exemplo.com.br` com reembolso aberto foram criados pela API local (`…/plan014/20261209-2400-manual-p4.md`). EVID:
+  `audit/evidence/api-tests/plan014/20261209-235350-d15tela-test-site.txt` (588), `…-235351-d15tela-test-equipe.txt` (121),
+  `…-235416-d15tela-test-equipe-real.txt` (26), `…-235436-d15tela-build.txt`, `…-235441-d15tela-test-servidor.txt` (48),
+  `…-235443-c7-assertivas.txt`.
 - [ ] **C8**, **C9** + P5: D-12 (um login para as duas áreas).
 - [ ] **C10**: documentação de fechamento; depois TV, SAST, DEP, teste de invasão, REVIEW-023 3× e revisão final.
 

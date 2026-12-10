@@ -261,20 +261,48 @@ export function fichaCliente(base: string, id: string, buscar: Buscar = fetch, s
   return chamarReal<FichaDto>(base, `/clientes/${uid}`, { method: 'GET', headers: CAB_LEITURA }, buscar, semRede);
 }
 
-/** Documento inteiro: só depois de reautenticar com sucesso. O valor vem só desta resposta e vale até `validoAte`. */
-export function documentoCliente(base: string, id: string, motivo: string, buscar: Buscar = fetch, semRede: SemRede = semRedeAgora): Promise<Resultado<DocumentoDto>> {
-  const uid = idClienteValido(id);
-  if (!uid) return Promise.resolve(erroLocal('id_invalido', MSG_ID_INVALIDO));
-  return chamarReal<DocumentoDto>(base, `/clientes/${uid}/documento`, { method: 'POST', headers: CAB_JSON, body: JSON.stringify({ motivo }) }, buscar, semRede);
+/** Senha e código do app, no corpo da própria ação (D-15, PLAN-014). Vale para esta ação só; nada é guardado. */
+export interface Confirmacao {
+  senha: string;
+  codigo: string;
 }
 
-export function encerrarSessoes(base: string, id: string, motivo: string, buscar: Buscar = fetch, semRede: SemRede = semRedeAgora): Promise<Resultado<EncerradasDto>> {
-  const uid = idClienteValido(id);
-  if (!uid) return Promise.resolve(erroLocal('id_invalido', MSG_ID_INVALIDO));
-  return chamarReal<EncerradasDto>(base, `/clientes/${uid}/sessoes/encerrar`, { method: 'POST', headers: CAB_JSON, body: JSON.stringify({ motivo }) }, buscar, semRede);
+/**
+ * Confirmação como a API a aceita (senha de 1 a 128 caracteres, código de 6 dígitos), copiada só com as duas chaves; `null` se algo
+ * fugir disso (a chamada nem sai). O objeto devolvido vai direto para o corpo do pedido e não é guardado aqui.
+ */
+export function confirmacaoValida(bruto: unknown): Confirmacao | null {
+  if (!bruto || typeof bruto !== 'object') return null;
+  const { senha, codigo } = bruto as { senha?: unknown; codigo?: unknown };
+  if (typeof senha !== 'string' || senha.length === 0 || senha.length > 128 || typeof codigo !== 'string' || !codigoValido(codigo)) return null;
+  return { senha, codigo };
 }
 
-/** Reautenticação real (senha + código do app). O cookie novo chega pelo navegador; o JavaScript não o vê. */
+/**
+ * Documento inteiro: a senha e o código do app vão no MESMO corpo (D-15; não existe mais janela de 5 minutos). O valor vem só desta
+ * resposta e vale até `validoAte`.
+ */
+export function documentoCliente(base: string, id: string, motivo: string, confirmacao: Confirmacao, buscar: Buscar = fetch, semRede: SemRede = semRedeAgora): Promise<Resultado<DocumentoDto>> {
+  const uid = idClienteValido(id);
+  if (!uid) return Promise.resolve(erroLocal('id_invalido', MSG_ID_INVALIDO));
+  const c = confirmacaoValida(confirmacao);
+  if (!c) return Promise.resolve(erroLocal('dados_invalidos', MSG_REAUTH_INVALIDA));
+  return chamarReal<DocumentoDto>(base, `/clientes/${uid}/documento`, { method: 'POST', headers: CAB_JSON, body: JSON.stringify({ motivo, confirmacao: c }) }, buscar, semRede);
+}
+
+/** Encerrar as sessões do cliente: também pede a confirmação no corpo (D-15). */
+export function encerrarSessoes(base: string, id: string, motivo: string, confirmacao: Confirmacao, buscar: Buscar = fetch, semRede: SemRede = semRedeAgora): Promise<Resultado<EncerradasDto>> {
+  const uid = idClienteValido(id);
+  if (!uid) return Promise.resolve(erroLocal('id_invalido', MSG_ID_INVALIDO));
+  const c = confirmacaoValida(confirmacao);
+  if (!c) return Promise.resolve(erroLocal('dados_invalidos', MSG_REAUTH_INVALIDA));
+  return chamarReal<EncerradasDto>(base, `/clientes/${uid}/sessoes/encerrar`, { method: 'POST', headers: CAB_JSON, body: JSON.stringify({ motivo, confirmacao: c }) }, buscar, semRede);
+}
+
+/**
+ * Reautenticação separada (senha + código do app). Desde o D-15 (PLAN-014) ela não libera nenhuma ação e as telas NÃO a usam: cada
+ * ação leva a confirmação no próprio corpo. Fica só como cliente da rota, que continua existindo.
+ */
 export function reautenticar(base: string, dados: { senha: string; codigo: string }, buscar: Buscar = fetch, semRede: SemRede = semRedeAgora): Promise<Resultado<{ reauth_ate: number }>> {
   if (typeof dados.senha !== 'string' || dados.senha.length === 0 || dados.senha.length > 128 || !codigoValido(dados.codigo)) {
     return Promise.resolve(erroLocal('dados_invalidos', MSG_REAUTH_INVALIDA));
@@ -408,6 +436,8 @@ export interface CorpoDecisao {
   motivo: string;
   /** Só na recusa, e de lista fechada. */
   motivoRecusa?: MotivoRecusaId;
+  /** D-15: senha e código do app no corpo da decisão. Cada tentativa leva uma confirmação nova; fica FORA do hash da `Idempotency-Key`. */
+  confirmacao?: Confirmacao;
 }
 export interface DecisaoDto {
   pedido?: { id?: number; situacao?: string };
@@ -428,7 +458,7 @@ export function detalheReembolso(base: string, id: unknown, buscar: Buscar = fet
 }
 
 /**
- * Decisão. `chave` é a do diálogo e VAI IGUAL em todo reenvio dele (depois de reautenticar, depois de rede caída, em "Conferir de novo").
+ * Decisão. `chave` é a do diálogo e VAI IGUAL em todo reenvio dele (depois de rede caída, em "Conferir de novo"); a confirmação (D-15) é nova a cada tentativa.
  * Sem rede antes de enviar: "Não enviado" (nada saiu). Rede caída depois de enviar, 202 ou 504: "Não confirmado" (pode ter sido feito).
  * Uma tentativa por chamada; nunca repete sozinha.
  */
@@ -443,7 +473,11 @@ export function decidirReembolso(base: string, id: unknown, corpo: CorpoDecisao,
   ) {
     return Promise.resolve(erroLocal('decisao_invalida', MSG_DECISAO_INVALIDA));
   }
-  const enviado = recusa ? { acao: corpo.acao, motivo: corpo.motivo, motivoRecusa: corpo.motivoRecusa } : { acao: corpo.acao, motivo: corpo.motivo };
+  // Sem confirmação o corpo sai como antes (a API responde 403 `reautenticar`); com ela, só as duas chaves e no formato certo.
+  const conf = corpo.confirmacao === undefined ? undefined : confirmacaoValida(corpo.confirmacao);
+  if (conf === null) return Promise.resolve(erroLocal('dados_invalidos', MSG_REAUTH_INVALIDA));
+  const parte = recusa ? { acao: corpo.acao, motivo: corpo.motivo, motivoRecusa: corpo.motivoRecusa } : { acao: corpo.acao, motivo: corpo.motivo };
+  const enviado = conf ? { ...parte, confirmacao: conf } : parte;
   return chamarReal<DecisaoDto>(
     base,
     `/reembolsos/${n}/decisao`,
