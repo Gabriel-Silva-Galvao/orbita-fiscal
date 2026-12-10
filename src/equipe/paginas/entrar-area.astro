@@ -1,0 +1,109 @@
+---
+/**
+ * Abrir a outra área da equipe (PLAN-014, C9, D-12): destino do bilhete de troca de área, nas duas áreas (`suporte.` e `admin.`).
+ *
+ * - O bilhete chega no fragmento (`#b=...`). O script o tira da barra com `history.replaceState` ANTES de qualquer pedido (D-B) e o
+ *   manda só no corpo de POST /equipe/v1/sessao/area/resgate. Nunca é guardado, registrado nem escrito na página.
+ * - Qualquer erro mostra um texto único e o caminho de volta para entrar; só "origem não permitida" e "muitas tentativas" trazem a
+ *   mensagem da API (sempre por textContent).
+ * - Sem `PUBLIC_EQUIPE_API_URL` esta tela não tem o que fazer: só avisa.
+ */
+import Base from '../../layouts/Base.astro';
+import Logo from '../../components/Logo.astro';
+import '../../styles/forms.css';
+export const prerender = false;
+---
+
+<Base title="Abrir área · Equipe Órbita" description="Troca de área da equipe." noindex>
+  <main id="conteudo" class="ea">
+    <div class="ea-cx">
+      <div class="ea-logo"><Logo /><span>Equipe</span></div>
+      <section class="ea-cartao" aria-labelledby="ea-t">
+        <h1 id="ea-t">Abrindo a área</h1>
+        <p class="ea-texto" role="status" data-status>Conferindo o seu acesso…</p>
+        <div class="notice is-error" role="alert" data-erro hidden></div>
+        <a class="btn-main" href="/equipe/entrar" data-voltar hidden>Entrar de novo</a>
+      </section>
+    </div>
+  </main>
+</Base>
+
+<script>
+  import { abrirComBilhete, baseDoAmbiente } from '../../scripts/equipe/troca-area';
+
+  const status = document.querySelector<HTMLElement>('[data-status]')!;
+  const erro = document.querySelector<HTMLElement>('[data-erro]')!;
+  const voltar = document.querySelector<HTMLElement>('[data-voltar]')!;
+  const falhar = (mensagem: string) => {
+    status.hidden = true;
+    erro.textContent = mensagem;
+    erro.hidden = false;
+    voltar.hidden = false;
+    voltar.focus();
+  };
+
+  // Primeiro de tudo: ler o fragmento e tirá-lo da barra (dentro de `abrirComBilhete`, antes do pedido).
+  const hash = location.hash;
+  const endereco = location.pathname;
+  const base = baseDoAmbiente();
+  if (!base) {
+    if (hash) history.replaceState(null, '', endereco);
+    falhar('Esta tela só funciona com a API da equipe ligada.');
+  } else {
+    void abrirComBilhete({ hash, endereco, substituir: (e) => history.replaceState(null, '', e), base }).then((r) => {
+      if (r.tipo === 'ok') return location.replace(r.home);
+      falhar(r.mensagem);
+    });
+  }
+</script>
+
+<style>
+  .ea {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: var(--space-5) max(16px, 4vw);
+    background: var(--bg);
+  }
+  .ea-cx {
+    width: min(420px, 100%);
+    display: grid;
+    gap: var(--space-4);
+  }
+  .ea-logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .ea-logo span {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--brand);
+  }
+  .ea-cartao {
+    display: grid;
+    gap: var(--space-3);
+    padding: var(--space-5);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-xl);
+    background: var(--surface);
+  }
+  .ea-cartao h1 {
+    margin: 0 0 6px;
+    font-family: var(--font-display, inherit);
+    font-weight: 400;
+    font-size: 1.6rem;
+  }
+  .ea-texto {
+    margin: 0;
+    color: var(--mute);
+  }
+  .ea-cartao [hidden] {
+    display: none;
+  }
+  .ea-cartao a.btn-main {
+    width: 100%;
+  }
+</style>

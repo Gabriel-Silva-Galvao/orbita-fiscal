@@ -615,7 +615,18 @@ Aprovado pelo dono (`aprovo PLAN-014`), execução ARES-2026-005, com as recomen
   vermelhos antes `audit/evidence/pytest/20261210-000542-plan014-d12api-antes`, `…-000608-plan014-d12api-corridas-antes` e
   `…-003603-plan014-d12api-ip-antes`; suíte **2708** (2706 + os 2 pulados conhecidos) em `…/20261210-003707-plan014-d12api-suite3`;
   corridas **87** em `…/20261210-004518-plan014-d12api-corridas2`; assertivas `audit/evidence/api-tests/plan014/20261210-004756-c8-assertivas.txt`.
-- [ ] **C9** + P5: D-12 nas telas (escolha de área, página de resgate, "Trocar de área", "Sair").
+- [x] **C8 (`0ceb504`)** commitado.
+- [x] **C9** + **P5** (D-12 nas telas; P5 aprovado pelo dono no navegador em 10/12/2026, 4322 + 4323 ao mesmo tempo pela cópia de
+  trabalho da Q-10): depois do login o Admin escolhe "Suporte" ou "Administração" (só visual; Suporte e Financeiro entram direto);
+  página nova `/equipe/entrar/area` apaga o `#b=` da barra com `history.replaceState` antes de qualquer pedido, manda o bilhete só no
+  corpo e não o guarda; a URL devolvida pela API só é seguida se a origem for exatamente a configurada para a área
+  (`PUBLIC_EQUIPE_SUPORTE_URL` e `PUBLIC_EQUIPE_ADMIN_URL`, novas; sem elas a troca recusa) e o caminho for o da página de resgate;
+  botão "Trocar de área" na moldura, só para Admin; "Sair" com a dica de que fecha as áreas do mesmo login. Arquivos novos
+  `src/scripts/equipe/troca-area.ts`, `src/equipe/paginas/entrar-area.astro`, `scripts/testes/equipe-troca-area-d12.test.ts` (29).
+  Lista exata que cresceu: importadores de `equipe-api` em `equipe-estatico.test.ts` (+ `troca-area.ts`). EVID: site **617**, equipe
+  **122**, equipe-real **31**, build ok e servidor **49** em `audit/evidence/api-tests/plan014/20261210-0102*-d12tela-*.txt`;
+  assertivas `…/20261210-010304-c9-assertivas.txt`; P5 `…/20261210-0110-manual-p5.md`.
+- [ ] **C10**: documentação de fechamento.
 - [ ] **C10**: documentação de fechamento; depois TV, SAST, DEP, teste de invasão, REVIEW-023 3× e revisão final.
 
 ## Onde está cada coisa

@@ -129,6 +129,16 @@ const ROTULOS_ESTADOS: Array<[string, string]> = [
             <button type="button" class="btn-main" data-seguir>Continuar</button>
           </div>
         )}
+        {real && (
+          <div class="ent-escolha" data-escolha hidden role="group" aria-labelledby="e-escolha-t">
+            <h2 id="e-escolha-t">Qual área você quer abrir?</h2>
+            <p class="hint" id="e-escolha-dica">Você entrou uma vez só. Pode trocar de área depois, pela moldura, sem entrar de novo.</p>
+            <div class="ent-escolha-bt">
+              <button type="button" class="btn-main" data-escolher="suporte">Suporte</button>
+              <button type="button" class="btn-main" data-escolher="admin">Administração</button>
+            </div>
+          </div>
+        )}
 
         <p class="ent-nota">
           Sem "lembrar de mim". Sessão de 30 minutos sem uso e no máximo 8 horas. Esta conta não abre o Portal do cliente, e a do
@@ -290,6 +300,9 @@ const ROTULOS_ESTADOS: Array<[string, string]> = [
 
 <script>
   import { baseDoAmbiente, entrar, codigoValido } from '../../scripts/equipe-api';
+  import { origensDasAreas } from '../../scripts/equipe-api';
+  import type { Destino } from '../../scripts/equipe-api';
+  import { areaValida, escolherArea, mostraEscolhaDeArea } from '../../scripts/equipe/troca-area';
 
   const form = document.querySelector<HTMLFormElement>('form.ent-form')!;
   const base = baseDoAmbiente();
@@ -320,6 +333,11 @@ const ROTULOS_ESTADOS: Array<[string, string]> = [
     let passo: 1 | 2 = 1;
     let usaRecup = false;
     let ocupado = false;
+    // D-12: a área aberta por este login (a da origem em que a pessoa entrou) e a escolha, só visual, para o Admin.
+    let areaDoLogin: Destino = 'suporte';
+    let papelDoLogin = '';
+    const escolha = $<HTMLElement>('[data-escolha]');
+    const botoesEscolha = Array.from(escolha.querySelectorAll<HTMLButtonElement>('[data-escolher]'));
 
     const msg = (input: HTMLInputElement, texto: string) => {
       const m = form.querySelector<HTMLElement>(`#${input.id}-msg`)!;
@@ -407,6 +425,8 @@ const ROTULOS_ESTADOS: Array<[string, string]> = [
         return;
       }
       senha.value = '';
+      papelDoLogin = r.dados.papel;
+      areaDoLogin = areaValida(r.dados.area) ? r.dados.area : 'suporte';
       if (typeof r.dados.codigos_restantes === 'number') {
         const n = r.dados.codigos_restantes;
         $<HTMLElement>('[data-restantes-txt]').textContent = n === 1 ? 'Resta 1 código de recuperação.' : `Restam ${n} códigos de recuperação.`;
@@ -415,12 +435,40 @@ const ROTULOS_ESTADOS: Array<[string, string]> = [
         $<HTMLButtonElement>('[data-seguir]').focus();
         return;
       }
-      location.assign(HOME);
+      depoisDoLogin();
     });
+
+    // Suporte e Financeiro vão direto para a área Suporte, como sempre; só o Admin escolhe (o servidor decide no bilhete).
+    function depoisDoLogin() {
+      if (!mostraEscolhaDeArea(papelDoLogin)) return location.assign(HOME);
+      form.querySelectorAll<HTMLElement>('[data-passo], [data-passo-li], .ent-passos').forEach((el) => (el.hidden = true));
+      restantes.hidden = true;
+      esconderErro();
+      escolha.hidden = false;
+      botoesEscolha[0]?.focus();
+    }
+
+    botoesEscolha.forEach((bt) =>
+      bt.addEventListener('click', async () => {
+        const destino = bt.dataset.escolher;
+        if (ocupado || !areaValida(destino)) return;
+        ocupado = true;
+        esconderErro();
+        botoesEscolha.forEach((b) => (b.disabled = true));
+        bt.setAttribute('aria-busy', 'true');
+        const r = await escolherArea(base, areaDoLogin, destino, origensDasAreas());
+        if (r.tipo === 'ir') return location.assign(r.para);
+        ocupado = false;
+        botoesEscolha.forEach((b) => (b.disabled = false));
+        bt.removeAttribute('aria-busy');
+        mostrarErro(r.mensagem);
+        bt.focus();
+      }),
+    );
 
     $<HTMLButtonElement>('[data-voltar]').addEventListener('click', () => irPara(1));
     alternar.addEventListener('click', () => definirModo(!usaRecup));
-    $<HTMLButtonElement>('[data-seguir]').addEventListener('click', () => location.assign(HOME));
+    $<HTMLButtonElement>('[data-seguir]').addEventListener('click', () => depoisDoLogin());
     // Só dígitos no código do app.
     codigo.addEventListener('input', () => (codigo.value = codigo.value.replace(/[^0-9]/g, '')));
     email.focus();
@@ -531,6 +579,20 @@ const ROTULOS_ESTADOS: Array<[string, string]> = [
   .ent-link-bt:focus-visible {
     outline: 3px solid var(--brand);
     outline-offset: 2px;
+  }
+  /* D-12: escolha da área do Admin. Só tokens; os botões são os mesmos da tela, um sobre o outro. */
+  .ent-escolha {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .ent-escolha h2 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  .ent-escolha-bt {
+    display: grid;
+    gap: var(--space-2, 8px);
   }
   .ent-nota {
     margin: 6px 0 0;

@@ -21,6 +21,9 @@ let falsa: http.Server | null = null;
 let baseFalsa = '';
 const pedidosFalsa: { metodo: string; url: string; corpo: string }[] = [];
 const chavesFalsa = new Map<string, number>();
+// PLAN-014 C9 (D-12): bilhetes de troca de área da API falsa (bilhete -> área de destino) e a origem de cada área na configuração do site.
+const bilhetesFalsa = new Map<string, 'suporte' | 'admin'>();
+const ORIGENS_FALSAS = { suporte: 'http://127.0.0.1:4322', admin: 'http://127.0.0.1:4323' } as const;
 
 const ID_FALSO = '3f2b8c1e-5a7d-4e90-9b3c-1d2e3f4a5b6c';
 // PLAN-014 C7 (D-15): as ações que mudam algo levam `confirmacao` {senha, codigo} no corpo. A API falsa age como a de verdade: sem
@@ -82,6 +85,33 @@ function subirApiFalsa(): Promise<void> {
         if (req.method === 'GET' && req.url === '/equipe/v1/auditoria/opcoes') return json(200, { pessoas: [{ id: 'p_1', nome: 'Ana', papel: 'admin', removida: false }], acoes: [{ id: 'ver_ficha', rotulo: 'Abriu a ficha' }] });
         if (req.method === 'GET' && req.url?.startsWith('/equipe/v1/auditoria?')) return json(200, { itens: [{ id: 9, quando: '2026-12-09T15:30:00Z', pessoa: null, acao: 'ver_ficha', acaoRotulo: 'Abriu a ficha', alvo: { tipo: 'conta', id: ID_FALSO }, motivo: '<script>x</script>' }], proximo: 9 });
         if (req.method === 'POST' && req.url === '/equipe/v1/auditoria/cadeia') return json(200, { situacao: 'integra', linhasConferidas: 9, primeiraLinha: { id: 1, quando: '2026-12-01T10:00:00Z' }, ultimaLinha: { id: 9, quando: '2026-12-09T15:30:00Z' }, carimbo: '9-0123456789abcdef' });
+        // PLAN-014 C9 (D-12): troca de área. Age como a API de verdade: o bilhete é de uso único (a segunda vez, 403 `troca_recusada`, o mesmo
+        // texto de qualquer recusa), o destino fora da lista é 422, e a URL devolvida é a da origem da área de destino com o bilhete no fragmento.
+        if (req.method === 'POST' && req.url === '/equipe/v1/sessao/area') {
+          let destino: unknown;
+          try {
+            destino = JSON.parse(corpo).destino;
+          } catch {
+            destino = undefined;
+          }
+          if (destino !== 'suporte' && destino !== 'admin') return json(422, { detail: { codigo: 'validacao', mensagem: 'Confira os dados enviados.' } });
+          const bilhete = `b${bilhetesFalsa.size}_${'x'.repeat(40)}`;
+          bilhetesFalsa.set(bilhete, destino);
+          return json(200, { bilhete, url: `${ORIGENS_FALSAS[destino]}/equipe/entrar/area#b=${bilhete}` });
+        }
+        if (req.method === 'POST' && req.url === '/equipe/v1/sessao/area/resgate') {
+          let bilhete: unknown;
+          try {
+            bilhete = JSON.parse(corpo).bilhete;
+          } catch {
+            bilhete = undefined;
+          }
+          if (typeof bilhete !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(bilhete)) return json(422, { detail: { codigo: 'validacao', mensagem: 'Confira os dados enviados.' } });
+          const destino = bilhetesFalsa.get(bilhete);
+          bilhetesFalsa.delete(bilhete);
+          if (!destino) return json(403, { detail: { codigo: 'troca_recusada', mensagem: 'Não deu para abrir esta área. Entre de novo.' } });
+          return json(200, { id: 1, nome: 'Ana', papel: 'admin', area: destino, expira_em: 4102444800, ociosa_ate: 4102444800 });
+        }
         return json(404, { detail: { codigo: 'nao_achei', mensagem: 'Sem esta rota.' } });
       });
     });
@@ -358,4 +388,65 @@ test('D-15 contra um servidor HTTP de verdade: a confirmação vai no corpo; sem
     assert.deepEqual(Object.keys(c).sort(), ['codigo', 'senha'], 'a confirmação leva só senha e código');
   }
   assert.equal(JSON.parse(meus[4].corpo).confirmacao, undefined);
+});
+
+// ---- PLAN-014 C9 (D-12): um login, duas áreas -------------------------------------------------------------------------------
+
+test('D-12 contra um servidor HTTP de verdade: pedir o bilhete, validar a origem do endereço e resgatar uma vez só', async () => {
+  const api = await import('../../src/scripts/equipe-api.ts');
+  const area = await import('../../src/scripts/equipe/troca-area.ts');
+  const antes = pedidosFalsa.length;
+  const r = await area.escolherArea(baseFalsa, 'suporte', 'admin', ORIGENS_FALSAS);
+  assert.equal(r.tipo, 'ir');
+  if (r.tipo !== 'ir') return;
+  assert.ok(r.para.startsWith(`${ORIGENS_FALSAS.admin}/equipe/entrar/area#b=`), r.para);
+  const bilhete = area.lerBilhete(r.para.slice(r.para.indexOf('#')));
+  assert.ok(bilhete);
+  // Resgate: a sessão nasce na área do bilhete; a segunda vez, o mesmo texto único.
+  const ok = await area.abrirComBilhete({ hash: `#b=${bilhete}`, endereco: '/equipe/entrar/area', substituir: () => {}, base: baseFalsa });
+  assert.deepEqual(ok, { tipo: 'ok', home: '/equipe/admin/painel' });
+  const de_novo = await api.resgatarBilhete(baseFalsa, bilhete!);
+  assert.ok(!de_novo.ok && de_novo.erro.status === 403 && de_novo.erro.codigo === 'troca_recusada');
+  // Entrar na área atual não chama a API; destino fora da lista nem sai da máquina.
+  const mesma = await area.escolherArea(baseFalsa, 'admin', 'admin', ORIGENS_FALSAS);
+  assert.deepEqual(mesma, { tipo: 'ir', para: '/equipe/admin/painel' });
+  const fora = await api.pedirTrocaDeArea(baseFalsa, 'financeiro' as never);
+  assert.ok(!fora.ok);
+  // O bilhete só viaja no corpo: nenhuma URL pedida o contém, nenhum pedido leva consulta.
+  const meus = pedidosFalsa.slice(antes);
+  assert.equal(meus.length, 3, JSON.stringify(meus.map((p) => p.url)));
+  assert.deepEqual(meus.map((p) => `${p.metodo} ${p.url}`), ['POST /equipe/v1/sessao/area', 'POST /equipe/v1/sessao/area/resgate', 'POST /equipe/v1/sessao/area/resgate']);
+  assert.ok(meus.every((p) => !p.url.includes(bilhete!) && !p.url.includes('?')), 'bilhete ou consulta na URL');
+  assert.deepEqual(JSON.parse(meus[0].corpo), { destino: 'admin' });
+  assert.deepEqual(JSON.parse(meus[1].corpo), { bilhete });
+});
+
+test('D-12 contra um servidor HTTP de verdade: sem a origem de destino na configuração, o endereço da API não é seguido', async () => {
+  const area = await import('../../src/scripts/equipe/troca-area.ts');
+  const r = await area.escolherArea(baseFalsa, 'suporte', 'admin', { suporte: ORIGENS_FALSAS.suporte, admin: null });
+  assert.deepEqual(r, { tipo: 'erro', mensagem: 'Não deu para abrir esta área. Entre de novo.', semSessao: false });
+  const outra = await area.escolherArea(baseFalsa, 'suporte', 'admin', { suporte: ORIGENS_FALSAS.suporte, admin: 'http://127.0.0.1:4999' });
+  assert.equal(outra.tipo, 'erro');
+});
+
+test('modo real: a página de resgate abre sem campo de senha, sem bilhete no HTML e com o caminho de volta para entrar', async () => {
+  const h = await (await pegar('/equipe/entrar/area')).text();
+  assert.match(h, /<h1[^>]*>Abrindo a área<\/h1>/);
+  assert.match(h, /data-status/);
+  assert.match(h, /href="\/equipe\/entrar"/);
+  assert.doesNotMatch(h, SEM_SENHA);
+  assert.ok(!h.includes('#b='), 'fragmento de bilhete no HTML da página');
+  // O fragmento nem chega ao servidor das páginas; mesmo assim, uma consulta com "b=" não é repetida na página.
+  const h2 = await (await pegar('/equipe/entrar/area?b=SEGREDO_NA_CONSULTA')).text();
+  assert.ok(!h2.includes('SEGREDO_NA_CONSULTA'), 'a consulta foi repetida na página');
+});
+
+test('modo real: a escolha de área nasce escondida em /equipe/entrar e "Trocar de área" nasce escondido na moldura; "Sair" avisa das duas áreas', async () => {
+  const e = await (await pegar('/equipe/entrar')).text();
+  assert.match(e, /<div[^>]*class="[^"]*ent-escolha[^"]*"[^>]*data-escolha[^>]*hidden/);
+  assert.match(e, /data-escolher="suporte"[^>]*>Suporte</);
+  assert.match(e, /data-escolher="admin"[^>]*>Administração</);
+  const m = await (await pegar('/equipe/clientes')).text();
+  assert.match(m, /<button[^>]*data-trocar-area[^>]*hidden[^>]*>[\s\S]*?Trocar de área<\/span>/);
+  assert.match(m, /data-sair[^>]*title="Sair encerra as áreas abertas com este login\."|title="Sair encerra as áreas abertas com este login\."[^>]*data-sair/);
 });

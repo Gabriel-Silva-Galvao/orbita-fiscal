@@ -2526,3 +2526,18 @@
     display: block;
   }
 }
+
+/* D-12 (PLAN-014, C9): "Trocar de área" na moldura, só para o Admin em sessão real. Usa o desenho do "Sair" (o foco visível vem de
+   `.eq :focus-visible`); nasce escondido e só ocupa o lugar de "empurrar para baixo" quando aparece. */
+.eq .eq-trocar {
+  margin-top: auto;
+}
+.eq .eq-trocar[hidden] {
+  display: none;
+}
+.eq .eq-trocar:not([hidden]) + .eq-sair {
+  margin-top: 0;
+}
+.eq button.eq-trocar:disabled {
+  cursor: progress;
+}

@@ -113,8 +113,11 @@ const avisoAdminNoSuporte = visao === 'admin' && area === 'suporte' && !!rota;
       </button>
       <div class="eq-logo"><Logo /><span class="eq-tag">Equipe</span></div>
       <div id="eq-menu-lateral"><MenuLateral itens={itens} atual={rota?.menu?.id ?? ''} grupo={ROTULO_AREA[areaDoMenu]} porAcao={real} /></div>
+      {real && (
+        <button type="button" class="eq-sair eq-trocar" data-trocar-area hidden><Icon name="solar:transfer-horizontal-linear" size={18} /> <span>Trocar de área</span></button>
+      )}
       {real ? (
-        <button type="button" class="eq-sair" data-sair><Icon name="solar:logout-2-linear" size={18} /> <span>Sair</span></button>
+        <button type="button" class="eq-sair" data-sair title="Sair encerra as áreas abertas com este login."><Icon name="solar:logout-2-linear" size={18} /> <span>Sair</span></button>
       ) : (
         <a class="eq-sair" href="/equipe/entrar"><Icon name="solar:logout-2-linear" size={18} /> <span>Sair</span></a>
       )}
@@ -192,7 +195,8 @@ const avisoAdminNoSuporte = visao === 'admin' && area === 'suporte' && !!rota;
 </Base>
 
 <script>
-  import { baseDoAmbiente, eu, sair } from '../scripts/equipe-api';
+  import { baseDoAmbiente, eu, origensDasAreas, sair } from '../scripts/equipe-api';
+  import { areaValida, escolherArea, mostraEscolhaDeArea, outraArea, ROTULO_DA_AREA } from '../scripts/equipe/troca-area';
   import { aplicarMenuPorAcoes } from '../scripts/equipe/menu-real';
   import { TEXTO_NADA, buscarPorTermo, hrefDoCliente, termoDeBusca } from '../scripts/equipe/clientes-real';
   import { iniciarTema } from '../scripts/equipe/tema';
@@ -235,6 +239,24 @@ const avisoAdminNoSuporte = visao === 'admin' && area === 'suporte' && !!rota;
       document.querySelector<HTMLElement>('[data-conteudo]')!.hidden = false;
       // Q-12: menu e barra inferior pelas ações da sessão (nascem escondidos; sem `/eu` nada abre).
       aplicarMenuPorAcoes(d.acoes);
+      // D-12: "Trocar de área" só para o Admin (visual; a API decide no bilhete e no resgate). Nasce escondido.
+      const trocar = document.querySelector<HTMLButtonElement>('[data-trocar-area]');
+      if (trocar && mostraEscolhaDeArea(d.papel) && areaValida(d.area)) {
+        const destino = outraArea(d.area);
+        trocar.setAttribute('aria-label', `Trocar de área: abrir ${ROTULO_DA_AREA[destino]}`);
+        trocar.hidden = false;
+        trocar.addEventListener('click', async () => {
+          if (trocar.disabled) return;
+          trocar.disabled = true;
+          trocar.setAttribute('aria-busy', 'true');
+          const t = await escolherArea(base, d.area, destino, origensDasAreas());
+          if (t.tipo === 'ir') return location.assign(t.para);
+          trocar.disabled = false;
+          trocar.removeAttribute('aria-busy');
+          if (t.semSessao) return location.replace(ENTRAR);
+          mostrar(t.mensagem);
+        });
+      }
     });
     // Busca da barra de cima em modo real: POST (o e-mail nunca vai para a URL); achando, abre `?cliente=<id>`.
     const buscaTopo = document.querySelector<HTMLFormElement>('form.eq-busca');

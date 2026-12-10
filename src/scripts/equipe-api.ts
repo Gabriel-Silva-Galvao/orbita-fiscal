@@ -140,6 +140,103 @@ export function eu(base: string, buscar: Buscar = fetch): Promise<Resultado<Eu>>
   return chamar<Eu>(base, '/eu', { method: 'GET', headers: { accept: 'application/json' } }, buscar, true);
 }
 
+// ---- Um login, duas áreas (PLAN-014, C9, D-12) -----------------------------------------------------------------------------
+// A área de origem pede um bilhete de uso único (`POST /sessao/area`); a página da área de destino o resgata (`POST /sessao/area/resgate`).
+// O bilhete viaja no fragmento da URL (`#b=`), é tirado da barra antes de qualquer pedido e vai à API só no corpo. Aqui ele nunca é
+// guardado, registrado nem posto em URL de pedido. Quem decide é o servidor; a tela só conduz.
+
+export type Destino = 'suporte' | 'admin';
+export interface OrigensDasAreas {
+  suporte: string | null;
+  admin: string | null;
+}
+export interface TrocaDto {
+  bilhete: string;
+  url: string;
+}
+
+export const MSG_TROCA_RECUSADA = 'Não deu para abrir esta área. Entre de novo.';
+/** Página de resgate, a mesma nas duas áreas. */
+export const CAMINHO_RESGATE = '/equipe/entrar/area';
+
+const BILHETE_FORMATO = /^[A-Za-z0-9_-]{1,64}$/;
+const MAX_URL_TROCA = 512;
+
+/** 1 a 64 caracteres seguros para URL. */
+export function bilheteValido(b: unknown): b is string {
+  return typeof b === 'string' && BILHETE_FORMATO.test(b);
+}
+
+function erroTroca(): ErroApi {
+  return { status: 0, codigo: 'troca_recusada', mensagem: MSG_TROCA_RECUSADA, muitasTentativas: false };
+}
+
+/** Texto da tela para um erro de troca: o texto único, salvo `ip_recusado` e 429, que mostram a mensagem da API. */
+export function mensagemDaTroca(e: ErroApi): string {
+  return e.codigo === 'ip_recusado' || e.muitasTentativas ? e.mensagem : MSG_TROCA_RECUSADA;
+}
+
+/**
+ * Origem de cada área, vinda da configuração do site (`PUBLIC_EQUIPE_SUPORTE_URL` e `PUBLIC_EQUIPE_ADMIN_URL`). É a lista de
+ * confiança do navegador: o endereço que a API devolve só é seguido se a origem for exatamente uma destas.
+ */
+export function origensDasAreas(
+  env: Record<string, string | undefined> | undefined = (import.meta as unknown as { env?: Record<string, string | undefined> }).env,
+): OrigensDasAreas {
+  return { suporte: urlBase(env?.PUBLIC_EQUIPE_SUPORTE_URL), admin: urlBase(env?.PUBLIC_EQUIPE_ADMIN_URL) };
+}
+
+/**
+ * Endereço seguro para abrir a outra área, ou `null`. Aceita só: texto absoluto http/https, sem credenciais, origem IGUAL à da área de
+ * destino, caminho exato da página de resgate, sem consulta e fragmento `#b=<bilhete>`. O resultado é REMONTADO a partir da origem
+ * da lista, nunca devolvido como veio.
+ */
+export function destinoDaTroca(url: unknown, destino: Destino, origens: OrigensDasAreas): string | null {
+  if (destino !== 'suporte' && destino !== 'admin') return null;
+  const permitida = origens[destino];
+  if (!permitida || typeof url !== 'string' || url.length === 0 || url.length > MAX_URL_TROCA) return null;
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+  if (u.username !== '' || u.password !== '' || u.origin !== permitida) return null;
+  if (u.pathname !== CAMINHO_RESGATE || u.search !== '' || !u.hash.startsWith('#b=')) return null;
+  const bilhete = u.hash.slice(3);
+  if (!bilheteValido(bilhete)) return null;
+  return `${permitida}${CAMINHO_RESGATE}#b=${bilhete}`;
+}
+
+/** Pede o bilhete para a outra área. A API decide (papel, rede, bloqueios); a resposta só vale com `bilhete` e `url` em texto. */
+export async function pedirTrocaDeArea(base: string, destino: Destino, buscar: Buscar = fetch): Promise<Resultado<TrocaDto>> {
+  if (destino !== 'suporte' && destino !== 'admin') return { ok: false, erro: erroTroca() };
+  const r = await chamar<TrocaDto>(
+    base,
+    '/sessao/area',
+    { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ destino }) },
+    buscar,
+    true,
+  );
+  if (!r.ok) return r;
+  const d = r.dados as Partial<TrocaDto>;
+  if (typeof d.bilhete !== 'string' || typeof d.url !== 'string') return { ok: false, erro: erroTroca() };
+  return { ok: true, dados: { bilhete: d.bilhete, url: d.url } };
+}
+
+/** Resgata o bilhete (público; a origem do pedido decide a área). O bilhete vai só no corpo; formato ruim nem sai da máquina. */
+export function resgatarBilhete(base: string, bilhete: string, buscar: Buscar = fetch): Promise<Resultado<Sessao>> {
+  if (!bilheteValido(bilhete)) return Promise.resolve({ ok: false, erro: erroTroca() });
+  return chamar<Sessao>(
+    base,
+    '/sessao/area/resgate',
+    { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ bilhete }) },
+    buscar,
+    true,
+  );
+}
+
 // ---- Telas 6 e 7 em modo real (PLAN-012, C4) -------------------------------------------------------------------------------
 // Regras desta parte: nenhuma repetição automática (quem repete é a pessoa, de propósito); sem rede ANTES de enviar vira
 // "Não enviado" (nada saiu); pedido que não é leitura e foi rejeitado depois de sair, ou respondido 202/504, vira

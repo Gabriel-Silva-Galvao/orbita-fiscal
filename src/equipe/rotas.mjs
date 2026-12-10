@@ -24,6 +24,7 @@ const SO_ADMIN = Object.freeze(['admin']);
 export const ROTAS_EQUIPE = Object.freeze([
   { padrao: '/equipe', arquivo: './src/equipe/paginas/index.astro', area: 'suporte', papeis: TODOS, menu: { id: 'inicio', rotulo: 'Início', icone: 'solar:home-2-linear' } },
   { padrao: '/equipe/entrar', arquivo: './src/equipe/paginas/entrar.astro', area: null, papeis: TODOS },
+  { padrao: '/equipe/entrar/area', arquivo: './src/equipe/paginas/entrar-area.astro', area: null, papeis: TODOS },
   { padrao: '/equipe/componentes', arquivo: './src/equipe/paginas/componentes.astro', area: null, papeis: TODOS },
   { padrao: '/equipe/chamados', arquivo: './src/equipe/paginas/chamados.astro', area: 'suporte', papeis: TODOS, menu: { id: 'chamados', rotulo: 'Chamados', icone: 'solar:chat-round-dots-linear' } },
   { padrao: '/equipe/clientes', arquivo: './src/equipe/paginas/clientes.astro', area: 'suporte', papeis: TODOS, menu: { id: 'clientes', rotulo: 'Clientes', icone: 'solar:user-id-linear' } },
