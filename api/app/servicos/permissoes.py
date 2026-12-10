@@ -31,7 +31,8 @@ Motivo = Literal["nao", "obrigatorio"]
 
 @dataclass(frozen=True, eq=False)
 class Regra:
-    """Uma ação da matriz: quem pode em cada área, se exige reautenticação recente e se exige motivo (no corpo, D-08)."""
+    """Uma ação da matriz: quem pode em cada área, se exige confirmação (D-15: senha + código do app no corpo da própria ação, sem janela;
+    antes, "reautenticação recente") e se exige motivo (no corpo, D-08)."""
 
     papeis_por_area: Mapping[str, frozenset[str]]
     reauth: bool
@@ -63,7 +64,8 @@ ACOES: Mapping[str, Regra] = MappingProxyType(
         "ver_documento_inteiro": _regra(None, _ADM, True, "obrigatorio"),
         "ver_assinatura_faturas": _regra(_FIN_ADM, _ADM, False, "nao"),
         "chamados_ler_responder": _regra(_TODOS, _ADM, False, "nao"),
-        "encerrar_sessoes_cliente": _regra(_TODOS, _ADM, False, "obrigatorio"),
+        # PLAN-014 C6 (D-15): passou a exigir confirmação (senha + código do app no corpo da própria ação); era sem reauth.
+        "encerrar_sessoes_cliente": _regra(_TODOS, _ADM, True, "obrigatorio"),
         # Reembolso vive no suporte.; no admin. nem o Admin decide (D-01).
         # PLAN-012 Q-01: ler a fila e o detalhe (leitura auditada, sem reauth nem motivo). Só no `suporte.`, mesma regra de área.
         "ver_reembolsos": _regra(_FIN_ADM, None, False, "nao"),

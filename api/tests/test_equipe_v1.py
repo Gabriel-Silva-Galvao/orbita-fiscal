@@ -470,6 +470,11 @@ def rotas_de_teste(equipe_como):
 
     for a in ("inexistente", "decidir_reembolso", "ver_documento_inteiro", "buscar_cliente", "suspender_reativar_apagar"):
         rota(a)
+    # PLAN-014 C6 (D-15): também as demais ações com `reauth=True`, para o teste de falha fechada.
+    from app.servicos import permissoes
+    for a in sorted(a for a, r in permissoes.ACOES.items() if r.reauth):
+        if a not in ("decidir_reembolso", "ver_documento_inteiro", "suspender_reativar_apagar"):
+            rota(a)
 
     @app.get("/equipe/v1/_t/so_admin_area")
     def _a(ator: Ator = Depends(exige_area("admin"))):
@@ -497,7 +502,9 @@ def test_exige_ordem_sessao_area_papel(rotas_de_teste):
     r = f_sup.get("/equipe/v1/_t/decidir_reembolso")  # papel e área certos, mas a regra pede reauth
     assert r.status_code == 403 and r.json()["detail"]["codigo"] == "reautenticar"
     f_sup.banco.executar("UPDATE equipe_sessoes SET reauth_ate = ? WHERE equipe_id = ?", time.time() + 120, f_sup.membro_id)
-    assert f_sup.get("/equipe/v1/_t/decidir_reembolso").status_code == 200
+    # PLAN-014 C6 (D-15): a janela não libera mais; só a rota que confere a confirmação no corpo (`confirmacao_na_rota=True`) passa.
+    r = f_sup.get("/equipe/v1/_t/decidir_reembolso")
+    assert r.status_code == 403 and r.json()["detail"]["codigo"] == "reautenticar"
     s_sup = rotas_de_teste("suporte", "suporte")
     r = s_sup.get("/equipe/v1/_t/decidir_reembolso")  # papel errado
     assert r.status_code == 403 and r.json()["detail"]["codigo"] == "papel"
@@ -516,13 +523,30 @@ def test_exige_reauth_faltando_vencida_e_valida(rotas_de_teste):
     assert r.status_code == 403 and r.json()["detail"]["codigo"] == "reautenticar"
     http.banco.executar("UPDATE equipe_sessoes SET reauth_ate = ?", time.time() - 1)
     assert http.get(rota).status_code == 403
+    # PLAN-014 C6 (D-15): nem a janela válida libera (falha fechada); a confirmação é da rota, no corpo da ação.
     http.banco.executar("UPDATE equipe_sessoes SET reauth_ate = ?", time.time() + 120)
-    assert http.get(rota).status_code == 200
-    # a reauth não libera quem não tem a área: a ordem é área → papel → reauth
+    r = http.get(rota)
+    assert r.status_code == 403 and r.json()["detail"]["codigo"] == "reautenticar"
+    # a janela não libera quem não tem a área: a ordem é área → papel → reauth
     sup = rotas_de_teste("suporte", "suporte")
     sup.banco.executar("UPDATE equipe_sessoes SET reauth_ate = ?", time.time() + 120)
     r = sup.get(rota)
     assert r.status_code == 403 and r.json()["detail"]["codigo"] == "area_recusada"
+
+
+def test_exige_falha_fechada_em_toda_acao_com_reauth_sem_a_rota_declarar_a_confirmacao(rotas_de_teste):
+    """PLAN-014 C6 (D-15): rota que usa `exige(acao)` de uma ação `reauth=True` sem declarar `confirmacao_na_rota=True` nunca libera, nem
+    com a janela `reauth_ate` válida. Protege as ações que ainda não têm rota (PLAN-015 em diante) contra uma rota nova sem confirmação."""
+    from app.servicos import permissoes
+    com_reauth = [a for a, r in permissoes.ACOES.items() if r.reauth]
+    assert com_reauth
+    for acao in com_reauth:
+        regra = permissoes.ACOES[acao]
+        area, papeis = next((ar, p) for ar, p in regra.papeis_por_area.items() if p)
+        http = rotas_de_teste(sorted(papeis)[0], area)
+        http.banco.executar("UPDATE equipe_sessoes SET reauth_ate = ? WHERE equipe_id = ?", time.time() + 120, http.membro_id)
+        r = http.get(f"/equipe/v1/_t/{acao}")
+        assert r.status_code == 403 and r.json()["detail"]["codigo"] == "reautenticar", acao
 
 
 def test_exige_area_recusa_a_outra_area(rotas_de_teste):

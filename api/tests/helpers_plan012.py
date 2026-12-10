@@ -11,8 +11,10 @@ from dataclasses import dataclass, field
 
 from fastapi.testclient import TestClient
 
+from app import auth
 from app.asaas.client import AsaasError
 from app.config import get_settings
+from app.servicos import totp
 from app.db import Banco
 from app.equipe.main import create_equipe_app
 from app.equipe.sessao import COOKIE, criar_sessao
@@ -22,6 +24,11 @@ ORIGEM = {"suporte": S.suporte_url, "admin": S.admin_url}
 P = "/equipe/v1"
 CELULAS = [("suporte", "suporte"), ("financeiro", "suporte"), ("admin", "suporte"), ("admin", "admin"),
            ("suporte", "admin"), ("financeiro", "admin")]
+
+
+SENHA_CONFIRMACAO = "Cavalo-Bateria-Grampo-42"  # fictícia, só dos testes
+_SENHA_HASH: str | None = None  # o scrypt roda uma vez por processo de teste
+ROTAS_COM_CONFIRMACAO = ("/documento", "/sessoes/encerrar", "/decisao")
 
 
 class AsaasFalso:
@@ -133,8 +140,57 @@ class Mundo:
             self._http[chave] = c
         return self._http[chave]
 
+    # ---- PLAN-014 C6 (D-15): confirmação por ação (senha + código do app no corpo da própria ação) ----
+
+    def com_fator(self, http: TestClient) -> None:
+        """Dá ao membro da sessão uma senha e um fator TOTP de verdade (sem isso a confirmação nunca poderia dar certo). Idempotente."""
+        global _SENHA_HASH
+        if _SENHA_HASH is None:
+            _SENHA_HASH = auth.hash_senha(SENHA_CONFIRMACAO)
+        self.banco.executar("UPDATE equipe SET senha_hash = ? WHERE id = ?", _SENHA_HASH, http.membro_id)
+        if not self.banco.um("SELECT 1 AS x FROM equipe_fator WHERE equipe_id = ?", http.membro_id):
+            self.banco.executar("INSERT INTO equipe_fator (equipe_id, versao, sal, ultimo_passo, ativado_em) VALUES (?, 1, ?, 0, ?)",
+                                http.membro_id, totp.novo_sal(), 1.0)
+
+    def codigo(self, http: TestClient, deslocamento: int = 0) -> str:
+        """Código do app do passo `agora + deslocamento` (-1, 0 ou +1 valem na janela). Não mexe em nada no banco."""
+        sal = self.banco.um("SELECT sal FROM equipe_fator WHERE equipe_id = ?", http.membro_id)["sal"]
+        segredo = totp.derivar_segredo(get_settings().equipe_chave_totp, http.membro_id, sal)
+        return totp.hotp(segredo, int(time.time() // totp.PASSO_PADRAO) + deslocamento)
+
+    def liberar_passo(self, http: TestClient) -> None:
+        """Volta o contador do TOTP e apaga as tentativas: os testes que confirmam muitas vezes não esbarram no uso único nem nos limites."""
+        self.banco.executar("UPDATE equipe_fator SET ultimo_passo = ? WHERE equipe_id = ?",
+                            int(time.time() // totp.PASSO_PADRAO) - 3, http.membro_id)
+        self.banco.executar("DELETE FROM equipe_tentativas")
+
+    def confirmacao(self, http: TestClient, *, deslocamento: int = 0, liberar: bool = True, **trocar) -> dict:
+        """O objeto `confirmacao` certo para este membro (`senha`/`codigo` podem ser trocados)."""
+        self.com_fator(http)
+        if liberar:
+            self.liberar_passo(http)
+        c = {"senha": SENHA_CONFIRMACAO, "codigo": self.codigo(http, deslocamento)}
+        c.update(trocar)
+        return c
+
     def reautenticar(self, http: TestClient) -> None:
-        self.banco.executar("UPDATE equipe_sessoes SET reauth_ate = ? WHERE equipe_id = ?", time.time() + 240, http.membro_id)
+        """Faz esta sessão passar a mandar `confirmacao` certa em toda ação que a pede (documento, encerrar sessões, decisão), sem que o
+        teste a escreva: o POST dessas rotas, sem `confirmacao` no corpo, ganha uma nova (passo liberado) antes de sair. Quem quer controlar a
+        confirmação (ou provar a ausência dela) manda `confirmacao` no corpo ou não chama este método. A janela antiga (`reauth_ate`) não existe mais."""
+        self.com_fator(http)
+        if getattr(http, "_confirma_sozinho", False):
+            return
+        http._confirma_sozinho = True
+        original = http.request
+
+        def pedir(metodo, url, *a, **k):
+            corpo = k.get("json")
+            if (str(metodo).upper() == "POST" and isinstance(corpo, dict) and "confirmacao" not in corpo
+                    and str(url).split("?", 1)[0].endswith(ROTAS_COM_CONFIRMACAO)):
+                k["json"] = {**corpo, "confirmacao": self.confirmacao(http)}
+            return original(metodo, url, *a, **k)
+
+        http.request = pedir
 
     def auditoria(self, acao: str | None = None, equipe_id: str | None = None) -> list[dict]:
         sql, args = "SELECT * FROM auditoria WHERE 1=1", []

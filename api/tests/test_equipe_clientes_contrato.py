@@ -545,7 +545,9 @@ def test_busca_resposta_so_tem_id_e_nome_do_cliente(m, ana):
 
 
 def test_encerrar_devolve_so_um_inteiro_nao_negativo(m, ana):
-    r = m.http("suporte", "suporte").post(f"{P}/clientes/{ana['id']}/sessoes/encerrar", json={"motivo": "motivo valido"})
+    h = m.http("suporte", "suporte")
+    m.reautenticar(h)  # PLAN-014 C6 (D-15): encerrar sessões passou a pedir confirmação (o helper a manda no corpo)
+    r = h.post(f"{P}/clientes/{ana['id']}/sessoes/encerrar", json={"motivo": "motivo valido"})
     assert r.json() == {"encerradas": 2} and type(r.json()["encerradas"]) is int
 
 
@@ -576,6 +578,7 @@ def test_ficha_sessao_e_dados_de_cada_cliente_nao_se_misturam(m, ana):
 @pytest.mark.parametrize("chave", ["", "nao-e-uuid", "00000000-0000-4000-8000-000000000000"])
 def test_encerrar_e_busca_ignoram_idempotency_key_sem_422(m, ana, chave):
     h = m.http("suporte", "suporte")
+    m.reautenticar(h)  # PLAN-014 C6 (D-15)
     assert h.post(f"{P}/clientes/busca", json={"termo": ana["email"]}, headers={"Idempotency-Key": chave}).status_code == 200
     r = h.post(f"{P}/clientes/{ana['id']}/sessoes/encerrar", json={"motivo": "motivo valido"}, headers={"Idempotency-Key": chave})
     assert r.status_code == 200
@@ -583,6 +586,7 @@ def test_encerrar_e_busca_ignoram_idempotency_key_sem_422(m, ana, chave):
 
 def test_replay_da_mesma_requisicao_e_idempotente_no_efeito_e_audita_cada_execucao(m, ana):
     h = m.http("suporte", "suporte")
+    m.reautenticar(h)  # PLAN-014 C6 (D-15): cada repetição manda a sua confirmação (código novo)
     rs = [h.post(f"{P}/clientes/{ana['id']}/sessoes/encerrar", json={"motivo": "motivo valido"}) for _ in range(3)]
     assert [r.json()["encerradas"] for r in rs] == [2, 0, 0]
     assert m.banco.um("SELECT COUNT(*) AS n FROM sessoes WHERE usuario_id = ?", ana["id"])["n"] == 0
@@ -592,6 +596,7 @@ def test_replay_da_mesma_requisicao_e_idempotente_no_efeito_e_audita_cada_execuc
 
 def test_encerrar_so_derruba_sessoes_do_cliente_e_nunca_a_da_propria_equipe(m, ana):
     h = m.http("suporte", "suporte")
+    m.reautenticar(h)  # PLAN-014 C6 (D-15)
     h.post(f"{P}/clientes/{ana['id']}/sessoes/encerrar", json={"motivo": "motivo valido"})
     assert m.banco.um("SELECT COUNT(*) AS n FROM equipe_sessoes WHERE equipe_id = ?", h.membro_id)["n"] == 1
     assert h.get(f"{P}/clientes/{ana['id']}").status_code == 200

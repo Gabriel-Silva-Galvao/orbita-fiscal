@@ -310,8 +310,10 @@ def test_sem_origem_leva_403(m, fin, ped):
 
 
 def test_reautenticacao_vencida_leva_403_reautenticar(m, fin, ped):
-    m.banco.executar("UPDATE equipe_sessoes SET reauth_ate = ? WHERE equipe_id = ?", time.time() - 1, fin.membro_id)
-    r = decidir(fin, ped["id"], APROVAR)
+    # PLAN-014 C6 (D-15): a janela não existe mais; sem `confirmacao` no corpo (cliente sem a confirmação automática do helper) é 403 `reautenticar`.
+    sem = m.http("financeiro", "suporte", novo=True)
+    m.banco.executar("UPDATE equipe_sessoes SET reauth_ate = ? WHERE equipe_id = ?", time.time() - 1, sem.membro_id)
+    r = decidir(sem, ped["id"], APROVAR)
     assert r.status_code == 403 and r.json()["detail"]["codigo"] == "reautenticar" and m.asaas.chamadas == 0
 
 

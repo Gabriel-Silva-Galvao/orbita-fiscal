@@ -15,8 +15,10 @@ from app.servicos import negativas
 from app.servicos.base import Ator
 
 
-def exige_auditado(acao: str, alvo: str = "cliente_id") -> Callable[..., Ator]:
-    base = exige(acao)
+def exige_auditado(acao: str, alvo: str = "cliente_id", *, confirmacao_na_rota: bool = False) -> Callable[..., Ator]:
+    # PLAN-014 C6 (D-15): `confirmacao_na_rota=True` só nas rotas que chamam `confirmar_na_rota` (senha + código no corpo); sem isso, ação com
+    # `Regra.reauth` é sempre 403 `reautenticar` (falha fechada).
+    base = exige(acao, confirmacao_na_rota=confirmacao_na_rota)
 
     def dep(req: Request, s: dict = Depends(sessao_da_area)) -> Ator:
         try:

@@ -65,6 +65,32 @@
         "corpo": {
           "additionalProperties": false,
           "properties": {
+            "confirmacao": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "description": "PLAN-014 C6 (D-15): senha e código do app, no corpo da própria ação. O `codigo` NÃO tem `pattern` de propósito: formato errado é\no mesmo 403 `confirmacao_recusada` de código errado (e conta no orçamento do fator, SEC-047), não um 422 que não gasta tentativa.",
+                  "properties": {
+                    "codigo": {
+                      "maxLength": 32,
+                      "type": "string"
+                    },
+                    "senha": {
+                      "maxLength": 128,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "senha",
+                    "codigo"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "motivo": {
               "maxLength": 2000,
               "type": "string"
@@ -86,6 +112,32 @@
         "corpo": {
           "additionalProperties": false,
           "properties": {
+            "confirmacao": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "description": "PLAN-014 C6 (D-15): senha e código do app, no corpo da própria ação. O `codigo` NÃO tem `pattern` de propósito: formato errado é\no mesmo 403 `confirmacao_recusada` de código errado (e conta no orçamento do fator, SEC-047), não um 422 que não gasta tentativa.",
+                  "properties": {
+                    "codigo": {
+                      "maxLength": 32,
+                      "type": "string"
+                    },
+                    "senha": {
+                      "maxLength": 128,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "senha",
+                    "codigo"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "motivo": {
               "maxLength": 2000,
               "type": "string"
@@ -139,6 +191,32 @@
                 "recusar"
               ],
               "type": "string"
+            },
+            "confirmacao": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "description": "PLAN-014 C6 (D-15): senha e código do app, no corpo da própria ação. O `codigo` NÃO tem `pattern` de propósito: formato errado é\no mesmo 403 `confirmacao_recusada` de código errado (e conta no orçamento do fator, SEC-047), não um 422 que não gasta tentativa.",
+                  "properties": {
+                    "codigo": {
+                      "maxLength": 32,
+                      "type": "string"
+                    },
+                    "senha": {
+                      "maxLength": 128,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "senha",
+                    "codigo"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "motivo": {
               "maxLength": 2000,

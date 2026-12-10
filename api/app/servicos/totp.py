@@ -98,6 +98,22 @@ def verificar(segredo: bytes, codigo: str, agora: float, ultimo_passo: int, jane
     return achado
 
 
+def passo_ja_gasto(segredo: bytes, codigo: str, agora: float, ultimo_passo: int, janela: int = 1) -> bool:
+    """PLAN-014 C6 (Q-04): True se o código bate com um passo da janela que JÁ foi gasto (passo <= `ultimo_passo`), isto é, é o código que
+    `verificar` recusa por reuso ou atraso. Mesmo trabalho de `verificar` (percorre todos os passos). Só serve para a mensagem "este código já
+    foi usado" depois de a senha ser conferida: nunca autoriza nada."""
+    if not isinstance(codigo, str) or not _RE_CODIGO.fullmatch(codigo):
+        return False
+    atual = int(agora // PASSO_PADRAO)
+    gasto = False
+    for passo in range(atual - janela, atual + janela + 1):
+        if passo < 0:
+            continue
+        if hmac.compare_digest(hotp(segredo, passo), codigo) and passo <= ultimo_passo:
+            gasto = True
+    return gasto
+
+
 def registrar_passo(con: sqlite3.Connection, equipe_id: str, passo: int) -> bool:
     """Grava o passo se for maior que o último. `con` deve estar numa transação (BEGIN já feito)."""
     if not con.in_transaction:

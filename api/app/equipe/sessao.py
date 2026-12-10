@@ -8,10 +8,11 @@
 - Sessão cai com 30 minutos sem uso ou 8 horas depois de criada; conta removida perde a sessão. `ultimo_uso` só é regravado
   depois de 60 s (RNF-02): a ociosidade vale pelo valor gravado, então a sessão pode cair até 60 s antes de "30 min do
   último pedido", nunca depois.
-- `exige(acao)` é a dependência das rotas: sessão da área → área permitida → papel → reautenticação (se a regra pedir). Nega
-  por padrão (ação desconhecida = 403) e devolve um `Ator` com `area`. `exige_area(*areas)` só confere a área.
+- `exige(acao)` é a dependência das rotas: sessão da área → área permitida → papel. Nega por padrão (ação desconhecida = 403) e
+  devolve um `Ator` com `area`. `exige_area(*areas)` só confere a área.
 - O motivo das ações NÃO vem mais por cabeçalho (D-08): vai no corpo, nas fases seguintes.
-- `exige_reautenticacao` protege as ações sensíveis (5 minutos depois de digitar senha e código de novo).
+- PLAN-014 C6 (D-15): não há mais janela de reautenticação. Ação com `Regra.reauth` leva `confirmacao` (senha + código) no corpo e a ROTA a
+  confere (`servicos/confirmacao_equipe.py`). `exige_reautenticacao` e `reauth_ate` ficam só por compatibilidade e nenhuma rota os usa.
 
 O login, a reautenticação e o logout (criação e troca da sessão) ficam em `servicos/identidade_equipe.py`.
 """
@@ -113,10 +114,12 @@ def _reauth_vigente(s: dict) -> bool:
     return bool(s.get("reauth_ate")) and s["reauth_ate"] >= _relogio()
 
 
-def exige(acao: str) -> Callable[..., Ator]:
+def exige(acao: str, *, confirmacao_na_rota: bool = False) -> Callable[..., Ator]:
     """Dependência única das rotas da equipe. Ordem: sessão da área (401) → área permitida para a ação (403 `area_recusada`)
-    → papel (403 `papel`) → reautenticação, se a regra pedir (403 `reautenticar`). Ação fora da matriz: 403 `sem_permissao`
-    (nega por padrão). Devolve o `Ator` com `area`; a sessão fica em `req.state.sessao_equipe`."""
+    → papel (403 `papel`) → ação com `Regra.reauth`: só passa se a rota declarar `confirmacao_na_rota=True` (ela confere senha + código no
+    corpo, D-15); sem a declaração, 403 `reautenticar` SEMPRE (falha fechada: rota nova que esqueça a confirmação não libera nada, e a janela
+    `reauth_ate` não libera nada). Ação fora da matriz: 403 `sem_permissao` (nega por padrão). Devolve o `Ator` com `area`; a sessão fica
+    em `req.state.sessao_equipe`."""
 
     def dep(s: dict = Depends(sessao_da_area)) -> Ator:
         regra = permissoes.ACOES.get(acao) if isinstance(acao, str) else None
@@ -128,7 +131,10 @@ def exige(acao: str) -> Callable[..., Ator]:
         if not permissoes.pode(s["papel"], s["area"], acao):
             raise _negar(403, "papel", "A administração é só para o papel Admin." if s["area"] == "admin"
                          else "Seu papel não permite esta ação.")
-        if regra.reauth and not _reauth_vigente(s):
+        # PLAN-014 C6 (D-15): `reauth_ate` não libera nada. A confirmação vem no corpo da própria ação e é conferida pela ROTA
+        # (`confirmar_na_rota` -> `servicos/confirmacao_equipe.py`: sem ela 403 `reautenticar`; errada 403 `confirmacao_recusada`). Só a rota que
+        # declara `confirmacao_na_rota=True` passa daqui; qualquer outra rota com ação `reauth=True` é recusada (falha fechada).
+        if regra.reauth and not confirmacao_na_rota:
             raise _negar(403, "reautenticar", "Confirme sua senha e o código do app para continuar.")
         return _ator(s)
 

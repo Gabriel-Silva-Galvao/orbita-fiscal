@@ -67,7 +67,7 @@ REGRAS_ESPERADAS: dict[str, tuple[bool, str]] = {
     "ver_documento_inteiro": (True, "obrigatorio"),
     "ver_assinatura_faturas": (False, "nao"),
     "chamados_ler_responder": (False, "nao"),
-    "encerrar_sessoes_cliente": (False, "obrigatorio"),
+    "encerrar_sessoes_cliente": (True, "obrigatorio"),
     "ver_reembolsos": (False, "nao"),
     "decidir_reembolso": (True, "obrigatorio"),
     "suspender_reativar_apagar": (True, "obrigatorio"),

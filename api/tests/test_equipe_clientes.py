@@ -241,10 +241,10 @@ def test_historico_acao_desconhecida_vira_texto_generico(m, ana):
 
 
 @pytest.mark.parametrize("papel,area,esperado", [
-    ("suporte", "suporte", [{"id": "encerrar_sessoes_cliente", "reauth": False, "motivo": True}]),
-    ("financeiro", "suporte", [{"id": "encerrar_sessoes_cliente", "reauth": False, "motivo": True}]),
-    ("admin", "suporte", [{"id": "encerrar_sessoes_cliente", "reauth": False, "motivo": True}]),
-    ("admin", "admin", [{"id": "encerrar_sessoes_cliente", "reauth": False, "motivo": True},
+    ("suporte", "suporte", [{"id": "encerrar_sessoes_cliente", "reauth": True, "motivo": True}]),
+    ("financeiro", "suporte", [{"id": "encerrar_sessoes_cliente", "reauth": True, "motivo": True}]),
+    ("admin", "suporte", [{"id": "encerrar_sessoes_cliente", "reauth": True, "motivo": True}]),
+    ("admin", "admin", [{"id": "encerrar_sessoes_cliente", "reauth": True, "motivo": True},
                         {"id": "ver_documento_inteiro", "reauth": True, "motivo": True},
                         {"id": "suspender_reativar_apagar", "reauth": True, "motivo": True}]),
 ])
@@ -419,6 +419,7 @@ def encerrar(http, cid, motivo="Cliente perdeu o celular"):
 
 def test_encerrar_sessoes_conta_idempotencia_auditoria_historico_e_email(m, ana):
     h = m.http("suporte", "suporte")
+    m.reautenticar(h)  # PLAN-014 C6 (D-15): encerrar sessões passou a pedir confirmação (o helper a manda no corpo)
     r = encerrar(h, ana["id"])
     assert r.status_code == 200 and r.json() == {"encerradas": 2}
     assert m.banco.um("SELECT COUNT(*) AS n FROM sessoes WHERE usuario_id = ?", ana["id"])["n"] == 0
@@ -434,7 +435,9 @@ def test_encerrar_sessoes_conta_idempotencia_auditoria_historico_e_email(m, ana)
 
 @pytest.mark.parametrize("motivo", ["", "ab", "x" * 301])
 def test_encerrar_motivo_invalido_nao_mexe_em_nada(m, ana, motivo):
-    r = encerrar(m.http("suporte", "suporte"), ana["id"], motivo)
+    h = m.http("suporte", "suporte")
+    m.reautenticar(h)  # PLAN-014 C6 (D-15): com confirmação no corpo; o motivo inválido ainda leva 422 antes de gastar o código
+    r = encerrar(h, ana["id"], motivo)
     assert r.status_code == 422
     assert m.banco.um("SELECT COUNT(*) AS n FROM sessoes WHERE usuario_id = ?", ana["id"])["n"] == 3 and m.auditoria() == []
 
@@ -442,6 +445,7 @@ def test_encerrar_motivo_invalido_nao_mexe_em_nada(m, ana, motivo):
 def test_encerrar_inexistente_404_e_so_a_conta_alvo(m, ana):
     outra = semear_cliente(m, "bia", nome="Bia")
     h = m.http("suporte", "suporte")
+    m.reautenticar(h)  # PLAN-014 C6 (D-15)
     assert encerrar(h, "00000000-0000-4000-8000-000000000000").status_code == 404
     encerrar(h, ana["id"])
     assert m.banco.um("SELECT COUNT(*) AS n FROM sessoes WHERE usuario_id = ?", outra["id"])["n"] == 3
@@ -452,6 +456,7 @@ def test_encerrar_falha_da_auditoria_desfaz_a_exclusao(m, ana, monkeypatch):
         raise RuntimeError("auditoria fora")
     monkeypatch.setattr(clientes_equipe, "auditar_em", quebra)
     h = m.http("suporte", "suporte", quieto=True)
+    m.reautenticar(h)  # PLAN-014 C6 (D-15)
     assert encerrar(h, ana["id"]).status_code == 500
     assert m.banco.um("SELECT COUNT(*) AS n FROM sessoes WHERE usuario_id = ?", ana["id"])["n"] == 3
     assert m.banco.todos("SELECT 1 FROM emails_saida") == []
@@ -523,7 +528,7 @@ ESPERADO["ficha"] = ESPERADO["encerrar"] = ESPERADO["busca"]
 @pytest.mark.parametrize("papel,area", CELULAS)
 def test_matriz_status_exato_por_rota_papel_e_area(m, ana, rota, papel, area):
     h = m.http(papel, area)
-    if rota == "documento":
+    if rota in ("documento", "encerrar"):  # PLAN-014 C6 (D-15): encerrar sessões também pede confirmação
         m.reautenticar(h)
     r = _chama(m, rota, h, ana)
     esperado = ESPERADO[rota][(papel, area)]

@@ -12,7 +12,7 @@ import pytest
 
 from app.asaas.client import AsaasError
 from app.db import Banco, transacao
-from app.servicos import assinaturas, registro
+from app.servicos import assinaturas, identidade_equipe, registro
 
 from .helpers_plan012 import DOCUMENTO_CHAVE, novo_mundo, semear_cliente, semear_pedido
 from .test_corridas_plan013 import AsaasPorAssinatura
@@ -113,4 +113,110 @@ def test_d16_duas_conferencias_da_cadeia_ao_mesmo_tempo_uma_roda_e_a_outra_leva_
     assert resultado["situacao"] == "integra" and resultado["linhasConferidas"] == 6, resultado  # só as 6 do instante em que A começou
     assert len(m.auditoria("conferiu_cadeia")) == 1 and m.banco.um("SELECT COUNT(*) AS n FROM equipe_uso")["n"] == 1  # B não gastou limite
     assert not auditoria_equipe._trava_da_conferencia.locked()
+    assert registro.conferir_auditoria(m.banco) is None
+
+
+# ------------------------------------------------------------------------------------------------ C6 (D-15): confirmação por ação
+
+def _dois_clientes(m, http):
+    """Dois clientes HTTP da MESMA sessão (como duas abas), para pedidos simultâneos de verdade."""
+    from fastapi.testclient import TestClient
+
+    return http, TestClient(m.app, headers=dict(http.headers))
+
+
+def _linhas_provisorias(m) -> int:
+    return m.banco.um("SELECT COUNT(*) AS n FROM equipe_tentativas WHERE chave_hash = ?", identidade_equipe._CHAVE_PROVISORIA)["n"]
+
+
+@pytest.mark.parametrize("rodada", [1, 2, 3])
+def test_d15_c_duas_acoes_diferentes_com_o_mesmo_codigo_ao_mesmo_tempo_so_uma_passa(tmp_path, rodada):
+    """A mesma pessoa pede 'mostrar documento' e 'encerrar sessões' ao mesmo tempo com a MESMA confirmação: o passo TOTP é de uso único e
+    atômico, então exatamente uma ação sai 200; a outra, 409 `codigo_repetido` (ou 403); nenhuma ação dupla, nenhum 500."""
+    m = novo_mundo(tmp_path)
+    cli = semear_cliente(m, "ana", email="ana@exemplo.com.br")
+    adm = m.http("admin", "admin")
+    a, b = _dois_clientes(m, adm)
+    c = m.confirmacao(adm)
+    barreira = threading.Barrier(2, timeout=30)
+
+    def faz(http, rota):
+        barreira.wait()
+        try:
+            return http.post(f"/equipe/v1/clientes/{cli['id']}/{rota}", json={"motivo": "Conferência de rotina", "confirmacao": c}).status_code
+        except BaseException as e:  # noqa: BLE001
+            return f"{type(e).__name__}: {e}"
+
+    with ThreadPoolExecutor(2) as ex:
+        fa, fb = ex.submit(faz, a, "documento"), ex.submit(faz, b, "sessoes/encerrar")
+        ra, rb = fa.result(), fb.result()
+    assert [ra, rb].count(200) == 1 and {ra, rb} - {200} <= {403, 409}, (ra, rb)
+    feitas = len(m.auditoria("ver_documento_inteiro")) + len(m.auditoria("equipe_encerrou_sessoes"))
+    assert feitas == 1, (ra, rb, feitas)
+    assert _linhas_provisorias(m) == 0
+    assert registro.conferir_auditoria(m.banco) is None
+
+
+@pytest.mark.parametrize("rodada", [1, 2, 3])
+def test_d15_c_confirmar_em_dois_bancos_com_o_mesmo_codigo_so_uma_consome(tmp_path, rodada):
+    """O mesmo pedido de confirmação em dois `Banco` do MESMO arquivo (dois processos da API): `registrar_passo` é um UPDATE atômico."""
+    from app.servicos import confirmacao_equipe
+    from app.servicos.base import ErroDeNegocio
+
+    m = novo_mundo(tmp_path)
+    fin = m.http("financeiro", "suporte")
+    c = m.confirmacao(fin)
+    outro = Banco(str(tmp_path / "clientes.db"))
+    barreira = threading.Barrier(2, timeout=30)
+
+    def confirma(banco, ip):
+        barreira.wait()
+        try:
+            confirmacao_equipe.confirmar(banco, token=fin.token, senha=c["senha"], codigo=c["codigo"], ip=ip, aparelho=None)
+            return "ok"
+        except ErroDeNegocio as e:
+            return (e.status, e.codigo)
+        except BaseException as e:  # noqa: BLE001 - `database is locked` etc.
+            return f"{type(e).__name__}: {e}"
+
+    with ThreadPoolExecutor(2) as ex:
+        f1, f2 = ex.submit(confirma, m.banco, "10.1.1.1"), ex.submit(confirma, outro, "10.2.2.2")
+        r1, r2 = f1.result(), f2.result()
+    assert [r1, r2].count("ok") == 1, (r1, r2)
+    assert [r for r in (r1, r2) if r != "ok"][0] in ((409, "codigo_repetido"), (403, "confirmacao_recusada")), (r1, r2)
+    assert _linhas_provisorias(m) == 0  # SEC-048: a linha provisória de cada pedido foi fechada
+
+
+@pytest.mark.parametrize("rodada", [1, 2, 3])
+def test_d15_c_duas_decisoes_no_mesmo_pedido_com_codigos_de_passos_diferentes_estornam_uma_vez_so(tmp_path, rodada):
+    """Regressão do C6 do PLAN-012 com a confirmação por ação: duas abas decidem o MESMO pedido (aprovar), chaves e códigos de passos
+    diferentes, ao mesmo tempo: um estorno só, nenhum 500."""
+    import uuid
+
+    m = novo_mundo(tmp_path)
+    m.asaas.pagas(1)
+    m.asaas.pausa_estorno = 0.05
+    cli = semear_cliente(m, "ana", email="ana@exemplo.com.br")
+    m.banco.executar("UPDATE assinaturas SET status_acesso = ?, primeira_paga_em = '2026-12-05' WHERE usuario_id = ?", assinaturas.EM_ANALISE, cli["id"])
+    pid = semear_pedido(m, cli, pedido_em=f"{date.today().isoformat()} 09:00:00", prazo=date.today().isoformat())
+    fin = m.http("financeiro", "suporte")
+    a, b = _dois_clientes(m, fin)
+    c0 = m.confirmacao(fin)
+    c1 = m.confirmacao(fin, deslocamento=1, liberar=False)
+    barreira = threading.Barrier(2, timeout=30)
+
+    def decide(http, c):
+        barreira.wait()
+        try:
+            return http.post(f"/equipe/v1/reembolsos/{pid}/decisao", json={"acao": "aprovar", "motivo": "Pagamento conferido no Asaas", "confirmacao": c},
+                             headers={"Idempotency-Key": str(uuid.uuid4())}).status_code
+        except BaseException as e:  # noqa: BLE001
+            return f"{type(e).__name__}: {e}"
+
+    with ThreadPoolExecutor(2) as ex:
+        fa, fb = ex.submit(decide, a, c0), ex.submit(decide, b, c1)
+        ra, rb = fa.result(), fb.result()
+    assert 200 in (ra, rb) and {ra, rb} <= {200, 403, 409}, (ra, rb)
+    assert len(m.asaas.estornos) == 1 and len(m.asaas.tentativas_estorno) == 1, (m.asaas.tentativas_estorno, ra, rb)
+    assert len(m.auditoria("reembolso_aprovado")) == 1
     assert registro.conferir_auditoria(m.banco) is None
