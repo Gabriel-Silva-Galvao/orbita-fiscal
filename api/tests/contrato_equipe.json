@@ -300,6 +300,52 @@
         ]
       }
     },
+    "/equipe/v1/sessao/area": {
+      "POST": {
+        "corpo": {
+          "additionalProperties": false,
+          "properties": {
+            "destino": {
+              "enum": [
+                "suporte",
+                "admin"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "destino"
+          ],
+          "type": "object"
+        },
+        "respostas": [
+          "200",
+          "422"
+        ]
+      }
+    },
+    "/equipe/v1/sessao/area/resgate": {
+      "POST": {
+        "corpo": {
+          "additionalProperties": false,
+          "properties": {
+            "bilhete": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "bilhete"
+          ],
+          "type": "object"
+        },
+        "respostas": [
+          "200",
+          "422"
+        ]
+      }
+    },
     "/equipe/v1/sessao/reautenticar": {
       "POST": {
         "corpo": {
@@ -338,7 +384,8 @@
   "rotas_publicas": [
     "DELETE /equipe/v1/sessao",
     "GET /saude",
-    "POST /equipe/v1/sessao"
+    "POST /equipe/v1/sessao",
+    "POST /equipe/v1/sessao/area/resgate"
   ],
   "versao": 1
 }

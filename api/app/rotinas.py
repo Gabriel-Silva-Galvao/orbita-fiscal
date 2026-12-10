@@ -57,6 +57,7 @@ def limpeza(banco: Banco, agora: float) -> dict:
         "demos": demo.limpar_demos(banco, agora),  # ARES-QA-040: Demo de conta excluída, guarda de 24 meses
         "equipe_login": limpar_login_equipe(banco, agora),  # PLAN-010 (DN-12)
         "equipe_uso": limites.limpar(banco, agora),  # PLAN-012 (Q-05): guarda de 2 dias
+        "equipe_trocas_area": banco.executar("DELETE FROM equipe_trocas_area WHERE criado_em < ?", agora - 86400),  # PLAN-014 C8 (D-12): bilhetes com mais de 1 dia
         "equipe_idempotencia": banco.executar("DELETE FROM equipe_idempotencia WHERE criada_em < ?", agora - IDEMPOTENCIA_GUARDA_DIAS * 86400),  # PLAN-012 C6
     }
     return feito

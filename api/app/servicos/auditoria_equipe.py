@@ -40,6 +40,7 @@ PESSOAS_MAX = 500
 ROTULOS_AUDITORIA: dict[str, str] = {
     "entrou": "Entrou na área da equipe",
     "saiu": "Saiu da área da equipe",
+    "trocou_area": "Abriu a outra área da equipe",
     "reautenticou": "Confirmou a senha e o código de novo",
     "usou_recuperacao": "Entrou com um código de recuperação",
     "bloqueou_conta": "Conta da equipe bloqueada por tentativas",

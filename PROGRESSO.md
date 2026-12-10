@@ -602,7 +602,20 @@ Aprovado pelo dono (`aprovo PLAN-014`), execução ARES-2026-005, com as recomen
   `audit/evidence/api-tests/plan014/20261209-235350-d15tela-test-site.txt` (588), `…-235351-d15tela-test-equipe.txt` (121),
   `…-235416-d15tela-test-equipe-real.txt` (26), `…-235436-d15tela-build.txt`, `…-235441-d15tela-test-servidor.txt` (48),
   `…-235443-c7-assertivas.txt`.
-- [ ] **C8**, **C9** + P5: D-12 (um login para as duas áreas).
+- [x] **C7 (`7d6b407`)** commitado.
+- [x] **C8** (D-12, só a API): migração 14 (`login_id` nas sessões e tabela `equipe_trocas_area`, com volta `--reverter-ate 13` em
+  `docs/admin.md` §10.2); `POST /equipe/v1/sessao/area` (ação nova `trocar_area`) devolve um bilhete de uso único (32 bytes, só hash,
+  60 s, preso à área de destino, à rede, ao `login_id` vivo; destino `admin` só Admin e `ADMIN_IPS`; 10 em 15 min por pessoa) e a URL
+  `/equipe/entrar/area#b=…`; `POST /equipe/v1/sessao/area/resgate` (público: quem autentica é o bilhete) cria a sessão da área de
+  destino com `criada_em` herdado, audita `trocou_area` e responde 403 `troca_recusada` com texto único em toda falha; limite por IP no
+  resgate (20 falhas em 15 min, só falhas, antes de tocar o bilhete; pedido do orquestrador na revisão, o §6 previa 429). "Sair"
+  derruba as sessões do mesmo login (Q-06). Listas exatas que cresceram por necessidade: rotas públicas (`ROTAS_PUBLICAS` e os testes
+  que a fixam) ganharam o resgate, com teste que trava que só ele entrou; rotas da matriz 15 → 17; pins de migração 13 → 14. Testes
+  `api/tests/test_equipe_troca_area_d12.py` (49) e a corrida D12-C (6 resgates ao mesmo tempo, 3 rodadas: exatamente 1 sessão). EVID:
+  vermelhos antes `audit/evidence/pytest/20261210-000542-plan014-d12api-antes`, `…-000608-plan014-d12api-corridas-antes` e
+  `…-003603-plan014-d12api-ip-antes`; suíte **2708** (2706 + os 2 pulados conhecidos) em `…/20261210-003707-plan014-d12api-suite3`;
+  corridas **87** em `…/20261210-004518-plan014-d12api-corridas2`; assertivas `audit/evidence/api-tests/plan014/20261210-004756-c8-assertivas.txt`.
+- [ ] **C9** + P5: D-12 nas telas (escolha de área, página de resgate, "Trocar de área", "Sair").
 - [ ] **C10**: documentação de fechamento; depois TV, SAST, DEP, teste de invasão, REVIEW-023 3× e revisão final.
 
 ## Onde está cada coisa

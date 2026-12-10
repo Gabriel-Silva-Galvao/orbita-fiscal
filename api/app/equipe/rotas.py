@@ -8,6 +8,8 @@ O IP vem da conexão (`ip_do_cliente`; `X-Forwarded-For` não é lido, SEC-030).
 """
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import Depends, FastAPI, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -56,6 +58,21 @@ class EntradaReautenticacao(BaseModel):
     texto_utf8 = field_validator("senha")(_utf8)
 
 
+class EntradaTrocaDeArea(BaseModel):
+    # PLAN-014 C8 (D-12): só o destino. QUEM pode ir para o `admin` e a área de origem o servidor decide (sessão e banco), nunca o corpo.
+    model_config = ConfigDict(extra="forbid")
+
+    destino: Literal["suporte", "admin"]
+
+
+class EntradaResgate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    bilhete: str = Field(min_length=1, max_length=64)
+
+    texto_utf8 = field_validator("bilhete")(_utf8)
+
+
 def _definir_cookie(resp: Response, area: str, token: str) -> None:
     resp.set_cookie(COOKIE[area], token, httponly=True, secure=True, samesite="strict", path="/")  # sem domain, sem max_age
 
@@ -95,6 +112,24 @@ def instalar_rotas(app: FastAPI) -> None:
         resp = Response(status_code=204)
         _expirar_cookie(resp, area)
         return resp
+
+    @r.post(P + "/sessao/area")
+    def pedir_troca_de_area(req: Request, corpo: EntradaTrocaDeArea, ator: Ator = Depends(exige("trocar_area"))):
+        """PLAN-014 C8 (D-12): pede o bilhete de uso único (60 s) para abrir a OUTRA área com o mesmo login. A área de origem é a da
+        SESSÃO; o servidor confere papel (relido) e `ADMIN_IPS` para o `admin`. O bilhete só volta aqui, em claro, uma vez."""
+        return identidade_equipe.pedir_troca(req.app.state.banco, req.state.sessao_equipe, corpo.destino, ip_do_cliente(req))
+
+    @r.post(P + "/sessao/area/resgate")
+    def resgatar_troca_de_area(req: Request, corpo: EntradaResgate, resp: Response):
+        """PLAN-014 C8 (D-12): PÚBLICA por desenho (a área de destino ainda não tem cookie): quem autentica é o bilhete no corpo. A área é a do
+        `Origin` e tem de ser a do bilhete. Resposta como a do login, com o cookie `__Host-` da área aberta; toda falha é 403 `troca_recusada`."""
+        area = area_do_pedido(req)
+        res = identidade_equipe.resgatar(
+            req.app.state.banco, bilhete=corpo.bilhete, area=area, ip=ip_do_cliente(req), aparelho=aparelho(req.headers.get("user-agent", "")),
+        )
+        _definir_cookie(resp, res.area, res.token)
+        return {"id": res.equipe_id, "nome": res.nome, "papel": res.papel, "area": res.area,
+                "expira_em": res.expira_em, "ociosa_ate": res.ociosa_ate}
 
     @r.post(P + "/sessao/reautenticar")
     def reautenticar(req: Request, corpo: EntradaReautenticacao, resp: Response, ator: Ator = Depends(exige("reautenticar"))):

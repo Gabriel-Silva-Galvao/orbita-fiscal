@@ -141,7 +141,7 @@ def app_equipe(v1):
 def test_toda_rota_e_metodo_sem_sessao_publica_ou_401(app_equipe, area):
     http = TestClient(app_equipe)
     rotas = rotas_do_app(app_equipe)
-    assert len(rotas) == 15  # 5 do PLAN-010 + 4 de Clientes (PLAN-012 C3) + 2 de leitura de Reembolsos (PLAN-012 C5) + 1 de decisão (PLAN-012 C6) + 3 de Auditoria (PLAN-014 C4)
+    assert len(rotas) == 17  # 5 do PLAN-010 + 4 de Clientes (PLAN-012 C3) + 2 de leitura de Reembolsos (PLAN-012 C5) + 1 de decisão (PLAN-012 C6) + 3 de Auditoria (PLAN-014 C4) + 2 da troca de área (PLAN-014 C8)
     for metodo, caminho in rotas:
         r = visto(http.request(metodo, caminho, headers={"Origin": ORIGEM[area]}, **({"json": {}} if metodo == "POST" else {})))
         if f"{metodo} {caminho}" in ROTAS_PUBLICAS:
@@ -383,11 +383,11 @@ def test_snapshot_cobre_as_rotas_do_plano_e_so_elas(app_equipe):
     assert sorted(atual["paths"]) == [
         "/equipe/v1/auditoria", "/equipe/v1/auditoria/cadeia", "/equipe/v1/auditoria/opcoes", "/equipe/v1/clientes/busca", "/equipe/v1/clientes/{cliente_id}", "/equipe/v1/clientes/{cliente_id}/documento",
         "/equipe/v1/clientes/{cliente_id}/sessoes/encerrar", "/equipe/v1/eu", "/equipe/v1/reembolsos", "/equipe/v1/reembolsos/{pedido_id}",
-        "/equipe/v1/reembolsos/{pedido_id}/decisao", "/equipe/v1/sessao", "/equipe/v1/sessao/reautenticar", "/saude"]
+        "/equipe/v1/reembolsos/{pedido_id}/decisao", "/equipe/v1/sessao", "/equipe/v1/sessao/area", "/equipe/v1/sessao/area/resgate", "/equipe/v1/sessao/reautenticar", "/saude"]
     assert set(atual["paths"][SESSAO]) == {"POST", "DELETE"} and set(atual["paths"][EU]) == {"GET"}
     assert atual["paths"][SESSAO]["POST"]["corpo"]["additionalProperties"] is False  # extra="forbid" aparece no contrato
     assert atual["paths"][REAUTH]["POST"]["corpo"]["additionalProperties"] is False
-    assert atual["rotas_publicas"] == ["DELETE /equipe/v1/sessao", "GET /saude", "POST /equipe/v1/sessao"]
+    assert atual["rotas_publicas"] == ["DELETE /equipe/v1/sessao", "GET /saude", "POST /equipe/v1/sessao", "POST /equipe/v1/sessao/area/resgate"]  # PLAN-014 C8
 
 
 def test_comparacao_de_contrato_acusa_mudanca_verificacao_negativa(app_equipe):

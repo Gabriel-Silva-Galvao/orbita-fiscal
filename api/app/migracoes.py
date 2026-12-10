@@ -244,11 +244,25 @@ MIGRACOES: list[tuple[int, str, Passo]] = [
     (13, "Índices da auditoria para a tela Auditoria (PLAN-014)",
         "CREATE INDEX auditoria_acao ON auditoria (acao, id);"
         "CREATE INDEX auditoria_quando ON auditoria (quando, id)"),
+    # PLAN-014 C8 (D-12, D-I): um login, duas áreas. `login_id` liga as sessões de um mesmo login (sessões antigas ficam com NULL e valem até
+    # cair sozinhas); `equipe_trocas_area` guarda o bilhete de troca de área SÓ como hash (TTL 60 s no serviço, uso único por `usado_em`).
+    # `rede` é `sha(rede:<rede>)` (nunca o IP). Caminho de volta (manual, com a API parada e cópia do banco; está em REVERSOES[14] e em docs/admin.md):
+    #   DROP TABLE equipe_trocas_area; DROP INDEX equipe_sessoes_login; ALTER TABLE equipe_sessoes DROP COLUMN login_id;
+    #   DELETE FROM migracoes WHERE versao = 14   (DROP COLUMN pede SQLite >= 3.35; `python -m app.migracoes --reverter-ate 13` faz tudo)
+    (14, "Um login, duas áreas: login_id da sessão e bilhetes de troca de área (PLAN-014)",
+        "ALTER TABLE equipe_sessoes ADD COLUMN login_id TEXT;"
+        "CREATE INDEX equipe_sessoes_login ON equipe_sessoes (login_id);"
+        "CREATE TABLE equipe_trocas_area ("
+        " bilhete_hash TEXT PRIMARY KEY, equipe_id TEXT NOT NULL,"
+        " area_destino TEXT NOT NULL CHECK (area_destino IN ('suporte','admin')),"
+        " login_id TEXT NOT NULL, sessao_criada_em REAL NOT NULL, rede TEXT NOT NULL, criado_em REAL NOT NULL, usado_em REAL);"
+        "CREATE INDEX equipe_trocas_area_criado ON equipe_trocas_area (criado_em)"),
 ]
 
-# Reversão manual (nunca roda na subida nem pela API). Só existe para as migrações do PLAN-009, PLAN-010, PLAN-012 e PLAN-014 (9 a 13); as anteriores não
+# Reversão manual (nunca roda na subida nem pela API). Só existe para as migrações do PLAN-009, PLAN-010, PLAN-012 e PLAN-014 (9 a 14); as anteriores não
 # têm reversão e `reverter` recusa descer abaixo da 8. Os índices caem junto com as tabelas.
 REVERSOES: dict[int, Union[str, Callable[[sqlite3.Connection], None]]] = {
+    14: "DROP TABLE equipe_trocas_area; DROP INDEX equipe_sessoes_login; ALTER TABLE equipe_sessoes DROP COLUMN login_id",
     13: "DROP INDEX auditoria_acao; DROP INDEX auditoria_quando",
     12: _reverter_12,
     11: "DROP TABLE equipe_bloqueios; DROP TABLE equipe_tentativas; DROP TABLE equipe_convites;"

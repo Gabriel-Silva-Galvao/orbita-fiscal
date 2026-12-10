@@ -24,13 +24,15 @@ LIMITES_AUDITORIA: dict[str, tuple[int, int]] = {
     "ver_auditoria": (120, 10 * 60),
     "conferir_cadeia_auditoria": (6, 60 * 60),
 }
+# PLAN-014 C8 (D-12): pedir bilhete de troca de área, 10 em 15 min por pessoa (tabela à parte pelo mesmo motivo da de cima).
+LIMITES_AREA: dict[str, tuple[int, int]] = {"trocar_area": (10, 15 * 60)}
 RETENCAO_SEGUNDOS = 2 * 86400  # maior que a janela mais longa; a rotina `limpeza` apaga o resto
 
 
 def consumir(banco: Banco, equipe_id: str, acao: str, agora: float | None = None) -> None:
     """Conta um uso de `acao` por `equipe_id`; acima do teto da janela: 429 `limite_excedido`, genérico. Ação fora da tabela:
     ValueError (falha fechada: um limite esquecido não vira "sem limite" em silêncio)."""
-    regra = LIMITES.get(acao) or LIMITES_AUDITORIA.get(acao)
+    regra = LIMITES.get(acao) or LIMITES_AUDITORIA.get(acao) or LIMITES_AREA.get(acao)
     if regra is None:
         raise ValueError(f"Ação sem limite definido: {acao!r}")
     maximo, janela = regra

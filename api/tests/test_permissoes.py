@@ -52,6 +52,8 @@ ESPERADO: dict[str, tuple[bool, bool, bool, bool]] = {
     # PLAN-014 C4 (D-16, D-H): ler a auditoria e conferir a cadeia; só Admin em admin.; leituras (sem reauth, sem motivo).
     "ver_auditoria": (False, False, False, True),
     "conferir_cadeia_auditoria": (False, False, False, True),
+    # PLAN-014 C8 (D-12): pedir o bilhete de troca de área; todos, nas duas áreas (quem vai para o admin. é decidido pelo serviço).
+    "trocar_area": (True, True, True, True),
 }
 
 # ação: (reauth, motivo)
@@ -76,6 +78,7 @@ REGRAS_ESPERADAS: dict[str, tuple[bool, str]] = {
     "ver_quitacao": (False, "nao"),
     "ver_auditoria": (False, "nao"),
     "conferir_cadeia_auditoria": (False, "nao"),
+    "trocar_area": (False, "nao"),
 }
 
 CELULAS = [

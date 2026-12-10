@@ -45,7 +45,8 @@ def app_equipe(tmp_path):
 
 
 def test_rotas_publicas_sao_exatamente_as_declaradas_no_plano():
-    assert ROTAS_PUBLICAS == frozenset({"GET /saude", "POST /equipe/v1/sessao", "DELETE /equipe/v1/sessao"})
+    # PLAN-014 C8 (D-12): + o resgate do bilhete de troca de área (público por desenho: quem autentica é o bilhete no corpo).
+    assert ROTAS_PUBLICAS == frozenset({"GET /saude", "POST /equipe/v1/sessao", "DELETE /equipe/v1/sessao", "POST /equipe/v1/sessao/area/resgate"})
 
 
 @pytest.mark.parametrize("area", ["suporte", "admin"])

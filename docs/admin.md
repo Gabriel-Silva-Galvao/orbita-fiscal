@@ -276,6 +276,25 @@ reautenticação nem motivo (são leituras). Suporte e Financeiro, e o Admin no 
   `DROP INDEX auditoria_acao; DROP INDEX auditoria_quando` e apaga a linha da versão 13 da tabela `migracoes`. Nenhuma linha da
   auditoria é tocada.
 
+### 10.2 Um login para as duas áreas (PLAN-014 C8, D-12, 10/12/2026)
+
+| Método | Rota | Quem | O quê |
+|---|---|---|---|
+| POST | `/equipe/v1/sessao/area` | sessão da área atual (ação `trocar_area`, todos) | `{"destino": "suporte"\|"admin"}` → `{bilhete, url}`; destino `admin` só papel Admin (relido do banco) e IP em `ADMIN_IPS`; 10 pedidos em 15 min por pessoa |
+| POST | `/equipe/v1/sessao/area/resgate` | público (quem autentica é o bilhete) | `{"bilhete"}` na página da área de destino; devolve como o login e grava o cookie da área |
+| DELETE | `/equipe/v1/sessao` | cookie opcional | "Sair" encerra também a sessão da outra área aberta pelo mesmo login (Q-06) |
+
+- **Bilhete:** 32 bytes aleatórios, só o hash no banco, vale 60 s e uma vez (um `UPDATE` atômico), preso à área de destino, à rede de
+  origem (/24 ou /64), ao mesmo login ainda vivo; papel e conta relidos; bloqueios de rede e de fator da área de destino conferidos; a
+  sessão nova herda a hora do login (as 8 h não se estendem). Vai no **fragmento** da URL (`/equipe/entrar/area#b=…`). Toda falha é o
+  mesmo 403 `troca_recusada` "Não deu para abrir esta área. Entre de novo.". O resgate tem limite por IP (20 falhas em 15 min, só as
+  falhas contam, conferido antes de tocar o bilhete): 429 `muitas_tentativas`. Sessões abertas antes da migração 14 não trocam de área
+  até a pessoa entrar de novo.
+- **Migração 14:** coluna `login_id` em `equipe_sessoes` (com índice) e tabela `equipe_trocas_area`. **Caminho de volta (manual, com as
+  duas APIs paradas e cópia do banco):** em `api/`, `python -m app.migracoes --reverter-ate 13`, que numa transação apaga a tabela
+  `equipe_trocas_area`, o índice `equipe_sessoes_login`, a coluna `login_id` (exige SQLite 3.35 ou mais) e a linha da versão 14. As
+  sessões abertas continuam valendo; os bilhetes somem.
+
 ## 11. Ainda em aberto
 
 - O domínio definitivo (os nomes `admin.` e `suporte.` dependem dele).

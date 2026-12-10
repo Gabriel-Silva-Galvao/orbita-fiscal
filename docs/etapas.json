@@ -282,7 +282,7 @@
     ["C6: D-15, senha e código em toda ação que muda algo (API)", true],
     ["C7: D-15, telas com confirmação por ação, mais a QA-112", true],
     ["P4: seu teste das confirmações", true],
-    ["C8: D-12, um login para as duas áreas (API)", false],
+    ["C8: D-12, um login para as duas áreas (API)", true],
     ["C9: D-12, escolha de área e Trocar de área (telas)", false],
     ["P5: seu teste da troca de área", false],
     ["C10: documentação de fechamento", false],

@@ -80,6 +80,9 @@ ACOES: Mapping[str, Regra] = MappingProxyType(
         # Ler a lista da auditoria e conferir a cadeia são leituras: só Admin no `admin.`, sem reauth e sem motivo (D-15), mas auditadas (D-05).
         "ver_auditoria": _regra(None, _ADM, False, "nao"),
         "conferir_cadeia_auditoria": _regra(None, _ADM, False, "nao"),
+        # PLAN-014 C8 (D-12): pedir o bilhete de troca de área. Todos, nas duas áreas, sem confirmação nem motivo; QUEM pode ir para o `admin.` é
+        # decidido pelo serviço (papel relido do banco + `ADMIN_IPS`), não por esta linha.
+        "trocar_area": _regra(_TODOS, _ADM, False, "nao"),
     }
 )
 

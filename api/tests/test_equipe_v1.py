@@ -618,4 +618,5 @@ def test_rotas_v1_existem_e_as_publicas_nao_mudam(equipe_como):
     nomes = {f"{m} {r.path}" for r in http.app.routes for m in getattr(r, "methods", ()) if r.path.startswith(("/equipe", "/saude"))}
     assert {"POST /equipe/v1/sessao", "DELETE /equipe/v1/sessao", "POST /equipe/v1/sessao/reautenticar", "GET /equipe/v1/eu"} <= nomes
     assert "GET /equipe/eu" not in nomes
-    assert ROTAS_PUBLICAS == frozenset({"GET /saude", "POST /equipe/v1/sessao", "DELETE /equipe/v1/sessao"})
+    # PLAN-014 C8 (D-12): + o resgate do bilhete de troca de área (público por desenho: quem autentica é o bilhete no corpo).
+    assert ROTAS_PUBLICAS == frozenset({"GET /saude", "POST /equipe/v1/sessao", "DELETE /equipe/v1/sessao", "POST /equipe/v1/sessao/area/resgate"})

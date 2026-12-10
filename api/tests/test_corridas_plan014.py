@@ -220,3 +220,44 @@ def test_d15_c_duas_decisoes_no_mesmo_pedido_com_codigos_de_passos_diferentes_es
     assert len(m.asaas.estornos) == 1 and len(m.asaas.tentativas_estorno) == 1, (m.asaas.tentativas_estorno, ra, rb)
     assert len(m.auditoria("reembolso_aprovado")) == 1
     assert registro.conferir_auditoria(m.banco) is None
+
+
+# ------------------------------------------------------------------------------------------------ C8 (D-12): bilhete de troca de área
+
+@pytest.mark.parametrize("rodada", [1, 2, 3])
+def test_d12_c_o_mesmo_bilhete_resgatado_em_paralelo_cria_exatamente_uma_sessao(tmp_path, rodada):
+    """O mesmo bilhete em 6 pedidos simultâneos, em dois `Banco` do MESMO arquivo (dois processos da API): o `UPDATE ... usado_em IS NULL` é
+    atômico, então exatamente um pedido sai 200 e cria a sessão `admin`; os outros 5 levam 403 `troca_recusada`; nenhum 500 nem "database is locked"."""
+    from fastapi.testclient import TestClient
+
+    from app.equipe.main import create_equipe_app
+
+    from .conftest import EquipeSemeada
+    from .test_equipe_v1 import ORIGEM, com_cookie, cookie_de, login
+
+    caminho = str(tmp_path / "identidade.db")
+    eq = EquipeSemeada(Banco(caminho))
+    app_a, app_b = create_equipe_app(eq.banco), create_equipe_app(Banco(caminho))
+    ip = ("203.0.113.9", 50000)
+    entrada = TestClient(app_a, client=ip)
+    r = login(entrada, eq, "a1", "suporte")
+    assert r.status_code == 200, r.text
+    b = entrada.post("/equipe/v1/sessao/area", json={"destino": "admin"}, headers=com_cookie("suporte", cookie_de(r)[1])).json()["bilhete"]
+    clientes = [TestClient(app_a if i % 2 else app_b, client=ip) for i in range(6)]
+    barreira = threading.Barrier(len(clientes), timeout=30)
+
+    def resgata(c):
+        barreira.wait()
+        try:
+            r = c.post("/equipe/v1/sessao/area/resgate", json={"bilhete": b}, headers={"Origin": ORIGEM["admin"]})
+            return (r.status_code, r.json().get("detail", {}).get("codigo") if r.status_code != 200 else "ok")
+        except BaseException as e:  # noqa: BLE001 - `database is locked` etc. contam como falha do teste
+            return f"{type(e).__name__}: {e}"
+
+    with ThreadPoolExecutor(len(clientes)) as ex:
+        resultados = list(ex.map(resgata, clientes))
+    assert resultados.count((200, "ok")) == 1, resultados
+    assert resultados.count((403, "troca_recusada")) == len(clientes) - 1, resultados
+    assert eq.banco.um("SELECT COUNT(*) AS n FROM equipe_sessoes WHERE area = 'admin'")["n"] == 1
+    assert eq.banco.um("SELECT COUNT(*) AS n FROM auditoria WHERE acao = 'trocou_area'")["n"] == 1
+    assert registro.conferir_auditoria(eq.banco) is None

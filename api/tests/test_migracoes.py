@@ -301,9 +301,9 @@ def test_migracao_9_e_10_preservam_os_dados_da_v8(banco_v8):
     tabelas_antes = tabelas(con)
     assert not (TABELAS_V9 | TABELAS_V10) & tabelas_antes
 
-    assert migracoes.aplicar(con) == [9, 10, 11, 12, 13]
-    assert migracoes.versao_atual(con) == 13
-    assert tabelas(con) == tabelas_antes | TABELAS_V9 | TABELAS_V10 | TABELAS_V11 | {"equipe_idempotencia", "equipe_uso"}
+    assert migracoes.aplicar(con) == [9, 10, 11, 12, 13, 14]
+    assert migracoes.versao_atual(con) == 14
+    assert tabelas(con) == tabelas_antes | TABELAS_V9 | TABELAS_V10 | TABELAS_V11 | {"equipe_idempotencia", "equipe_uso", "equipe_trocas_area"}
     # nada mudou nas tabelas existentes (a 12 só acrescenta 5 colunas NULL ao fim de `pedidos_reembolso`)
     depois = {t: dados(con, t) for t in TABELAS_COM_DADOS_V8}
     depois["pedidos_reembolso"] = [r[:len(antes["pedidos_reembolso"][0])] for r in depois["pedidos_reembolso"]]
@@ -312,12 +312,12 @@ def test_migracao_9_e_10_preservam_os_dados_da_v8(banco_v8):
         assert con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] == 0
     indices = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
     assert INDICES_NOVOS <= indices
-    assert [r[0] for r in con.execute("SELECT versao FROM migracoes ORDER BY versao")] == list(range(1, 14))
+    assert [r[0] for r in con.execute("SELECT versao FROM migracoes ORDER BY versao")] == list(range(1, 15))
 
 
 def test_reaplicar_9_e_10_nao_faz_nada(banco_v8):
     con = banco_v8
-    assert migracoes.aplicar(con) == [9, 10, 11, 12, 13]
+    assert migracoes.aplicar(con) == [9, 10, 11, 12, 13, 14]
     foto = esquema(con)
     linhas = con.execute("SELECT versao, descricao, aplicada_em FROM migracoes ORDER BY versao").fetchall()
     assert migracoes.aplicar(con) == []
@@ -337,7 +337,7 @@ def test_reverter_ate_8_volta_ao_esquema_v8_com_os_dados_intactos(tmp_path, monk
     versoes_v8 = [r[0] for r in con.execute("SELECT versao FROM migracoes ORDER BY versao")]
 
     monkeypatch.setattr(migracoes, "MIGRACOES", completas)
-    assert migracoes.aplicar(con) == [9, 10, 11, 12, 13]
+    assert migracoes.aplicar(con) == [9, 10, 11, 12, 13, 14]
     con.execute("INSERT INTO demos (usuario_id, ativado_em, termina_em) VALUES ('u1', 1000, 2000)")
     con.commit()
 
@@ -349,7 +349,7 @@ def test_reverter_ate_8_volta_ao_esquema_v8_com_os_dados_intactos(tmp_path, monk
     assert {t: dados(con, t) for t in TABELAS_COM_DADOS_V8} == dados_v8
 
     # e a subida de novo funciona (aplicar -> reverter -> aplicar)
-    assert migracoes.aplicar(con) == [9, 10, 11, 12, 13]
+    assert migracoes.aplicar(con) == [9, 10, 11, 12, 13, 14]
     assert (TABELAS_V9 | TABELAS_V10 | TABELAS_V11) <= tabelas(con)
 
 
@@ -396,7 +396,7 @@ def test_a_reversao_so_roda_pela_entrada_manual_e_a_api_nunca_a_chama():
 
 def test_aplicar_nao_reverte_nada(banco_v11):
     assert migracoes.aplicar(banco_v11) == []
-    assert migracoes.versao_atual(banco_v11) == 13
+    assert migracoes.versao_atual(banco_v11) == 14
 
 
 def test_nenhuma_tabela_nova_guarda_ip_nem_user_agent(banco_v10):
@@ -755,7 +755,7 @@ def test_reversao_11_e_atomica_e_reverter_continua_recusando_abaixo_de_8(banco_n
         with pytest.raises((ValueError, KeyError)):
             migracoes.reverter(con, ate=alvo)
         assert esquema(con) == foto and migracoes.versao_atual(con) == 11
-    assert set(migracoes.REVERSOES) == {9, 10, 11, 12, 13}                           # nada abaixo de 9 tem reversão
+    assert set(migracoes.REVERSOES) == {9, 10, 11, 12, 13, 14}                           # nada abaixo de 9 tem reversão
     # reversão que falha no meio da 11 desfaz tudo (nenhuma tabela some, a linha de `migracoes` fica)
     monkeypatch.setattr(migracoes, "REVERSOES", {**migracoes.REVERSOES,
                         11: "DROP TABLE equipe_bloqueios; DROP TABLE equipe_tentativas; DROP TABLE nao_existe"})
@@ -766,7 +766,7 @@ def test_reversao_11_e_atomica_e_reverter_continua_recusando_abaixo_de_8(banco_n
 
 def test_reverter_ate_8_desfaz_11_10_e_9(banco_v11):
     con = banco_v11
-    assert migracoes.reverter(con, ate=8) == [13, 12, 11, 10, 9]
+    assert migracoes.reverter(con, ate=8) == [14, 13, 12, 11, 10, 9]
     assert migracoes.versao_atual(con) == 8
     assert not (TABELAS_V9 | TABELAS_V10 | TABELAS_V11) & tabelas(con)
 
@@ -989,7 +989,7 @@ def test_reverter_ate_8_com_a_12_desfaz_tudo_e_so_9_a_12_tem_reversao(banco_na_1
     migracoes.aplicar(con)
     assert migracoes.reverter(con, ate=8) == [12, 11, 10, 9]
     assert migracoes.versao_atual(con) == 8
-    assert set(migracoes.REVERSOES) == {9, 10, 11, 12, 13}
+    assert set(migracoes.REVERSOES) == {9, 10, 11, 12, 13, 14}
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -1000,10 +1000,12 @@ INDICES_V13 = {"auditoria_acao", "auditoria_quando"}
 
 def test_migracao_13_existe_e_tem_reversao():
     assert [(n, d) for n, d, _ in migracoes.MIGRACOES][12] == (13, "Índices da auditoria para a tela Auditoria (PLAN-014)")
-    assert [n for n, _, _ in migracoes.MIGRACOES] == list(range(1, 14)) and 13 in migracoes.REVERSOES
+    assert [n for n, _, _ in migracoes.MIGRACOES] == list(range(1, 15)) and 13 in migracoes.REVERSOES
 
 
-def test_migracao_13_sobe_com_indices_usados_e_desce_deixando_o_esquema_e_a_auditoria_como_estavam(tmp_path):
+def test_migracao_13_sobe_com_indices_usados_e_desce_deixando_o_esquema_e_a_auditoria_como_estavam(tmp_path, monkeypatch):
+    # PLAN-014 C8: a 14 existe; este teste da 13 segue como era, com a 13 como a última da lista (como os da 12 fizeram com a 13).
+    monkeypatch.setattr(migracoes, "MIGRACOES", [m for m in migracoes.MIGRACOES if m[0] <= 13])
     con = Banco(str(tmp_path / "v13.db")).con
     assert migracoes.aplicar(con)[-1] == 13
     assert INDICES_V13 <= {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
@@ -1020,3 +1022,43 @@ def test_migracao_13_sobe_com_indices_usados_e_desce_deixando_o_esquema_e_a_audi
     assert {e for e in com_13 if e[1] not in INDICES_V13} == esquema(con)  # só os dois índices saíram; os gatilhos ficam
     assert dados(con, "auditoria") == linhas  # nenhuma linha da auditoria tocada
     assert migracoes.aplicar(con) == [13]  # up -> down -> up
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# PLAN-014 / C8: migração 14 "um login, duas áreas" (login_id e bilhetes de troca de área) e sua reversão manual.
+# ---------------------------------------------------------------------------------------------------------------------
+INDICES_V14 = {"equipe_sessoes_login", "equipe_trocas_area_criado"}
+
+
+def test_migracao_14_existe_e_tem_reversao():
+    assert [n for n, _, _ in migracoes.MIGRACOES] == list(range(1, 15)) and 14 in migracoes.REVERSOES
+    assert [d for n, d, _ in migracoes.MIGRACOES if n == 14] == ["Um login, duas áreas: login_id da sessão e bilhetes de troca de área (PLAN-014)"]
+
+
+def test_migracao_14_sobe_preserva_sessoes_antigas_e_desce_deixando_o_esquema_como_estava(tmp_path, monkeypatch):
+    monkeypatch.setattr(migracoes, "MIGRACOES", [m for m in migracoes.MIGRACOES if m[0] <= 13])
+    con = Banco(str(tmp_path / "v14.db")).con
+    assert migracoes.aplicar(con)[-1] == 13
+    con.execute("INSERT INTO equipe (id, nome, email, papel) VALUES ('a1', 'Ana', 'a1@orbita.test', 'admin')")
+    con.execute("INSERT INTO equipe_sessoes (token_hash, equipe_id, area, criada_em, ultimo_uso) VALUES ('h1', 'a1', 'suporte', 1, 1)")
+    con.commit()
+    colunas_antes = migracoes._colunas(con, "equipe_sessoes")
+    tabelas_antes = tabelas(con)
+    monkeypatch.undo()
+    assert migracoes.aplicar(con) == [14]
+    assert migracoes._colunas(con, "equipe_sessoes") == colunas_antes | {"login_id"}
+    assert "equipe_trocas_area" in tabelas(con)
+    assert INDICES_V14 <= {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
+    assert con.execute("SELECT token_hash, login_id FROM equipe_sessoes").fetchall()[0][1] is None  # sessão antiga: NULL, continua valendo
+    assert migracoes._colunas(con, "equipe_trocas_area") == {"bilhete_hash", "equipe_id", "area_destino", "login_id", "sessao_criada_em", "rede",
+                                                              "criado_em", "usado_em"}
+    with pytest.raises(sqlite3.IntegrityError):  # a CHECK da área de destino
+        con.execute("INSERT INTO equipe_trocas_area (bilhete_hash, equipe_id, area_destino, login_id, sessao_criada_em, rede, criado_em)"
+                    " VALUES ('x', 'a1', 'root', 'l', 1, 'r', 1)")
+    con.rollback()
+    assert migracoes.reverter(con, ate=13) == [14]
+    assert migracoes.versao_atual(con) == 13
+    assert migracoes._colunas(con, "equipe_sessoes") == colunas_antes and tabelas(con) == tabelas_antes
+    assert not INDICES_V14 & {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
+    assert con.execute("SELECT COUNT(*) FROM equipe_sessoes").fetchone()[0] == 1  # a sessão antiga segue lá
+    assert migracoes.aplicar(con) == [14]  # up -> down -> up

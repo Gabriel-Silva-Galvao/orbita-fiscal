@@ -23,7 +23,9 @@ from app.http_seguranca import CabecalhosDeSeguranca, ConfereOrigem, LimiteDeCor
 from app.servicos.base import ErroDeNegocio
 
 
-ROTAS_PUBLICAS: frozenset[str] = frozenset({"GET /saude", "POST /equipe/v1/sessao", "DELETE /equipe/v1/sessao"})  # PLAN-010 F0-T5
+# PLAN-010 F0-T5; PLAN-014 C8 (D-12): o resgate do bilhete de troca de área é público por desenho (quem autentica é o bilhete no corpo).
+ROTAS_PUBLICAS: frozenset[str] = frozenset(
+    {"GET /saude", "POST /equipe/v1/sessao", "DELETE /equipe/v1/sessao", "POST /equipe/v1/sessao/area/resgate"})
 
 
 def create_equipe_app(banco: Banco | None = None, asaas: AsaasClient | None = None) -> FastAPI:

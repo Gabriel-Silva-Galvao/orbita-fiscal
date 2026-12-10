@@ -78,6 +78,7 @@ from app import correio
 from app.auth import SENHA_FICTICIA, confere_senha
 from app.config import get_settings
 from app.db import Banco, transacao
+from app.equipe import limites
 from app.equipe.sessao import AREAS, MAXIMO_SEGUNDOS, OCIOSA_SEGUNDOS, REAUTH_SEGUNDOS, _sha as hash_token
 from app.servicos import registro, rede, senhas_vazadas, totp
 from app.servicos.base import ErroDeNegocio
@@ -426,18 +427,19 @@ def _limpar_tentativas_da_conta(con, reserva: _Reserva) -> None:
 
 
 def inserir_sessao(con, *, equipe_id: str, area: str, token: str, agora: float, ip: str | None, aparelho: str | None,
-                   criada_em: float | None = None, reauth_ate: float | None = None) -> None:
+                   criada_em: float | None = None, reauth_ate: float | None = None, login_id: str | None = None) -> None:
     """Cria a linha de `equipe_sessoes` na transação aberta de `con`, com o mesmo hash de token de `equipe.sessao`. Só o hash
-    do token vai ao banco. `criada_em` diferente de `agora` serve à reautenticação (mantém as 8 h)."""
+    do token vai ao banco. `criada_em` diferente de `agora` serve à reautenticação e à troca de área (mantêm as 8 h). `login_id`
+    (PLAN-014 C8, D-12) liga as sessões de um mesmo login: o login cria um novo; a reautenticação e o resgate copiam o da origem."""
     if not con.in_transaction:
         raise RuntimeError("inserir_sessao exige transação aberta.")
     if area not in AREAS:
         raise ValueError("área inválida")
     con.execute(
-        "INSERT INTO equipe_sessoes (token_hash, equipe_id, area, criada_em, ultimo_uso, ip, aparelho, reauth_ate)"
-        " VALUES (?,?,?,?,?,?,?,?)",
+        "INSERT INTO equipe_sessoes (token_hash, equipe_id, area, criada_em, ultimo_uso, ip, aparelho, reauth_ate, login_id)"
+        " VALUES (?,?,?,?,?,?,?,?,?)",
         (hash_token(token), equipe_id, area, criada_em if criada_em is not None else agora, agora, _limpo(ip, 64),
-         _limpo(aparelho, 120), reauth_ate),
+         _limpo(aparelho, 120), reauth_ate, login_id),
     )
 
 
@@ -533,7 +535,8 @@ def entrar(banco: Banco, *, email: str, senha: str, codigo: str | None = None, r
         if consumiu:
             _limpar_tentativas_da_conta(con, reserva)
             token = secrets.token_urlsafe(32)
-            inserir_sessao(con, equipe_id=membro["id"], area=area, token=token, agora=agora, ip=ip, aparelho=aparelho)
+            inserir_sessao(con, equipe_id=membro["id"], area=area, token=token, agora=agora, ip=ip, aparelho=aparelho,
+                           login_id=secrets.token_urlsafe(16))  # PLAN-014 C8 (D-12): um login = um `login_id`
             _auditar(con, membro, "entrou", ip, aparelho)
             if recuperacao is not None:
                 restantes = con.execute(
@@ -566,7 +569,7 @@ def entrar(banco: Banco, *, email: str, senha: str, codigo: str | None = None, r
 # --------------------------------------------------------------------------------------------------------------------
 
 _SQL_SESSAO = (
-    "SELECT s.token_hash, s.area, s.criada_em, s.ultimo_uso, e.id, e.nome, e.papel, e.senha_hash, e.removido_em"
+    "SELECT s.token_hash, s.area, s.criada_em, s.ultimo_uso, s.login_id, e.id, e.nome, e.papel, e.senha_hash, e.removido_em"
     " FROM equipe_sessoes s JOIN equipe e ON e.id = s.equipe_id WHERE s.token_hash = ?"
 )
 
@@ -619,7 +622,7 @@ def reautenticar(banco: Banco, *, token: str, senha: str, codigo: str, ip: str |
             ate = agora + REAUTH_SEGUNDOS
             con.execute("DELETE FROM equipe_sessoes WHERE token_hash = ?", (antigo_hash,))
             inserir_sessao(con, equipe_id=membro["id"], area=s["area"], token=novo, agora=agora, ip=ip, aparelho=aparelho,
-                           criada_em=s["criada_em"], reauth_ate=ate)
+                           criada_em=s["criada_em"], reauth_ate=ate, login_id=s["login_id"])
             _auditar(con, membro, "reautenticou", ip, aparelho)
             resultado = ResultadoReautenticacao(
                 token=novo, reauth_ate=ate, criada_em=s["criada_em"], expira_em=s["criada_em"] + MAXIMO_SEGUNDOS,
@@ -748,4 +751,148 @@ def sair(banco: Banco, token: str | None, *, area: str | None = None, ip: str | 
         if not _sessao_viva(s, agora):
             return False
         _auditar(con, {"id": s["id"], "papel": s["papel"]}, "saiu", ip, aparelho)
+        # PLAN-014 C8 (Q-06, D-12): as outras sessões do MESMO login (a da outra área) caem na mesma transação, uma linha `saiu` por sessão
+        # viva. Só da mesma pessoa e do mesmo `login_id`; logins feitos separadamente têm outro `login_id` e seguem independentes; sessão
+        # antiga (`login_id` NULL) só encerra a própria.
+        if s["login_id"]:
+            irmas = [dict(r) for r in con.execute(_SQL_SESSAO.replace("WHERE s.token_hash = ?", "WHERE s.login_id = ? AND s.equipe_id = ?"),
+                                                   (s["login_id"], s["id"])).fetchall()]
+            for o in irmas:
+                con.execute("DELETE FROM equipe_sessoes WHERE token_hash = ?", (o["token_hash"],))
+                if _sessao_viva(o, agora):
+                    _auditar(con, {"id": o["id"], "papel": o["papel"]}, "saiu", ip, aparelho)
     return True
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Troca de área (PLAN-014 C8, D-12, D-A): um login, duas áreas, pelo bilhete de uso único
+# --------------------------------------------------------------------------------------------------------------------
+
+BILHETE_TTL_S = 60
+_ROTA_DA_PAGINA = "/equipe/entrar/area"  # a página da área de destino que resgata o bilhete (o bilhete vai no fragmento, D-B)
+
+
+def _troca_recusada() -> ErroDeNegocio:
+    """Texto único para toda falha do pedido por papel e do resgate: nada diz se o bilhete não existe, venceu, foi usado, veio de outra rede
+    ou se a pessoa perdeu o papel ou a conta."""
+    return ErroDeNegocio(403, "troca_recusada", "Não deu para abrir esta área. Entre de novo.")
+
+
+def _ip_recusado() -> ErroDeNegocio:
+    log.warning("troca de área: IP fora de ADMIN_IPS")
+    return ErroDeNegocio(403, "ip_recusado", "Este endereço não pode entrar na administração.")
+
+
+def _rede_do_bilhete(ip: str | None) -> str:
+    """A rede de origem só como hash (`sha(rede:<rede>)`, como as chaves de bloqueio): o IP e a rede nunca vão em claro para o banco."""
+    return _sha("rede:" + rede.rede_de_origem(ip))
+
+
+def pedir_troca(banco: Banco, sessao: dict, destino: object, ip: str | None, agora: float | None = None) -> dict:
+    """Pede o bilhete para abrir a OUTRA área com o mesmo login. `sessao` é a linha lida pela dependência `exige("trocar_area")`
+    (a área vem dela, nunca do corpo). Regras: destino em AREAS e diferente da área atual (422); destino `admin` só com o IP em
+    `ADMIN_IPS` (403 `ip_recusado`) e papel Admin RELIDO do banco com a conta ativa (403 `troca_recusada`); sessão sem `login_id`
+    (aberta antes da migração 14) não troca (falha fechada); 10 pedidos em 15 min por pessoa (429). Grava só o HASH do bilhete (32 bytes
+    aleatórios), com TTL de 60 s, o `login_id`, o `criada_em` da sessão de origem, a rede de origem (hash) e a área de destino.
+    Devolve `{bilhete, url}`; a `url` leva o bilhete no FRAGMENTO."""
+    if destino not in AREAS:
+        raise ErroDeNegocio(422, "entrada_invalida", "Área inválida.")
+    if not isinstance(sessao, dict) or sessao.get("area") not in AREAS:
+        raise _troca_recusada()
+    if destino == sessao["area"]:
+        raise ErroDeNegocio(422, "entrada_invalida", "Você já está nesta área.")
+    s = get_settings()
+    if destino == "admin" and not rede.ip_permitido(ip, s.admin_ips):
+        raise _ip_recusado()
+    login_id = sessao.get("login_id")
+    if not login_id or not isinstance(login_id, str):
+        raise _troca_recusada()
+    agora = time.time() if agora is None else agora
+    membro = banco.um("SELECT id, papel FROM equipe WHERE id = ? AND removido_em IS NULL", sessao["id"])
+    if membro is None or (destino == "admin" and membro["papel"] != "admin"):
+        raise _troca_recusada()
+    limites.consumir(banco, membro["id"], "trocar_area", agora)  # só pedido válido gasta o limite; 429 genérico
+    bilhete = secrets.token_urlsafe(32)
+    with transacao(banco) as con:
+        vivo = con.execute("SELECT papel FROM equipe WHERE id = ? AND removido_em IS NULL", (membro["id"],)).fetchone()
+        origem = con.execute("SELECT criada_em FROM equipe_sessoes WHERE token_hash = ? AND equipe_id = ? AND login_id = ?",
+                             (sessao["token_hash"], membro["id"], login_id)).fetchone()
+        if vivo is None or origem is None or (destino == "admin" and vivo["papel"] != "admin"):
+            raise _troca_recusada()  # relido na transação: removido, rebaixado ou desconectado entre a leitura e agora
+        con.execute(
+            "INSERT INTO equipe_trocas_area (bilhete_hash, equipe_id, area_destino, login_id, sessao_criada_em, rede, criado_em)"
+            " VALUES (?,?,?,?,?,?,?)",
+            (_sha(bilhete), membro["id"], destino, login_id, origem["criada_em"], _rede_do_bilhete(ip), agora),
+        )
+    base = (s.admin_url if destino == "admin" else s.suporte_url).rstrip("/")
+    return {"bilhete": bilhete, "url": f"{base}{_ROTA_DA_PAGINA}#b={bilhete}"}
+
+
+def resgatar(banco: Banco, *, bilhete: object, area: str, ip: str | None, aparelho: str | None,
+             agora: float | None = None) -> ResultadoLogin:
+    """Resgata o bilhete na página da área de destino (`area` vem do `Origin`, nunca do corpo) e cria a sessão dessa área.
+
+    Ordem: área válida → (só `admin`) `ADMIN_IPS` ANTES de tudo, 403 `ip_recusado` (sem tocar o bilhete) → numa transação, UM `UPDATE`
+    atômico `SET usado_em ... WHERE bilhete_hash = ? AND usado_em IS NULL AND criado_em >= agora-60 AND area_destino = ?` com `rowcount == 1`
+    (o uso único vale entre threads e processos) → mesma rede de origem → pessoa ativa e papel RELIDOS (`admin` só com papel Admin) → ainda
+    existe sessão VIVA do mesmo `login_id` e as 8 h do login não passaram → conta+área de destino sem bloqueio de rede nem de fator
+    (SEC-046/047) → sessão nova, token novo, `criada_em` herdado (as 8 h não se estendem), mesmo `login_id`, auditoria `trocou_area`.
+    Qualquer falha: 403 `troca_recusada`, texto único. Depois que o `UPDATE` pegou o bilhete, a falha de uma conferência o deixa GASTO (a
+    transação confirma e só depois o erro sobe): quem viu o bilhete na rede errada não tem uma segunda tentativa."""
+    if area not in AREAS:
+        raise _troca_recusada()
+    s = get_settings()
+    if area == "admin" and not rede.ip_permitido(ip, s.admin_ips):
+        raise _ip_recusado()
+    if not isinstance(bilhete, str) or not 0 < len(bilhete) <= 64:
+        raise _troca_recusada()
+    agora = time.time() if agora is None else agora
+    lim = _limites()
+    # Limite por IP das FALHAS (mesma tabela, `tipo='ip'` e janela/limite do login, `_limites().ip`; chave própria `ip:troca:<ip>` para as falhas
+    # do resgate não gastarem o orçamento do login). Conferido ANTES do `UPDATE`: IP bloqueado nunca toca nem gasta um bilhete.
+    chave_ip = _sha("ip:troca:" + (_limpo(ip, 64) or "?"))
+    if banco.um("SELECT COUNT(*) AS n FROM equipe_tentativas WHERE chave_hash = ? AND tipo = 'ip' AND quando > ?",
+                chave_ip, agora - lim.janela)["n"] >= lim.ip:
+        log.warning("troca de área: limite por IP atingido")
+        raise _muitas_tentativas()
+    token = secrets.token_urlsafe(32)
+    resultado: ResultadoLogin | None = None
+    with transacao(banco) as con:
+        h = _sha(bilhete)
+        pegou = con.execute(
+            "UPDATE equipe_trocas_area SET usado_em = ? WHERE bilhete_hash = ? AND usado_em IS NULL AND criado_em >= ? AND area_destino = ?",
+            (agora, h, agora - BILHETE_TTL_S, area),
+        ).rowcount == 1
+        if pegou:
+            t = con.execute("SELECT equipe_id, login_id, sessao_criada_em, rede FROM equipe_trocas_area WHERE bilhete_hash = ?", (h,)).fetchone()
+            membro = con.execute("SELECT id, nome, papel FROM equipe WHERE id = ? AND removido_em IS NULL", (t["equipe_id"],)).fetchone()
+            ok = (
+                membro is not None
+                and t["rede"] == _rede_do_bilhete(ip)
+                and (area != "admin" or membro["papel"] == "admin")
+                and 0 <= agora - t["sessao_criada_em"] <= MAXIMO_SEGUNDOS
+                and con.execute(
+                    "SELECT 1 FROM equipe_sessoes WHERE login_id = ? AND equipe_id = ? AND ultimo_uso >= ? AND criada_em >= ?",
+                    (t["login_id"], t["equipe_id"], agora - OCIOSA_SEGUNDOS, agora - MAXIMO_SEGUNDOS),
+                ).fetchone() is not None
+            )
+            if ok:
+                base = f"conta:{membro['id']}:{area}"
+                chave_conta = _chave_da_rede(base, rede.rede_de_origem(ip))
+                chave_fator = _chave_do_fator(_sha(base))
+                ok = not (_bloqueada(con, chave_conta, agora) or _contar(con, chave_conta, "conta", agora, lim.janela) >= lim.conta
+                          or _bloqueada(con, chave_fator, agora))
+            if ok:
+                inserir_sessao(con, equipe_id=membro["id"], area=area, token=token, agora=agora, ip=ip, aparelho=aparelho,
+                               criada_em=t["sessao_criada_em"], login_id=t["login_id"])
+                _auditar(con, dict(membro), "trocou_area", ip, aparelho, area=area)
+                resultado = ResultadoLogin(
+                    equipe_id=membro["id"], nome=membro["nome"], papel=membro["papel"], area=area, token=token,
+                    criada_em=t["sessao_criada_em"], expira_em=t["sessao_criada_em"] + MAXIMO_SEGUNDOS, ociosa_ate=agora + OCIOSA_SEGUNDOS,
+                )
+    if resultado is None:
+        log.warning("troca de área recusada")
+        with transacao(banco) as con:  # só a falha conta (o sucesso não grava nada)
+            con.execute("INSERT INTO equipe_tentativas (chave_hash, tipo, quando) VALUES (?, 'ip', ?)", (chave_ip, agora))
+        raise _troca_recusada()
+    return resultado

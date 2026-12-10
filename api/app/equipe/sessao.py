@@ -85,7 +85,7 @@ def sessao_da_area(req: Request) -> dict:
     banco: Banco = req.app.state.banco
     agora = _relogio()
     s = banco.um(
-        "SELECT s.token_hash, s.area, s.criada_em, s.ultimo_uso, s.reauth_ate, e.id, e.nome, e.email, e.papel, e.removido_em"
+        "SELECT s.token_hash, s.area, s.criada_em, s.ultimo_uso, s.reauth_ate, s.login_id, e.id, e.nome, e.email, e.papel, e.removido_em"
         " FROM equipe_sessoes s JOIN equipe e ON e.id = s.equipe_id WHERE s.token_hash = ?",
         _sha(token),
     )
@@ -164,11 +164,12 @@ def exige_reautenticacao(req: Request, _s: dict = Depends(sessao_da_area)) -> No
         raise HTTPException(403, {"codigo": "reautenticar", "mensagem": "Confirme sua senha e o código do app para continuar."})
 
 
-def criar_sessao(banco: Banco, equipe_id: str, area: str, token: str, agora: float | None = None) -> None:
-    """Só para os testes (o login de verdade está em `servicos/identidade_equipe.py`, que também grava ip e aparelho)."""
+def criar_sessao(banco: Banco, equipe_id: str, area: str, token: str, agora: float | None = None, login_id: str | None = None) -> None:
+    """Só para os testes (o login de verdade está em `servicos/identidade_equipe.py`, que também grava ip e aparelho). `login_id` (PLAN-014 C8)
+    padrão NULL: como as sessões abertas antes da migração 14."""
     assert area in AREAS
     agora = agora or time.time()
     banco.executar(
-        "INSERT INTO equipe_sessoes (token_hash, equipe_id, area, criada_em, ultimo_uso) VALUES (?, ?, ?, ?, ?)",
-        _sha(token), equipe_id, area, agora, agora,
+        "INSERT INTO equipe_sessoes (token_hash, equipe_id, area, criada_em, ultimo_uso, login_id) VALUES (?, ?, ?, ?, ?, ?)",
+        _sha(token), equipe_id, area, agora, agora, login_id,
     )
