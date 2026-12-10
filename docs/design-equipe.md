@@ -21,7 +21,7 @@ Cada passo termina com a tela aberta em `/equipe/...` para você aprovar, e um c
 
 1. **Base visual.** Cores do tema escuro, escala de texto mais compacta e os componentes comuns: tabela com filtro e
    ordenação, pílula de situação, ficha de dados, diálogo de motivo (toda ação da equipe pede motivo), aviso de
-   reautenticação, estados vazio, carregando e erro. Uma página `/equipe/componentes` mostra todos.
+   reautenticação (desde a D-15, "Confirme que é você" a cada ação, sem janela de 5 minutos), estados vazio, carregando e erro. Uma página `/equipe/componentes` mostra todos.
 2. **Moldura.** Menu lateral por área (Suporte ou Admin), barra de cima com a área, a pessoa, o papel, a busca de
    cliente e o botão de tema; a troca "Ver como" para revisar os três papéis.
 3. **Entrar.** E-mail e senha, código do app, códigos de recuperação, sessão expirada.
@@ -97,6 +97,11 @@ Entrar (`/equipe/entrar`, só o ramo de exemplo), aprovada pelo dono com os padr
 5. **Caixa de erro sem vermelho:** a página de entrar não usa o escopo `.eq` (opção A); o dono aprovou assim.
 6. **Para a tela real:** o motivo da sessão expirada deve vir do servidor, não de `?motivo=` (um link montado poderia mostrar um
    "acesso removido" falso). Aprovar esta tela não prova o login real (QA-068).
+7. **Depois do PLAN-014 (10/12/2026):** o erro único agora diz "Não deu para entrar com esses dados. Confira e tente de novo." e o
+   contorno de foco fica colado ao campo (D-14, C2). O Admin escolhe a área depois do login na página `/equipe/entrar/area`, e o menu
+   lateral do modo real tem o botão "Trocar de área" acima de "Sair" (D-12, C9; a troca passa por um bilhete de uso único de 60 s,
+   `admin.md` seção 10.2). Toda ação que muda algo abre o diálogo "Confirme que é você" (senha e código do app, a cada ação, sem
+   janela de 5 minutos: D-15, C7). Na maquete (sem API) o "Vale 5 min" e o "Reautenticado 4:32" seguem como exemplo (ficha ARES-QA-117).
 
 ### Tela 4 (04/12/2026)
 

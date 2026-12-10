@@ -616,6 +616,7 @@ Aprovado pelo dono (`aprovo PLAN-014`), execução ARES-2026-005, com as recomen
   `…-003603-plan014-d12api-ip-antes`; suíte **2708** (2706 + os 2 pulados conhecidos) em `…/20261210-003707-plan014-d12api-suite3`;
   corridas **87** em `…/20261210-004518-plan014-d12api-corridas2`; assertivas `audit/evidence/api-tests/plan014/20261210-004756-c8-assertivas.txt`.
 - [x] **C8 (`0ceb504`)** commitado.
+- [x] **C9 (`5aff26a`)** commitado.
 - [x] **C9** + **P5** (D-12 nas telas; P5 aprovado pelo dono no navegador em 10/12/2026, 4322 + 4323 ao mesmo tempo pela cópia de
   trabalho da Q-10): depois do login o Admin escolhe "Suporte" ou "Administração" (só visual; Suporte e Financeiro entram direto);
   página nova `/equipe/entrar/area` apaga o `#b=` da barra com `history.replaceState` antes de qualquer pedido, manda o bilhete só no
@@ -626,8 +627,16 @@ Aprovado pelo dono (`aprovo PLAN-014`), execução ARES-2026-005, com as recomen
   Lista exata que cresceu: importadores de `equipe-api` em `equipe-estatico.test.ts` (+ `troca-area.ts`). EVID: site **617**, equipe
   **122**, equipe-real **31**, build ok e servidor **49** em `audit/evidence/api-tests/plan014/20261210-0102*-d12tela-*.txt`;
   assertivas `…/20261210-010304-c9-assertivas.txt`; P5 `…/20261210-0110-manual-p5.md`.
-- [ ] **C10**: documentação de fechamento.
-- [ ] **C10**: documentação de fechamento; depois TV, SAST, DEP, teste de invasão, REVIEW-023 3× e revisão final.
+- [x] **C10**: documentação de fechamento (10/12/2026, só documentação, sem código nem teste novo). D-12, D-14, D-15, D-16 e MD-2
+  marcadas como feitas, com commits e data, em `docs/decisoes-admin-suporte.md`; login único, bilhete de troca de área e
+  confirmação por ação em `docs/admin.md` (seções 2, 9 e 10) e `docs/suporte.md`; `docs/design-orbita.md` (DialogoReauth agora é
+  "Confirme que é você", sem "Vale 5 min") e `docs/design-equipe.md`; cinco fichas novas no `docs/seguranca/registro.json`
+  (198 → 203, nada aceito): ARES-QA-116 (bilhete no fragmento da URL, baixa), QA-117 (rota `/sessao/reautenticar` sem uso e
+  "Vale 5 min" na maquete), QA-118 (resíduos da D-15), QA-119 (resíduos da D-12) e QA-120 (`PUBLIC_EQUIPE_*_URL` no deploy,
+  `futura`); a cadeia da auditoria sem âncora (QA-075), o 403 `papel` (QA-052), a SEC-042, a SEC-021 e a QA-113 já tinham ficha;
+  seção 5.1 de `docs/ciberseguranca.md` e `CLAUDE.md` atualizados. EVID: registro válido (203 fichas, ids únicos, CRLF, uma por
+  linha) em `audit/evidence/api-tests/plan014/20261210-011431-registro-check-c10.txt`.
+- [ ] Depois do C10: TV, SAST, DEP, teste de invasão local, REVIEW-023 3× e revisão final.
 
 ## Onde está cada coisa
 

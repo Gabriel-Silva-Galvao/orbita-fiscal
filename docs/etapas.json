@@ -285,7 +285,7 @@
     ["C8: D-12, um login para as duas áreas (API)", true],
     ["C9: D-12, escolha de área e Trocar de área (telas)", true],
     ["P5: seu teste da troca de área", true],
-    ["C10: documentação de fechamento", false],
+    ["C10: documentação de fechamento", true],
     ["TV: rodada final de testes", false],
     ["SAST e DEP", false],
     ["PT: teste de invasão local", false],

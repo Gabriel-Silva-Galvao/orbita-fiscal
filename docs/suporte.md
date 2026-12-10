@@ -162,11 +162,16 @@ OpenAPI (decisão do PLAN-010) e o contrato vale pelos testes `api/tests/test_eq
 |---|---|---|---|
 | `POST /clientes/busca` (e-mail inteiro ou id da conta) | Suporte, Financeiro e Admin | não | 60 em 10 min |
 | `GET /clientes/{id}` (ficha; assinatura, nota fiscal e faturas só para Financeiro e Admin) | Suporte, Financeiro e Admin | não | 120 em 10 min |
-| `POST /clientes/{id}/sessoes/encerrar` (motivo de 3 a 300 caracteres) | Suporte, Financeiro e Admin | não (a D-15 passa a exigir) | sem limite |
+| `POST /clientes/{id}/sessoes/encerrar` (motivo de 3 a 300 caracteres) | Suporte, Financeiro e Admin | sim, senha e código no corpo a cada vez (D-15) | sem limite |
 | `GET /reembolsos` e `GET /reembolsos/{id}` | Financeiro e Admin (Suporte recebe 403) | não | sem limite |
-| `POST /reembolsos/{id}/decisao` (cabeçalho `Idempotency-Key`; aprovar ou recusar, com motivo) | Financeiro e Admin | sim, 5 min (a D-15 passa a exigir em toda decisão) | 20 por hora |
+| `POST /reembolsos/{id}/decisao` (cabeçalho `Idempotency-Key`; aprovar ou recusar, com motivo) | Financeiro e Admin | sim, senha e código no corpo a cada decisão (D-15) | 20 por hora |
 
 - Ver o documento inteiro do cliente (`POST /clientes/{id}/documento`) não existe no `suporte.`: é só do Admin no `admin.`.
+- **Entrar e sair (PLAN-014, 10/12/2026):** a pessoa entra **uma vez** para as duas áreas. Suporte e Financeiro entram direto no
+  `suporte.`; o Admin escolhe a área depois do login e pode usar "Trocar de área". "Sair" encerra as duas áreas do mesmo login (D-12,
+  [admin.md](admin.md), seções 2 e 10.2). Toda ação que muda algo pede **senha e código do app na hora**, na tela "Confirme que é você" (D-15).
+- **Ficha do cliente para o Suporte (MD-2):** sem CPF/CNPJ, nem mascarado; mostra a situação de pagamento (em dia, pendente, suspensa)
+  sem valor, forma de pagamento, QR, linha digitável nem link. Financeiro e Admin continuam vendo a assinatura.
 - Toda leitura e toda decisão grava uma linha na auditoria; um 403 grava `acesso_negado` e um 429 grava `limite_excedido`.
 - Erros no formato `{"detail": {"codigo", "mensagem"}}`; a decisão de reembolso pode responder 202 `nao_confirmado` e 502 `asaas_recusou`
   (detalhes em `admin.md`).

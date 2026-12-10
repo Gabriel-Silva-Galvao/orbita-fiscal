@@ -38,7 +38,13 @@ corrigidas no ciclo 2 e verificadas no REVIEW-018 (3 concordâncias cada); a SEC
   não vai para o suporte nem para o site, e vice-versa. `SameSite=Strict` e `HttpOnly` nas duas áreas, sem `Max-Age`; o
   token nunca vai no corpo da resposta. A área do login vem da `Origin` do pedido, nunca do corpo. A topologia final dos
   cookies entre os subdomínios e o do cliente ainda precisa ser validada na produção (ARES-QA-060).
-- **Login próprio em cada área.** Quem é Admin e quer usar o suporte entra lá também (mesma conta, sessão separada).
+- **Um login para as duas áreas (D-12, PLAN-014, 10/12/2026).** A pessoa entra **uma vez** (e-mail, senha e código do app). O Admin
+  escolhe a área depois do login (página `/equipe/entrar/area`) e pode usar "Trocar de área" no menu; Suporte e Financeiro entram
+  direto no `suporte.`. As sessões e os cookies continuam **separados por área**: a troca passa por um **bilhete de uso único**, que
+  vale 60 s e é pedido na área atual e resgatado na área de destino. "Sair" encerra as duas áreas do mesmo login. O `ADMIN_IPS`
+  continua valendo a cada pedido do `admin.`. Como o bilhete funciona está na seção 10.2. Para a troca funcionar, o site precisa de
+  `PUBLIC_EQUIPE_SUPORTE_URL` e `PUBLIC_EQUIPE_ADMIN_URL` (as mesmas origens do `SUPORTE_URL` e do `ADMIN_URL` da API); sem elas a
+  troca é recusada.
 - **API:** as rotas da equipe ficam num serviço separado do da API do cliente (`api/app/equipe/`, processo próprio;
   decidido em 30/11/2026). O CORS de cada área aceita só a própria origem.
 - **Fora do Google e dos buscadores:** `robots.txt` com `Disallow: /`, `X-Robots-Tag: noindex` e nenhum link a partir do
@@ -80,9 +86,11 @@ corrigidas no ciclo 2 e verificadas no REVIEW-018 (3 concordâncias cada); a SEC
 - 30 minutos sem uso; no máximo 8 horas. Cada login ou reautenticação gera um token novo. Sair de todos os aparelhos ao
   trocar a senha ou ser removido é da Fase 3 (hoje só o `resetar-fator` apaga as sessões da pessoa). Várias sessões da
   mesma pessoa são permitidas (DN-13).
-- **Reautenticação** (senha + código do app de novo, `POST /equipe/v1/sessao/reautenticar`, com a sessão da própria
-  área) antes de: reembolso, suspensão, exclusão de conta, mudar papel, convidar, mostrar CPF/CNPJ inteiro e exportar a
-  auditoria. Vale por 5 minutos. O mecanismo está pronto; as ações que o exigem são das Fases 2 e 3.
+- **Confirmação em cada ação (D-15, PLAN-014 C6 e C7, 10/12/2026).** Toda ação que muda algo (aprovar e recusar reembolso,
+  encerrar sessões, e as das Fases 2 e 3: suspensão, exclusão, mudar papel, convidar, mostrar CPF/CNPJ inteiro, exportar a
+  auditoria) leva a **senha e o código do app no corpo do pedido**, a cada vez, **sem janela de 5 minutos**. A tela mostra
+  "Confirme que é você". Leitura não pede. A rota `POST /equipe/v1/sessao/reautenticar` continua na API, mas as telas não a usam mais
+  (ficha ARES-QA-117). Efeito conhecido: cada código vale uma vez, então duas ações em menos de 30 s fazem esperar o próximo.
 
 **Tentativas**
 - 5 erros de senha ou de código por conta, **por área e por rede de origem** em 15 minutos: bloqueio de 15 minutos **só para
@@ -196,16 +204,19 @@ as fases seguintes. Lista completa, por e-mail, na hora:
 |---|---|
 | `POST /equipe/v1/sessao` | Entra: e-mail, senha e **ou** o código do app **ou** um código de recuperação, num pedido só. Define o cookie da área. Erros iguais para e-mail inexistente, senha errada e código errado. |
 | `DELETE /equipe/v1/sessao` | Sai (pode repetir sem erro) e expira o cookie. |
-| `POST /equipe/v1/sessao/reautenticar` | Senha e código de novo; troca o token e vale por 5 minutos. |
+| `POST /equipe/v1/sessao/reautenticar` | Senha e código de novo; troca o token. Sem uso nas telas desde a D-15 (ficha ARES-QA-117); a confirmação agora vai no corpo de cada ação. |
+| `POST /equipe/v1/sessao/area` e `POST /equipe/v1/sessao/area/resgate` | Troca de área com o mesmo login (D-12), seção 10.2. |
 | `GET /equipe/v1/eu` | Quem é, o papel e as ações que o papel pode nesta área. |
 
-- Toda ação passa por `exige(ação)`: sessão da área, área, papel e reautenticação, e o que não está na tabela é negado.
+- Toda ação passa por `exige(ação)`: sessão da área, área, papel e, nas que mudam algo, a confirmação no corpo (D-15), e o que não está na tabela é negado.
   Cada resposta leva `Cache-Control: no-store`, e todo erro tem `detail.codigo` e `detail.mensagem`.
 - 5 erros por conta e por área em 15 minutos bloqueiam 15 minutos; 20 erros por IP dão 429 sem dizer o tempo. Em `admin.`,
   papel e `ADMIN_IPS` são conferidos antes da senha.
 - A rota antiga `GET /equipe/eu` e o cabeçalho `X-Motivo` foram removidos (DN-08, D-08).
 - No site, sem `PUBLIC_EQUIPE_API_URL` as telas `/equipe` continuam maquete; com ela, o entrar e a moldura falam com a API
-  (configurações `api-equipe`, `site-suporte` e `site-admin` do `.claude/launch.json`).
+  (configurações `api-equipe`, `site-suporte` e `site-admin` do `.claude/launch.json`). Para a troca de área (D-12, C9 do PLAN-014) os
+  dois sites também levam `PUBLIC_EQUIPE_SUPORTE_URL` (`http://localhost:4322`) e `PUBLIC_EQUIPE_ADMIN_URL` (`http://localhost:4323`),
+  iguais ao `SUPORTE_URL` e ao `ADMIN_URL` da API; sem elas a troca é recusada. Em produção entram no plano de deploy (PLAN-020).
 - **Falta fazer pelo dono:** criar a `EQUIPE_CHAVE_TOTP` e o `ADMIN_IPS` no `api/.env`, rodar o `primeiro-admin` e testar
   as telas à mão.
 
@@ -236,11 +247,11 @@ vem da tabela de permissões (`api/app/servicos/permissoes.py`), na ordem: sess�
 |---|---|---|---|---|---|---|---|---|
 | `POST /clientes/busca` | `suporte.`: Suporte, Financeiro e Admin; `admin.`: Admin | não | `{"termo"}`: e-mail inteiro ou id da conta; acima de 254 caracteres dá 422 `termo_invalido` | 200 `{"cliente": {"id", "nome"} \| null}` (nunca `LIKE`; não achar e termo torto dão `null`) | 401, 403, 422, 429 `limite_excedido` | leitura, segura | `buscar_cliente` (alvo: a conta achada ou vazio; o termo não é gravado) | 60 em 10 min |
 | `GET /clientes/{id}` | as mesmas; blocos por papel: assinatura, nota fiscal e faturas só Financeiro e Admin; `pluginUso` só Admin no `admin.` | não | não tem; `id` no formato uuid4 (senão 422) | 200 ficha: `conta` (documento mascarado), `plano`, `plugin`, `pluginUso`, `assinatura`, `notaFiscal`, `faturas`, `faturasErro`, `aparelhos`, `historico`, `acoes` | 401, 403, 404 `cliente_inexistente`, 422, 429 | leitura, segura | `ver_ficha` (alvo: a conta) | 120 em 10 min |
-| `POST /clientes/{id}/documento` | só `admin.`, Admin (no `suporte.` dá 403 `area_recusada`) | sim, 5 min | `{"motivo"}`, 3 a 300 caracteres depois de tirar espaços repetidos | 200 `{"tipo", "documento", "validoAte"}` (`validoAte` = 60 s à frente; a tela esconde o número depois disso) | 401, 403 `reautenticar`, `papel`, `area_recusada` ou `ip_recusado`, 404 `cliente_inexistente` ou `documento_inexistente`, 422 `motivo_obrigatorio` ou `motivo_invalido`, 429 | não é idempotente de propósito: cada revelação é uma linha | `ver_documento_inteiro` (com o motivo), gravada e confirmada antes de o documento sair | 10 por hora |
-| `POST /clientes/{id}/sessoes/encerrar` | `suporte.`: os três papéis; `admin.`: Admin | não (hoje; a D-15 passa a exigir) | `{"motivo"}`, 3 a 300 | 200 `{"encerradas": n}` (0 se não havia sessão) | 401, 403, 404 `cliente_inexistente`, 422 | idempotente por natureza | `equipe_encerrou_sessoes` (com o motivo) e uma linha no histórico da conta | **sem limite** (decisão do dono de 06/12/2026, ficha ARES-QA-098) |
+| `POST /clientes/{id}/documento` | só `admin.`, Admin (no `suporte.` dá 403 `area_recusada`) | sim: `confirmacao` (senha e código) no corpo, a cada vez (D-15) | `{"motivo", "confirmacao"}`, motivo de 3 a 300 caracteres depois de tirar espaços repetidos | 200 `{"tipo", "documento", "validoAte"}` (`validoAte` = 60 s à frente; a tela esconde o número depois disso) | 401, 403 `reautenticar`, `papel`, `area_recusada` ou `ip_recusado`, 404 `cliente_inexistente` ou `documento_inexistente`, 422 `motivo_obrigatorio` ou `motivo_invalido`, 429 | não é idempotente de propósito: cada revelação é uma linha | `ver_documento_inteiro` (com o motivo), gravada e confirmada antes de o documento sair | 10 por hora |
+| `POST /clientes/{id}/sessoes/encerrar` | `suporte.`: os três papéis; `admin.`: Admin | sim: `confirmacao` no corpo (D-15, desde o C6 do PLAN-014) | `{"motivo", "confirmacao"}`, motivo de 3 a 300 | 200 `{"encerradas": n}` (0 se não havia sessão) | 401, 403, 404 `cliente_inexistente`, 422 | idempotente por natureza | `equipe_encerrou_sessoes` (com o motivo) e uma linha no histórico da conta | **sem limite** (decisão do dono de 06/12/2026, ficha ARES-QA-098) |
 | `GET /reembolsos` | só `suporte.`: Financeiro e Admin (no `admin.` dá 403 `area_recusada`; Suporte dá 403 `papel`) | não | consulta: `aba` (`para_decidir`, `em_analise` ou `decididos`), `revisao` e `vencido` (0 ou 1), `limite` (1 a 50; padrão 25), `cursor`; parâmetro fora da lista dá 422 `parametro_invalido` | 200 `{"itens", "contagens", "proximoCursor"}` | 401, 403, 422 (`parametro_invalido`, `cursor_invalido`) | leitura, com cursor assinado (vale só no processo que o gerou) | `ver_fila_reembolsos` (uma por página, sem alvo) | sem limite (ficha ARES-QA-101) |
 | `GET /reembolsos/{id}` | as mesmas; `fotoUso` só com a permissão de uso do plugin no reembolso (Financeiro e Admin) | não | não tem; `id` numérico (senão 422) | 200 detalhe: pedido, questionário (texto do cliente, mostrar só como texto), `fotoUso`, `pagamentos`, `pagamentosErro`, motivos de recusa disponíveis | 401, 403, 404 `pedido_inexistente`, 422 | leitura, segura | `ver_reembolso` (alvo: a conta do cliente) | sem limite |
-| `POST /reembolsos/{id}/decisao` | só `suporte.`: Financeiro e Admin | sim, 5 min (a D-15 passa a exigir em toda decisão) | cabeçalho `Idempotency-Key` (uuid4, obrigatório) e `{"acao": "aprovar" \| "recusar", "motivo", "motivoRecusa"}`; `motivo` de 3 a 300; `motivoRecusa` obrigatório e da lista fechada só na recusa, proibido na aprovação | 200 `{"pedido": {"id", "situacao"}}`; 202 `{"codigo": "nao_confirmado"}` quando o Asaas não deu resposta certa | 401, 403, 404 `pedido_inexistente`, 409 `ja_decidido` ou `em_andamento`, 422 (`chave_idempotencia`, `chave_reutilizada`, `entrada_invalida`, `motivo_recusa`, `motivo_indisponivel`, `motivo_obrigatorio`), 429, 502 `asaas_recusou` (nada foi estornado; o pedido volta para "Para decidir") | a mesma chave com o mesmo pedido e corpo devolve a mesma resposta; chave com outro pedido ou corpo dá 422; a chave fica guardada por 30 dias; no 202, repetir com a mesma chave só reconfere no Asaas e nunca estorna de novo | `reembolso_decisao_iniciada` (antes de qualquer chamada ao Asaas) e depois `reembolso_aprovado`, `reembolso_recusado`, `reembolso_estorno_falhou` ou `reembolso_nao_confirmado` | 20 por hora (a repetição também conta) |
+| `POST /reembolsos/{id}/decisao` | só `suporte.`: Financeiro e Admin | sim: `confirmacao` no corpo em toda decisão (D-15, desde o C6 do PLAN-014) | cabeçalho `Idempotency-Key` (uuid4, obrigatório) e `{"acao": "aprovar" \| "recusar", "motivo", "motivoRecusa", "confirmacao"}`; `motivo` de 3 a 300; `motivoRecusa` obrigatório e da lista fechada só na recusa, proibido na aprovação | 200 `{"pedido": {"id", "situacao"}}`; 202 `{"codigo": "nao_confirmado"}` quando o Asaas não deu resposta certa | 401, 403, 404 `pedido_inexistente`, 409 `ja_decidido` ou `em_andamento`, 422 (`chave_idempotencia`, `chave_reutilizada`, `entrada_invalida`, `motivo_recusa`, `motivo_indisponivel`, `motivo_obrigatorio`), 429, 502 `asaas_recusou` (nada foi estornado; o pedido volta para "Para decidir") | a mesma chave com o mesmo pedido e corpo devolve a mesma resposta; chave com outro pedido ou corpo dá 422; a chave fica guardada por 30 dias; no 202, repetir com a mesma chave só reconfere no Asaas e nunca estorna de novo | `reembolso_decisao_iniciada` (antes de qualquer chamada ao Asaas) e depois `reembolso_aprovado`, `reembolso_recusado`, `reembolso_estorno_falhou` ou `reembolso_nao_confirmado` | 20 por hora (a repetição também conta) |
 
 - **Fonte da verdade:** a API da equipe não publica OpenAPI (`openapi_url=None`, decisão do PLAN-010). O contrato vale pelos
   testes: `api/tests/test_equipe_clientes_contrato.py` e `api/tests/test_equipe_reembolsos_contrato.py`, que comparam as chaves e os
@@ -249,8 +260,9 @@ e pelos arquivos de contrato). O arquivo `test_equipe_contrato_plan012.py`, cita
 - **Versão:** tudo dentro de `/equipe/v1`, só com acréscimo. `/eu`, `/sessao` e `/sessao/reautenticar` não mudaram.
 - **Cabeçalhos:** o CORS da API da equipe aceita os cabeçalhos `content-type` e `idempotency-key`.
 - **Limites:** contados por pessoa em janela deslizante (tabela `equipe_uso`, só id, ação e hora); a tentativa recusada não é gravada.
-- **O que ainda muda:** a D-15 (senha e código em toda ação que muda algo, sem a janela de 5 minutos) altera a coluna
-  "Reautenticação" das duas rotas de escrita.
+- **D-15 (PLAN-014 C6, 10/12/2026):** a coluna "Reautenticação" acima já mostra o que vale hoje: nas rotas de escrita, a senha e o
+  código do app vão em `confirmacao` no corpo, a cada ação, sem janela de 5 minutos. Falta de `confirmacao`: 403 `reautenticar`;
+  senha ou código errado: 403 `confirmacao_recusada`; código já usado: 409 `codigo_repetido`.
 
 ### 10.1 Auditoria (PLAN-014 C4, D-16, 09/12/2026)
 
