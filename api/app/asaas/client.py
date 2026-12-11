@@ -205,6 +205,13 @@ class AsaasClient:
     def criar_assinatura(self, **dados: Any) -> dict:
         return self._req("POST", "/subscriptions", dados)
 
+    def listar_assinaturas(self, external_reference: str | None = None, customer: str | None = None, status: str | None = None,
+                           offset: int = 0, limit: int = 100) -> list[dict]:
+        """PLAN-015 C5: lista com os filtros `externalReference`, `customer` e `status` (formato documentado; conferir no sandbox, PLAN-016)."""
+        filtros = {"externalReference": external_reference, "customer": customer, "status": status}
+        params = {k: v for k, v in filtros.items() if v is not None}
+        return self._req("GET", "/subscriptions", params={**params, "offset": offset, "limit": limit})["data"]
+
     def obter_assinatura(self, sid: str) -> dict:
         return self._req("GET", f"/subscriptions/{sid}")
 

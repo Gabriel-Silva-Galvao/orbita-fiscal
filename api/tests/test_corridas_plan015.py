@@ -60,3 +60,44 @@ def test_ares_sec_051_limpeza_e_sair_ao_mesmo_tempo_a_outra_area_nunca_sobrevive
     assert eq.banco.um("SELECT COUNT(*) AS n FROM equipe_sessoes")["n"] == 0
     assert eq.banco.um("SELECT COUNT(*) AS n FROM auditoria WHERE acao = 'saiu'")["n"] == 1  # só a viva
     assert registro.conferir_auditoria(eq.banco) is None
+
+
+@pytest.mark.parametrize("rodada", [1, 2, 3])
+def test_plan015_c5c_duas_abas_assinando_com_o_duplo_lento_uma_assinatura_no_asaas(tmp_path, rodada):
+    """C5-C: duas abas assinam ao mesmo tempo e o Asaas demora. Um 201, um 409 (`em_andamento`), uma assinatura no Asaas, uma intenção
+    `concluida` e a reserva liberada."""
+    import httpx
+
+    from app import migracoes
+    from app.asaas.client import AsaasClient
+    from app.servicos import assinaturas as servico
+    from app.servicos.base import Ator, ErroDeNegocio
+    from tests.duplo_asaas import BASE_URL_DUPLO, DuploAsaas
+
+    duplo = DuploAsaas()
+
+    def lento(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST" and request.url.path.endswith("/subscriptions"):
+            time.sleep(0.4)
+        return duplo.transporte.handle_request(request)
+
+    asaas = AsaasClient(BASE_URL_DUPLO, duplo.chave, http=httpx.Client(transport=httpx.MockTransport(lento)))
+    banco = Banco(str(tmp_path / "c5c.db"))
+    migracoes.aplicar(banco.con)
+    barreira = threading.Barrier(2)
+
+    def aba():
+        barreira.wait()
+        try:
+            servico.assinar(banco, asaas, Ator.cliente("u1"), "u1", "u1@exemplo.com", nome="Fulana de Teste",
+                            cpf_cnpj="52998224725", plano="bronze", forma="pix")
+            return 201
+        except ErroDeNegocio as e:
+            return e.status
+
+    with ThreadPoolExecutor(2) as ex:
+        resultados = sorted(f.result() for f in [ex.submit(aba), ex.submit(aba)])
+    assert resultados == [201, 409]
+    assert len([s for s in duplo.assinaturas.values() if not s["deleted"]]) == 1
+    assert [i["estado"] for i in banco.todos("SELECT estado FROM cobranca_intencoes WHERE usuario_id = 'u1'")] == ["concluida"]
+    assert banco.um("SELECT * FROM operacoes_cobranca WHERE usuario_id = 'u1'") is None

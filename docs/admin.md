@@ -307,6 +307,12 @@ reautenticação nem motivo (são leituras). Suporte e Financeiro, e o Admin no 
   `equipe_trocas_area`, o índice `equipe_sessoes_login`, a coluna `login_id` (exige SQLite 3.35 ou mais) e a linha da versão 14. As
   sessões abertas continuam valendo; os bilhetes somem.
 
+### 10.3 Migração 15: intenção de assinatura (PLAN-015 C5, 11/12/2026)
+
+- Tabela `cobranca_intencoes` (só ids, plano, forma e estado; sem dado pessoal) e o índice `cobranca_intencoes_usuario`. **Caminho de
+  volta (manual, com as APIs paradas e cópia do banco):** em `api/`, `python -m app.migracoes --reverter-ate 14`, que apaga a tabela e a
+  linha da versão 15.
+
 ## 11. Ainda em aberto
 
 - O domínio definitivo (os nomes `admin.` e `suporte.` dependem dele).

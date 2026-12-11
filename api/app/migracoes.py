@@ -257,11 +257,22 @@ MIGRACOES: list[tuple[int, str, Passo]] = [
         " area_destino TEXT NOT NULL CHECK (area_destino IN ('suporte','admin')),"
         " login_id TEXT NOT NULL, sessao_criada_em REAL NOT NULL, rede TEXT NOT NULL, criado_em REAL NOT NULL, usado_em REAL);"
         "CREATE INDEX equipe_trocas_area_criado ON equipe_trocas_area (criado_em)"),
+    # PLAN-015 C5 (item 37): a intenção de assinar é gravada ANTES de chamar o Asaas (a `externalReference` leva o id dela), para achar a
+    # assinatura que o Asaas criou mas a resposta se perdeu. Sem dado pessoal (só ids, plano e forma). Caminho de volta (manual, API parada e
+    # cópia do banco; está em REVERSOES[15]): DROP TABLE cobranca_intencoes (leva o índice junto); DELETE FROM migracoes WHERE versao = 15
+    # (`python -m app.migracoes --reverter-ate 14` faz tudo).
+    (15, "Intenção de assinatura: assinar sem assinatura órfã (PLAN-015)",
+        "CREATE TABLE cobranca_intencoes (id TEXT PRIMARY KEY, usuario_id TEXT NOT NULL,"
+        " tipo TEXT NOT NULL CHECK (tipo IN ('assinar')),"
+        " estado TEXT NOT NULL CHECK (estado IN ('em_curso','concluida','sem_efeito','incerta')),"
+        " plano TEXT NOT NULL, forma TEXT NOT NULL, subscription_id TEXT, criada_em REAL NOT NULL, atualizada_em REAL NOT NULL);"
+        "CREATE INDEX cobranca_intencoes_usuario ON cobranca_intencoes (usuario_id, estado)"),
 ]
 
-# Reversão manual (nunca roda na subida nem pela API). Só existe para as migrações do PLAN-009, PLAN-010, PLAN-012 e PLAN-014 (9 a 14); as anteriores não
+# Reversão manual (nunca roda na subida nem pela API). Só existe para as migrações do PLAN-009, PLAN-010, PLAN-012, PLAN-014 e PLAN-015 (9 a 15); as anteriores não
 # têm reversão e `reverter` recusa descer abaixo da 8. Os índices caem junto com as tabelas.
 REVERSOES: dict[int, Union[str, Callable[[sqlite3.Connection], None]]] = {
+    15: "DROP TABLE cobranca_intencoes",
     14: "DROP TABLE equipe_trocas_area; DROP INDEX equipe_sessoes_login; ALTER TABLE equipe_sessoes DROP COLUMN login_id",
     13: "DROP INDEX auditoria_acao; DROP INDEX auditoria_quando",
     12: _reverter_12,

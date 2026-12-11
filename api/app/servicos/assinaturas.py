@@ -18,6 +18,7 @@ from typing import Iterator, NamedTuple
 from app.asaas.client import AsaasClient, AsaasError
 from app.db import Banco, transacao
 from app.documentos import normalizar_documento
+from app.servicos import intencoes_cobranca as ic
 from app.servicos.base import Ator, ErroDeNegocio
 from app.servicos.registro import registrar
 
@@ -216,6 +217,93 @@ def mudar_status(banco: Banco, subscription_id: str, novo: str, pago_em: str | N
         registrar(banco, ator or Ator.sistema("asaas"), a["usuario_id"], "situacao_da_assinatura", {"de": a["status_acesso"], "para": novo})
 
 
+def _cancelar_anterior_ainda_ativa(banco: Banco, asaas: AsaasClient, usuario_id: str) -> None:
+    """PLAN-015 C5 (d): a linha anterior (cancelada/reembolsada) pode apontar para uma assinatura que no Asaas ainda cobra. Cancela antes de criar a
+    nova (404 = já cancelada = sucesso). Falha: 502 e nada novo é criado."""
+    a = _assinatura(banco, usuario_id)
+    if not a or a["status_acesso"] not in STATUS_FINAIS:
+        return
+    try:
+        try:
+            atual = asaas.obter_assinatura(a["subscription_id"])
+        except AsaasError as e:
+            if e.status == 404:
+                return
+            raise
+        if atual.get("deleted") is True or atual.get("status") == "INACTIVE":
+            return
+        cancelar_assinatura_no_asaas(asaas, a["subscription_id"])
+    except AsaasError:
+        log.warning("assinar: não foi possível encerrar a assinatura anterior no Asaas (conta %s)", usuario_id)
+        raise ErroDeNegocio(502, "anterior_nao_encerrada", "Não foi possível encerrar a assinatura anterior agora. Tente de novo em instantes.") from None
+
+
+def _reconciliar_intencoes(banco: Banco, asaas: AsaasClient, usuario_id: str) -> dict | None:
+    """PLAN-015 C5 (a): intenção `incerta` ou `em_curso` velha da pessoa: lê no Asaas pela `externalReference`. Achou ativa: devolve a intenção
+    (com `subscription_id`) para adotar; não achou: `sem_efeito`."""
+    adotada = None
+    for i in ic.pendentes_da_pessoa(banco, usuario_id):
+        try:
+            achadas = asaas.listar_assinaturas(external_reference=ic.referencia(usuario_id, i["id"]))
+        except AsaasError as e:
+            raise erro_asaas(e)
+        viva = next((s for s in achadas if s.get("status") == "ACTIVE" and not s.get("deleted")), None)
+        if viva and adotada is None:
+            adotada = {**i, "subscription_id": viva["id"]}
+        elif not viva:
+            ic.marcar_sem_efeito(banco, i["id"])
+    return adotada
+
+
+def _rede_de_seguranca(banco: Banco, asaas: AsaasClient, usuario_id: str, plano: str, forma: str, customer_id: str) -> None:
+    """PLAN-015 C5 (b): assinatura ativa do cliente no Asaas que não é a local nem uma das anteriores: NÃO cria outra e nunca adota (não nasceu de
+    uma intenção nossa). Fica uma intenção `incerta` para a equipe ver."""
+    try:
+        ativas = asaas.listar_assinaturas(customer=customer_id, status="ACTIVE")
+    except AsaasError as e:
+        raise erro_asaas(e)
+    conhecidas = {r["subscription_id"] for r in banco.todos("SELECT subscription_id FROM assinaturas_anteriores WHERE usuario_id = ?", usuario_id)}
+    local = _assinatura(banco, usuario_id)
+    if local:
+        conhecidas.add(local["subscription_id"])
+    if any(s["id"] not in conhecidas for s in ativas):
+        ic.marcar_incerta(banco, ic.criar(banco, usuario_id, plano, forma))
+        raise ErroDeNegocio(409, "conferir_assinatura", "Já existe uma assinatura em processamento. Confira em Plano e pagamento.")
+
+
+def _gravar_nova(banco: Banco, usuario_id: str, intencao_id: str, sub: dict, plano: str, forma: str, final_cartao: str | None) -> None:
+    """Numa transação: copia a anterior para `assinaturas_anteriores` (ARES-SEC-021), `UPDATE` explícito se a linha existe (só se o estado for
+    final; senão 409 sem substituir) ou `INSERT` se não existe, e a intenção `concluida`. Sem `INSERT OR REPLACE`."""
+    hoje = date.today().isoformat()
+    with banco.trava, banco.con:
+        atual = banco.con.execute("SELECT status_acesso FROM assinaturas WHERE usuario_id = ?", (usuario_id,)).fetchone()
+        if atual is None:
+            banco.con.execute(
+                "INSERT INTO assinaturas (usuario_id, subscription_id, plano, forma, status_acesso, criada_em, final_cartao) VALUES (?, ?, ?, ?, 'pendente', ?, ?)",
+                (usuario_id, sub["id"], plano, forma, hoje, final_cartao),
+            )
+        else:
+            if atual["status_acesso"] not in STATUS_FINAIS:
+                raise ErroDeNegocio(409, "ja_assinante", "Esta conta já tem uma assinatura. Troque o plano ou a forma de pagamento no Portal.")
+            banco.con.execute(
+                "INSERT INTO assinaturas_anteriores (usuario_id, subscription_id, plano, forma, status_acesso, criada_em,"
+                " primeira_paga_em, cancelada_em, acesso_ate, reembolso_em, final_cartao)"
+                " SELECT usuario_id, subscription_id, plano, forma, status_acesso, criada_em, primeira_paga_em,"
+                " cancelada_em, acesso_ate, reembolso_em, final_cartao FROM assinaturas WHERE usuario_id = ?",
+                (usuario_id,),
+            )
+            banco.con.execute(
+                "UPDATE assinaturas SET subscription_id = ?, plano = ?, forma = ?, status_acesso = 'pendente', primeira_paga_em = NULL, criada_em = ?,"
+                " final_cartao = ?, cancelada_em = NULL, acesso_ate = NULL, reembolso_em = NULL, atualizado_em = datetime('now')"
+                " WHERE usuario_id = ? AND status_acesso IN ('cancelado', 'reembolsado')",
+                (sub["id"], plano, forma, hoje, final_cartao, usuario_id),
+            )
+        banco.con.execute(
+            "UPDATE cobranca_intencoes SET estado = 'concluida', subscription_id = ?, atualizada_em = ? WHERE id = ?",
+            (sub["id"], time.time(), intencao_id),
+        )
+
+
 def assinar(
     banco: Banco, asaas: AsaasClient, ator: Ator, usuario_id: str, email: str, *,
     nome: str, cpf_cnpj: str, plano: str, forma: str, cartao: dict | None = None, ip: str = "127.0.0.1",
@@ -243,6 +331,18 @@ def assinar(
                     usuario_id, email, nome, novo["cpfCnpj"], novo["id"],
                 )
                 cliente = {"customer_id": novo["id"]}
+        except AsaasError as e:
+            raise erro_asaas(e)
+
+        # PLAN-015 C5 (item 37). Ordem: (d) cancela a anterior que ainda cobra, (a) reconcilia intenção sem resposta, (b) rede de segurança,
+        # (c) grava a intenção e só então chama o Asaas.
+        _cancelar_anterior_ainda_ativa(banco, asaas, usuario_id)
+        adotada = _reconciliar_intencoes(banco, asaas, usuario_id)
+        if adotada:
+            sub, plano, forma, final_cartao = {"id": adotada["subscription_id"]}, adotada["plano"], adotada["forma"], None
+        else:
+            _rede_de_seguranca(banco, asaas, usuario_id, plano, forma, cliente["customer_id"])
+            iid = ic.criar(banco, usuario_id, plano, forma)
             corpo = {
                 "customer": cliente["customer_id"],
                 "billingType": FORMAS[forma],
@@ -250,7 +350,7 @@ def assinar(
                 "nextDueDate": vencimento.isoformat(),
                 "cycle": "MONTHLY",
                 "description": f"Assinatura Órbita {p['nome']}",
-                "externalReference": usuario_id,
+                "externalReference": ic.referencia(usuario_id, iid),
             }
             if cartao:
                 c = cartao
@@ -259,24 +359,16 @@ def assinar(
                     "name": nome, "email": email, "cpfCnpj": doc, "postalCode": c["cep"], "addressNumber": c["numero_endereco"], "phone": c["telefone"],
                 }
                 corpo["remoteIp"] = ip
-            sub = asaas.criar_assinatura(**corpo)
-        except AsaasError as e:
-            raise erro_asaas(e)
-
-        # ARES-SEC-021: a linha de `assinaturas` é uma por conta; substituí-la apagava plano, subscription_id e
-        # reembolso_em da anterior. Copia para `assinaturas_anteriores` e substitui na mesma transação (ou as duas, ou nenhuma).
-        with banco.trava, banco.con:
-            banco.con.execute(
-                "INSERT INTO assinaturas_anteriores (usuario_id, subscription_id, plano, forma, status_acesso, criada_em,"
-                " primeira_paga_em, cancelada_em, acesso_ate, reembolso_em, final_cartao)"
-                " SELECT usuario_id, subscription_id, plano, forma, status_acesso, criada_em, primeira_paga_em,"
-                " cancelada_em, acesso_ate, reembolso_em, final_cartao FROM assinaturas WHERE usuario_id = ?",
-                (usuario_id,),
-            )
-            banco.con.execute(
-                "INSERT OR REPLACE INTO assinaturas (usuario_id, subscription_id, plano, forma, status_acesso, criada_em, final_cartao) VALUES (?, ?, ?, ?, 'pendente', ?, ?)",
-                (usuario_id, sub["id"], plano, forma, hoje.isoformat(), cartao["numero"][-4:] if cartao else None),
-            )
+            try:
+                sub = asaas.criar_assinatura(**corpo)
+            except AsaasError as e:
+                # Erro certo: nada foi criado, a reserva é liberada e o próximo pedido passa. Ambíguo: pode ter criado; fica `incerta`.
+                (ic.marcar_incerta if e.ambiguo else ic.marcar_sem_efeito)(banco, iid)
+                raise erro_asaas(e)
+            final_cartao = cartao["numero"][-4:] if cartao else None
+            _gravar_nova(banco, usuario_id, iid, sub, plano, forma, final_cartao)
+        if adotada:
+            _gravar_nova(banco, usuario_id, adotada["id"], sub, plano, forma, final_cartao)
         registrar(banco, ator, usuario_id, "assinou", {"plano": plano, "forma": forma})
         # O webhook é quem libera. Se o pagamento já veio confirmado na resposta (cartão), aplica a mesma regra
         # na hora, de forma idempotente: o evento que chegar depois não muda nada.
