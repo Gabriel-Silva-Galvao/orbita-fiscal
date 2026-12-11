@@ -183,7 +183,7 @@ def criar_router() -> APIRouter:
 
     @router.get("/billing/assinatura")
     def obter(u: dict = Depends(usuario_logado), banco: Banco = Depends(get_banco), asaas: AsaasClient = Depends(get_asaas)):
-        return servico.resumo(banco, asaas, u["id"])
+        return servico.resumo(banco, asaas, u["id"], consultar=True)  # PLAN-015 C7: consulta de reserva (no máx. uma por conta a cada 30 s)
 
     @router.get("/billing/nota")
     def nota(u: dict = Depends(usuario_logado), banco: Banco = Depends(get_banco)):

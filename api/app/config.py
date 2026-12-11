@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     asaas_api_key: str = "$aact_hmlg_simulacao_orbita"
     # Item 17 (S1): desligada por padrão. Ligue só no desenvolvimento (ASAAS_SIM_ENABLED=true).
     asaas_sim_enabled: bool = False
+    # PLAN-015 C7 (P2): só na simulação. Cadastra o webhook da Órbita já "interrompido" (como o Asaas faz depois de falhas seguidas): a simulação
+    # gera os eventos mas não os entrega, para conferir a consulta de reserva (Portal e rotina). Sem efeito fora da simulação.
+    asaas_sim_webhook_pausado: bool = False
     # Token que o Asaas manda no cabeçalho asaas-access-token de cada webhook (32 a 255 caracteres).
     asaas_webhook_token: str = "orbita-simulacao-token-do-webhook-0001"
     # Endereço público desta API, usado para cadastrar o webhook (/webhooks/asaas).

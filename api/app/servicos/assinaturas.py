@@ -149,7 +149,45 @@ def _resumo_cobranca(asaas: AsaasClient, cob: dict) -> dict:
     return out
 
 
-def resumo(banco: Banco, asaas: AsaasClient, usuario_id: str) -> dict:
+# PLAN-015 C7: no máximo uma consulta de reserva (D-D) ao Asaas por conta a cada 30 s. A marca fica na memória do processo (sem migração);
+# com mais de um processo o limite vale por processo, o que ainda protege o Asaas de um Portal aberto em laço.
+INTERVALO_CONSULTA_RESERVA = 30.0
+SITUACOES_CONSULTAVEIS = frozenset({"pendente", "ativo", "suspenso"})  # TRAVADOS nunca são consultados
+_consultas_reserva: dict[str, float] = {}
+_MAX_MARCAS = 10_000
+
+
+def _relogio() -> float:
+    return time.monotonic()
+
+
+def _pode_consultar(usuario_id: str) -> bool:
+    """Reserva a vez da conta: True no máximo uma vez a cada `INTERVALO_CONSULTA_RESERVA` (conta também a leitura que falhar)."""
+    agora = _relogio()
+    ultima = _consultas_reserva.get(usuario_id)
+    if ultima is not None and 0 <= agora - ultima < INTERVALO_CONSULTA_RESERVA:
+        return False
+    if len(_consultas_reserva) >= _MAX_MARCAS:
+        for k in [k for k, v in _consultas_reserva.items() if agora - v >= INTERVALO_CONSULTA_RESERVA]:
+            _consultas_reserva.pop(k, None)
+    _consultas_reserva[usuario_id] = agora
+    return True
+
+
+def _conferir_situacao(banco: Banco, asaas: AsaasClient, a: dict) -> dict:
+    """Consulta de reserva (C7): quando o webhook não chega, deriva a situação pelo que o Asaas diz AGORA (D-D) e grava. Falha de leitura ou de
+    escrita: não muda nada e o Portal mostra o que tem."""
+    from app.servicos import situacao_asaas  # import local: `situacao_asaas` importa este módulo
+
+    try:
+        situacao_asaas.atualizar(banco, asaas, a["subscription_id"], Ator.sistema("consulta_reserva"))
+    except Exception as e:
+        log.warning("consulta de reserva: não foi possível gravar a situação (%s)", type(e).__name__)
+    return _assinatura(banco, a["usuario_id"]) or a
+
+
+def resumo(banco: Banco, asaas: AsaasClient, usuario_id: str, *, consultar: bool = False) -> dict:
+    """`consultar=True` (só o `GET /billing/assinatura`): depois de ler as cobranças, aplica a D-D se o Asaas diz outra coisa que o banco local."""
     a = _assinatura(banco, usuario_id)
     if not a:
         raise ErroDeNegocio(404, "sem_assinatura", "Esta conta ainda não tem assinatura.")
@@ -160,6 +198,8 @@ def resumo(banco: Banco, asaas: AsaasClient, usuario_id: str) -> dict:
         if e.status != 404:
             raise erro_asaas(e)
         cobrancas_out = []
+    if consultar and a["status_acesso"] in SITUACOES_CONSULTAVEIS and _pode_consultar(usuario_id):
+        a = _conferir_situacao(banco, asaas, a)
     titular = banco.um("SELECT nome FROM assinantes WHERE usuario_id = ?", usuario_id) or {}
     em_dia = a["status_acesso"] == "ativo" and not a["cancelada_em"]
     return {
@@ -916,7 +956,8 @@ def simular_pagamento(banco: Banco, asaas: AsaasClient, ator: Ator, usuario_id: 
                 asaas.confirmar_no_sandbox(cob["id"])
     except AsaasError as e:
         raise erro_asaas(e)
-    return resumo(banco, asaas, usuario_id)
+    _consultas_reserva.pop(usuario_id, None)  # o clique que acabou de pagar não gasta nem espera o limite de 30 s (só existe na simulação)
+    return resumo(banco, asaas, usuario_id, consultar=True)
 
 
 def _registrar_reembolso_externo(banco: Banco, subscription_id: str, sistema: Ator) -> None:

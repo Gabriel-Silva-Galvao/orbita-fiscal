@@ -66,7 +66,8 @@ def test_rotinas_rodam_no_intervalo_e_com_trava(api):
     # PLAN-009 §5.3: `demos` (de hora em hora) e `aparelhos_parados` (diária) entram junto das quatro anteriores.
     # PLAN-012 C6: `reconciliar_reembolsos` (a cada 2 min, depois de `reembolsos`) entra junto das anteriores.
     assert set(feito) == {"emails", "online", "reembolsos", "limpeza", "demos", "aparelhos_parados", "reconciliar_reembolsos",
-                          "reaplicar_eventos_webhook"}  # PLAN-015 C6 (a cada 5 min)
+                          "reaplicar_eventos_webhook",  # PLAN-015 C6 (a cada 5 min)
+                          "reconciliar_assinaturas"}  # PLAN-015 C7 (a cada 10 min)
     assert rotinas.rodar(banco, agora=agora + 30) == {}  # nenhuma venceu
     assert set(rotinas.rodar(banco, agora=agora + 61)) == {"emails"}
     # outra execução segurando a trava: esta não roda

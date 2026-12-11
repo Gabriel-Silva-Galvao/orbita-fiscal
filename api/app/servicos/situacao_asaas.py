@@ -17,7 +17,9 @@ from datetime import date
 from app.asaas.client import AsaasClient, AsaasError
 from app.db import Banco
 from app.servicos import assinaturas
-from app.servicos.base import Ator
+from app.servicos import intencoes_cobranca as ic
+from app.servicos.base import Ator, ErroDeNegocio
+from app.servicos.registro import registrar
 
 log = logging.getLogger("orbita.situacao_asaas")
 
@@ -88,3 +90,69 @@ def atualizar(banco: Banco, asaas: AsaasClient, subscription_id: str, ator: Ator
     if novo != "pendente" and local["status_acesso"] not in assinaturas.TRAVADOS:
         assinaturas.mudar_status(banco, subscription_id, novo, pago_em, ator=ator)
     return APLICADO
+
+
+# ---------- PLAN-015 C7: rotina de reserva ----------
+LIMITE_POR_RODADA = 50  # por etapa (eventos, intenções, assinaturas pendentes), das mais antigas para as mais novas
+INTENCAO_VELHA_SEGUNDOS = 120  # intenção `incerta`/`em_curso` só é fechada depois de 2 minutos
+
+
+def _fechar_intencoes_da_conta(banco: Banco, asaas: AsaasClient, usuario_id: str, ator: Ator) -> int:
+    """Fecha as intenções da conta com a função do C5 (`_reconciliar_intencoes`): achou ativa pela `externalReference` -> adota como o `assinar`;
+    não achou -> `sem_efeito`. Sob a reserva da conta (nunca no meio de um `assinar`). Só lê o Asaas. Devolve quantas fechou."""
+    antes = len(ic.pendentes_da_pessoa(banco, usuario_id))
+    with assinaturas.uma_operacao_por_vez(banco, usuario_id):
+        adotada = assinaturas._reconciliar_intencoes(banco, asaas, usuario_id)
+        if adotada:
+            sub = {"id": adotada["subscription_id"]}
+            assinaturas._gravar_nova(banco, usuario_id, adotada["id"], sub, adotada["plano"], adotada["forma"], None)
+            registrar(banco, ator, usuario_id, "assinou", {"plano": adotada["plano"], "forma": adotada["forma"]})
+            atualizar(banco, asaas, sub["id"], ator)
+            from app.servicos import webhook_asaas
+
+            webhook_asaas.reaplicar_da_assinatura(banco, asaas, sub["id"])
+    return antes - len(ic.pendentes_da_pessoa(banco, usuario_id))
+
+
+def reconciliar(banco: Banco, asaas: AsaasClient, agora: float, limite: int | None = None) -> dict:
+    """Rotina `reconciliar_assinaturas` (a cada 10 min). Só LÊ o Asaas e grava a situação lida: nunca cria, cancela nem estorna.
+    1) eventos do webhook `pendente`/`falhou` (`reaplicar_pendentes`, com o teto de tentativas); 2) intenções `incerta`/`em_curso` com mais de 2 min;
+    3) assinaturas `pendente` (D-D). Cada etapa pega no máximo `limite` itens, os mais antigos primeiro. Falha de uma conta não impede as outras.
+    Retorno: `aplicados`, `pendentes` (nada decidido ainda) e `falhas`, mais `intencoes_fechadas`. Log: só nome do evento, ids e tipo do erro."""
+    from app.servicos import webhook_asaas
+
+    limite = LIMITE_POR_RODADA if limite is None else limite
+    ator = Ator.sistema("reconciliacao")
+    feito = {"aplicados": 0, "pendentes": 0, "falhas": 0, "intencoes_fechadas": 0}
+    for chave, valor in webhook_asaas.reaplicar_pendentes(banco, asaas, limite).items():
+        feito[chave] += valor
+    contas = banco.todos(
+        "SELECT usuario_id FROM cobranca_intencoes WHERE estado IN ('incerta', 'em_curso') AND atualizada_em < ?"
+        " GROUP BY usuario_id ORDER BY MIN(criada_em), usuario_id LIMIT ?", agora - INTENCAO_VELHA_SEGUNDOS, limite,
+    )
+    for c in contas:
+        try:
+            feito["intencoes_fechadas"] += _fechar_intencoes_da_conta(banco, asaas, c["usuario_id"], ator)
+        except ErroDeNegocio as e:
+            feito["pendentes" if e.codigo == "em_andamento" else "falhas"] += 1
+            log.warning("reconciliar: intenção da conta %s não fechada (%s)", c["usuario_id"], e.codigo)
+        except Exception as e:
+            feito["falhas"] += 1
+            log.warning("reconciliar: intenção da conta %s não fechada (%s)", c["usuario_id"], type(e).__name__)
+    for a in banco.todos(
+        "SELECT subscription_id FROM assinaturas WHERE status_acesso = 'pendente' ORDER BY criada_em, usuario_id LIMIT ?", limite,
+    ):
+        sid = a["subscription_id"]
+        try:
+            resultado = atualizar(banco, asaas, sid, ator)
+        except Exception as e:
+            feito["falhas"] += 1
+            log.warning("reconciliar: assinatura %s não gravada (%s)", sid, type(e).__name__)
+            continue
+        if resultado == LEITURA_FALHOU:
+            feito["falhas"] += 1
+        elif banco.um("SELECT status_acesso FROM assinaturas WHERE subscription_id = ?", sid)["status_acesso"] != "pendente":
+            feito["aplicados"] += 1
+        else:
+            feito["pendentes"] += 1
+    return feito

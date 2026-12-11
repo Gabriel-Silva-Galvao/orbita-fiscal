@@ -106,7 +106,7 @@ def create_app(store: Store | None = None, banco: Banco | None = None, asaas: As
                 "url": f"{settings.api_public_url}/webhooks/asaas",
                 "email": "dev@orbita.local",
                 "enabled": True,
-                "interrupted": False,
+                "interrupted": settings.asaas_sim_webhook_pausado,  # PLAN-015 C7 (P2): só desenvolvimento; padrão False
                 "sendType": "SEQUENTIALLY",
                 "events": EVENTOS_WEBHOOK,
                 "authToken": settings.asaas_webhook_token,

@@ -120,6 +120,16 @@ def reaplicar_eventos_webhook(banco: Banco, agora: float, asaas=None) -> dict:
     return webhook_asaas.reaplicar_pendentes(banco, asaas)
 
 
+def reconciliar_assinaturas(banco: Banco, agora: float, asaas=None) -> dict:
+    """PLAN-015 C7: consulta de reserva. Quando o webhook não chega, confere no Asaas os eventos `pendente`/`falhou`, as intenções de assinar
+    `incerta`/`em_curso` velhas e as assinaturas `pendente`, com teto por rodada. Só lê o Asaas e grava a situação; nunca cria, cancela nem estorna."""
+    if asaas is None:
+        return {"sem_asaas": True}
+    from app.servicos import situacao_asaas
+
+    return situacao_asaas.reconciliar(banco, asaas, agora)
+
+
 # nome -> (intervalo em segundos, função)
 ROTINAS: dict[str, tuple[int, Callable[..., dict]]] = {
     "emails": (60, lambda b, agora, asaas=None: emails.enviar_pendentes(b, agora=agora)),
@@ -127,6 +137,7 @@ ROTINAS: dict[str, tuple[int, Callable[..., dict]]] = {
     "reembolsos": (3600, reembolsos_vencidos),
     "reconciliar_reembolsos": (120, reconciliar_reembolsos),  # PLAN-012 C6 (> 61 s: não muda o ritmo das outras nos testes de agendamento)
     "reaplicar_eventos_webhook": (300, reaplicar_eventos_webhook),  # PLAN-015 C6 (> 61 s: não muda o ritmo das outras nos testes de agendamento)
+    "reconciliar_assinaturas": (600, reconciliar_assinaturas),  # PLAN-015 C7 (> 61 s: não muda o ritmo das outras nos testes de agendamento)
     "demos": (3600, lambda b, agora, asaas=None: demos(b, agora)),
     "aparelhos_parados": (24 * 3600, lambda b, agora, asaas=None: aparelhos_parados(b, agora)),
     "limpeza": (24 * 3600, lambda b, agora, asaas=None: limpeza(b, agora)),
