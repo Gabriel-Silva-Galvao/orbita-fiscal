@@ -8,7 +8,8 @@ from app.config import CHAVE_SIMULACAO, TOKEN_WEBHOOK_EXEMPLO, Settings, get_set
 
 def conf(**k):
     base = dict(orbita_env="production", asaas_sim_enabled=False, cookie_secure=True, asaas_webhook_token="x" * 40,
-                asaas_api_key="$aact_prod_chave_de_verdade", auth_codigo_na_resposta=False, smtp_host="smtp.exemplo.test")
+                asaas_api_key="$aact_hmlg_chave_de_verdade", auth_codigo_na_resposta=False, smtp_host="smtp.exemplo.test",
+                asaas_base_url="https://api-sandbox.asaas.com/v3")  # PLAN-015 C4: sem simulação, só o sandbox passa
     base.update(k)
     return Settings(_env_file=None, **base)
 
@@ -30,7 +31,8 @@ def test_segredos_de_exemplo_e_codigo_na_resposta_sao_recusados():
 
 def test_desenvolvimento_com_simulacao_sobe():
     assert problemas_de_producao(conf(orbita_env="development", smtp_host="", asaas_sim_enabled=True, cookie_secure=False, asaas_webhook_token=TOKEN_WEBHOOK_EXEMPLO,
-                                      asaas_api_key=CHAVE_SIMULACAO, auth_codigo_na_resposta=True)) == []
+                                      asaas_api_key=CHAVE_SIMULACAO, auth_codigo_na_resposta=True,
+                                      asaas_base_url="http://127.0.0.1:8000/asaas-sim/v3")) == []
 
 
 def test_create_app_recusa_subir(monkeypatch):
@@ -72,7 +74,7 @@ def test_producao_e_o_padrao():
 
 
 def test_simulacao_so_roda_em_localhost():
-    base = dict(orbita_env="development", asaas_sim_enabled=True, cookie_secure=False)
+    base = dict(orbita_env="development", asaas_sim_enabled=True, cookie_secure=False, asaas_base_url="http://127.0.0.1:8000/asaas-sim/v3")
     assert any("fora de localhost" in e for e in problemas_de_producao(conf(**base, site_url="https://orbitafiscal.com.br")))
     assert any("fora de localhost" in e for e in problemas_de_producao(conf(**base, api_public_url="https://api.orbitafiscal.com.br")))
 
@@ -80,7 +82,8 @@ def test_simulacao_so_roda_em_localhost():
 def test_producao_sem_smtp_nao_sobe():
     """Regressão ARES-QA-007 (S4): sem SMTP, o código do 2FA ia para o log; em produção a API se recusa a subir."""
     assert any("SMTP_HOST vazio" in e for e in problemas_de_producao(conf(smtp_host="")))
-    assert problemas_de_producao(conf(orbita_env="development", smtp_host="", asaas_sim_enabled=True, cookie_secure=False)) == []
+    assert problemas_de_producao(conf(orbita_env="development", smtp_host="", asaas_sim_enabled=True, cookie_secure=False,
+                                      asaas_base_url="http://127.0.0.1:8000/asaas-sim/v3")) == []
 
 
 def test_docs_fechados_em_producao(monkeypatch, tmp_path, api):
@@ -94,7 +97,8 @@ def test_docs_fechados_em_producao(monkeypatch, tmp_path, api):
     assert http.get("/docs").status_code == 200 and http.get("/openapi.json").status_code == 200
 
     for k, v in {"ORBITA_ENV": "production", "ASAAS_SIM_ENABLED": "false", "COOKIE_SECURE": "true", "SMTP_HOST": "smtp.exemplo.test",
-                 "ASAAS_WEBHOOK_TOKEN": "x" * 40, "ASAAS_API_KEY": "$aact_prod_chave_de_verdade", "AUTH_CODIGO_NA_RESPOSTA": "false"}.items():
+                 "ASAAS_WEBHOOK_TOKEN": "x" * 40, "ASAAS_API_KEY": "$aact_hmlg_chave_de_verdade", "AUTH_CODIGO_NA_RESPOSTA": "false",
+                 "ASAAS_BASE_URL": "https://api-sandbox.asaas.com/v3"}.items():
         monkeypatch.setenv(k, v)
     get_settings.cache_clear()
     try:

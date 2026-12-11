@@ -86,6 +86,78 @@ def _local(url: str) -> bool:
     return (urlsplit(url).hostname or "") in ("localhost", "127.0.0.1", "::1")
 
 
+URL_SANDBOX_ASAAS = "https://api-sandbox.asaas.com/v3"
+URL_PRODUCAO_ASAAS = "https://api.asaas.com/v3"
+PREFIXO_CHAVE_SANDBOX = "$aact_hmlg_"
+
+
+def _partes_da_url(url: str):
+    """urlsplit que não levanta (porta inválida etc.): None se a URL não dá para ler."""
+    try:
+        p = urlsplit(url)
+        _ = p.port  # valida a porta
+        return p
+    except ValueError:
+        return None
+
+
+def _e_url_exata(url: str, esquema: str, host: str, caminho: str, porta_livre: bool = False) -> bool:
+    """Só esta forma: esquema, host e caminho exatos; sem usuário/senha, query, fragmento; porta só a padrão (ou, na simulação, qualquer 1..65535)."""
+    p = _partes_da_url(url.strip())
+    if p is None or p.scheme != esquema or p.hostname != host or "@" in p.netloc:
+        return False
+    if p.query or p.fragment or p.path.rstrip("/") != caminho:
+        return False
+    if porta_livre:
+        return p.port is not None and 1 <= p.port <= 65535
+    return p.port is None
+
+
+def endereco_asaas_permitido(s: "Settings") -> bool:
+    if s.asaas_sim_enabled:
+        return _e_url_exata(s.asaas_base_url, "http", "127.0.0.1", "/asaas-sim/v3", porta_livre=True)
+    return _e_url_exata(s.asaas_base_url, "https", "api-sandbox.asaas.com", "/v3")
+
+
+def ambiente_asaas(s: "Settings") -> str:
+    """"simulacao", "sandbox" ou "producao" (nunca a URL)."""
+    if s.asaas_sim_enabled:
+        return "simulacao"
+    return "producao" if _e_url_exata(s.asaas_base_url, "https", "api.asaas.com", "/v3") else "sandbox"
+
+
+def avisos_do_asaas(s: "Settings") -> list[str]:
+    """Avisos (não recusam): o formato do prefixo da chave ainda não foi confirmado no sandbox (PLAN-016)."""
+    if not s.asaas_sim_enabled and ambiente_asaas(s) == "sandbox" and not s.asaas_api_key.startswith(PREFIXO_CHAVE_SANDBOX):
+        return [f"ASAAS_API_KEY não começa com {PREFIXO_CHAVE_SANDBOX} (prefixo da chave do sandbox; formato a confirmar): confira se a chave é do sandbox."]
+    return []
+
+
+def problemas_do_asaas(s: "Settings") -> list[str]:
+    """PLAN-015 C4 (L-01): tudo o que o cliente do Asaas exige da configuração, para os TRÊS processos (API do cliente, da equipe e rotinas).
+    Lista vazia = pode criar o cliente. Nenhuma mensagem repete a URL, a chave ou o token."""
+    erros = []
+    if s.asaas_sim_enabled:
+        if s.orbita_env == "production":
+            erros.append("ASAAS_SIM_ENABLED=true em produção (ORBITA_ENV=production): a simulação daria acesso sem pagar.")
+        if s.cookie_secure:
+            erros.append("ASAAS_SIM_ENABLED=true com COOKIE_SECURE=true: a simulação do Asaas não pode rodar em produção.")
+        if not (_local(s.site_url) and _local(s.api_public_url)):
+            erros.append("ASAAS_SIM_ENABLED=true com SITE_URL ou API_PUBLIC_URL fora de localhost: a simulação é só para a máquina local.")
+        if not endereco_asaas_permitido(s):
+            erros.append("ASAAS_BASE_URL fora da lista com a simulação ligada: só http://127.0.0.1:<porta>/asaas-sim/v3.")
+        return erros
+    if ambiente_asaas(s) == "producao":
+        erros.append("ASAAS_BASE_URL é o Asaas de produção: Asaas de produção só no PLAN-021.")
+    elif not endereco_asaas_permitido(s):
+        erros.append(f"ASAAS_BASE_URL fora da lista: sem a simulação, só {URL_SANDBOX_ASAAS} (sem usuário, porta, caminho extra ou outro host).")
+    if s.asaas_webhook_token == TOKEN_WEBHOOK_EXEMPLO or len(s.asaas_webhook_token) < 32:
+        erros.append("ASAAS_WEBHOOK_TOKEN é o de exemplo (ou tem menos de 32 caracteres): gere um segredo próprio.")
+    if s.asaas_api_key == CHAVE_SIMULACAO:
+        erros.append("ASAAS_API_KEY é a chave da simulação: use a chave do Asaas (sandbox ou produção).")
+    return erros
+
+
 def problemas_de_producao(s: "Settings") -> list[str]:
     """Configurações perigosas (docs/backend-e-seguranca.md, S1, S2 e S4; ARES-SEC-006). Lista vazia = pode subir.
 
@@ -95,9 +167,8 @@ def problemas_de_producao(s: "Settings") -> list[str]:
     - Sem a simulação (Asaas de verdade): exige token do webhook e chave próprios, e o código do 2FA fora da resposta.
     """
     erros = []
+    erros.extend(problemas_do_asaas(s))  # PLAN-015 C4: endereço, simulação, chave e token do webhook (os mesmos da fábrica do cliente)
     if s.orbita_env == "production":
-        if s.asaas_sim_enabled:
-            erros.append("ASAAS_SIM_ENABLED=true em produção (ORBITA_ENV=production): a simulação daria acesso sem pagar.")
         if not s.cookie_secure:
             erros.append("COOKIE_SECURE=false em produção (ORBITA_ENV=production): o cookie da sessão precisa de HTTPS.")
         if not s.smtp_host:
@@ -106,15 +177,7 @@ def problemas_de_producao(s: "Settings") -> list[str]:
     if s.demo_habilitado and len(s.antiabuso_chave) < ANTIABUSO_CHAVE_MIN:
         # PLAN-009: a marca do Demo é um HMAC com esta chave; sem chave forte, qualquer um refaria a marca de um e-mail.
         erros.append(f"DEMO_HABILITADO=true com ANTIABUSO_CHAVE vazia ou com menos de {ANTIABUSO_CHAVE_MIN} caracteres: crie uma chave própria.")
-    if s.asaas_sim_enabled and s.cookie_secure:
-        erros.append("ASAAS_SIM_ENABLED=true com COOKIE_SECURE=true: a simulação do Asaas não pode rodar em produção.")
-    if s.asaas_sim_enabled and not (_local(s.site_url) and _local(s.api_public_url)):
-        erros.append("ASAAS_SIM_ENABLED=true com SITE_URL ou API_PUBLIC_URL fora de localhost: a simulação é só para a máquina local.")
     if not s.asaas_sim_enabled:
-        if s.asaas_webhook_token == TOKEN_WEBHOOK_EXEMPLO or len(s.asaas_webhook_token) < 32:
-            erros.append("ASAAS_WEBHOOK_TOKEN é o de exemplo (ou tem menos de 32 caracteres): gere um segredo próprio.")
-        if s.asaas_api_key == CHAVE_SIMULACAO:
-            erros.append("ASAAS_API_KEY é a chave da simulação: use a chave do Asaas (sandbox ou produção).")
         if s.plugin_servidor_token and len(s.plugin_servidor_token) < 32:
             erros.append("PLUGIN_SERVIDOR_TOKEN tem menos de 32 caracteres: gere um segredo maior.")
         if s.auth_codigo_na_resposta:

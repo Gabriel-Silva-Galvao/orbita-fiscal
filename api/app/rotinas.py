@@ -151,15 +151,21 @@ def rodar(banco: Banco, agora: float | None = None, forcar: bool = False, asaas=
     return feito
 
 
+def cliente_das_rotinas():
+    """PLAN-015 C4 (L-01): as rotinas (que estornam) criam o cliente do Asaas pela mesma fábrica das APIs; endereço fora da lista = não roda."""
+    from app import config
+    from app.asaas.client import criar_cliente_asaas
+
+    return criar_cliente_asaas(config.get_settings())
+
+
 if __name__ == "__main__":
     from app import migracoes
     from app.config import get_settings
 
     logging.basicConfig(level=logging.INFO)
+    asaas_das_rotinas = cliente_das_rotinas()  # antes do banco: configuração inválida recusa subir
     b = Banco(get_settings().database_path)
     with b.trava:
         migracoes.aplicar(b.con)
-    from app.asaas.client import AsaasClient
-
-    s = get_settings()
-    print(rodar(b, asaas=AsaasClient(s.asaas_base_url, s.asaas_api_key)))
+    print(rodar(b, asaas=asaas_das_rotinas))

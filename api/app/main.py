@@ -14,10 +14,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app import alertas, auth, billing, contato, migracoes, plugin
-from app.asaas.client import AsaasClient
+from app.asaas.client import AsaasClient, criar_cliente_asaas
 from app.asaas_sim.router import criar_router, erro
 from app.asaas_sim.store import SimError, Store
-from app.config import get_settings, problemas_de_producao
+from app.config import ambiente_asaas, get_settings, problemas_de_producao
 from app.db import Banco
 from app.http_seguranca import CabecalhosDeSeguranca, ConfereOrigem, LimiteDeCorpo
 from app.erros import instalar_handlers
@@ -68,7 +68,7 @@ def create_app(store: Store | None = None, banco: Banco | None = None, asaas: As
     # Por último = mais por fora: os cabeçalhos de segurança valem até para o preflight do CORS, que o CORSMiddleware
     # responde sozinho (200 e 400 "Disallowed CORS origin") sem chamar o resto da pilha (ARES-QA-082).
     app.add_middleware(CabecalhosDeSeguranca, hsts=settings.cookie_secure)
-    app.state.asaas = asaas or AsaasClient(settings.asaas_base_url, settings.asaas_api_key)
+    app.state.asaas = asaas or criar_cliente_asaas(settings)  # PLAN-015 C4: fábrica única, falha fechada
 
     # Passo 2 da preparação: erro das regras de negócio (app/servicos) vira a mesma resposta das HTTPException de antes.
     @app.exception_handler(ErroDeNegocio)
@@ -83,7 +83,7 @@ def create_app(store: Store | None = None, banco: Banco | None = None, asaas: As
 
     @app.get("/saude", tags=["Sistema"])
     def saude():
-        return {"ok": True, "asaas": "simulacao" if settings.asaas_sim_enabled else settings.asaas_base_url}
+        return {"ok": True, "asaas": ambiente_asaas(settings)}  # só o tipo, nunca o endereço (PLAN-015 A4-7)
 
     if settings.asaas_sim_enabled:
         app.state.asaas_sim = store or Store()

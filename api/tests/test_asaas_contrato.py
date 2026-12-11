@@ -38,58 +38,8 @@ HOSTS_PERMITIDOS = {"localhost", "127.0.0.1", "::1", "testserver"}
 
 
 # --------------------------------------------------------------------------------------------------- guarda de rede (A3-3)
-class RedeBloqueada(AssertionError):
-    """Um teste tentou falar com fora de loopback. É AssertionError para não ser engolida como erro de conexão."""
-
-
-class Guarda:
-    def __init__(self) -> None:
-        self.tentativas: list[str] = []
-        self.esperadas = False
-
-
-def _host_local(host: object) -> bool:
-    if host in (None, "") or str(host).lower() in HOSTS_PERMITIDOS:
-        return True
-    try:
-        return ipaddress.ip_address(str(host).strip("[]")).is_loopback
-    except ValueError:
-        return False
-
-
-@pytest.fixture(autouse=True)
-def guarda_de_rede(monkeypatch):
-    """Sem rede externa: DNS de nome que não seja local e `connect` para IP que não seja loopback levantam RedeBloqueada.
-    No fim, qualquer tentativa registrada derruba o teste, mesmo que o código tenha engolido a exceção."""
-    g = Guarda()
-    getaddrinfo_original = socket.getaddrinfo
-    connect_original, connect_ex_original = socket.socket.connect, socket.socket.connect_ex
-
-    def getaddrinfo(host, *a, **k):
-        if not _host_local(host):
-            g.tentativas.append(f"dns:{host}")
-            raise RedeBloqueada(f"consulta DNS externa bloqueada: {host!r}")
-        return getaddrinfo_original(host, *a, **k)
-
-    def checar(endereco):
-        if isinstance(endereco, tuple) and endereco and not _host_local(endereco[0]):
-            g.tentativas.append(f"connect:{endereco[0]}")
-            raise RedeBloqueada(f"conexão externa bloqueada: {endereco[0]!r}")
-
-    def connect(self, endereco):
-        checar(endereco)
-        return connect_original(self, endereco)
-
-    def connect_ex(self, endereco):
-        checar(endereco)
-        return connect_ex_original(self, endereco)
-
-    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
-    monkeypatch.setattr(socket.socket, "connect", connect)
-    monkeypatch.setattr(socket.socket, "connect_ex", connect_ex)
-    yield g
-    if not g.esperadas:
-        assert not g.tentativas, f"teste abriu conexão externa: {g.tentativas}"
+# PLAN-015 C4: a guarda de rede (`RedeBloqueada`, `guarda_de_rede`, autouse) agora mora em `tests/conftest.py` e vale para a suíte inteira.
+from tests.conftest import RedeBloqueada, _host_local  # noqa: E402
 
 
 def test_a3_3_guarda_bloqueia_dns_e_conexao_externa(guarda_de_rede):
@@ -429,7 +379,7 @@ def test_a3_2_timeout_depois_de_enviar_e_ambiguo_e_a_assinatura_existe():
 def test_a3_2_timeout_depois_numa_leitura_e_falha_certa():
     asaas, d = lado_duplo()
     sub = assinar_pelo_duplo(d, asaas)
-    d.programar("GET", rf"/subscriptions/{sub['id']}/payments", "timeout_depois")
+    d.programar("GET", rf"/subscriptions/{sub['id']}/payments", "timeout_depois", vezes=3)  # C4: GET repete até 2 vezes; as 3 tentativas falham
     assert erro_de(lambda: asaas.cobrancas_da_assinatura(sub["id"])) == (504, "asaas_sem_resposta", False)
 
 
@@ -439,7 +389,7 @@ def test_a3_2_5xx_escrita_ambigua_leitura_certa(status):
     sub = assinar_pelo_duplo(d, asaas)
     [cob] = asaas.cobrancas_da_assinatura(sub["id"])
     d.programar("POST", r"/payments/[^/]+/refund", "http", status=status)
-    d.programar("GET", r"/payments/[^/]+", "http", status=status)
+    d.programar("GET", r"/payments/[^/]+", "http", vezes=3, status=status)  # C4: GET repete até 2 vezes
     assert erro_de(lambda: asaas.estornar(cob["id"])) == (status, "internal_error", True)
     assert erro_de(lambda: asaas.obter_cobranca(cob["id"])) == (status, "internal_error", False)
 
@@ -456,7 +406,7 @@ def test_a3_2_429_com_retry_after_escrita_ambigua_leitura_certa():
     asaas, d = lado_duplo()
     sub = assinar_pelo_duplo(d, asaas)
     d.programar("PUT", r"/subscriptions/[^/]+", "http", status=429, headers={"Retry-After": "7"})
-    d.programar("GET", r"/subscriptions/[^/]+", "http", status=429, headers={"Retry-After": "7"})
+    d.programar("GET", r"/subscriptions/[^/]+", "http", vezes=3, status=429, headers={"Retry-After": "7"})  # C4: GET repete até 2 vezes
     assert erro_de(lambda: asaas.atualizar_assinatura(sub["id"], value=60.0))[0::2] == (429, True)
     assert erro_de(lambda: asaas.obter_assinatura(sub["id"]))[0::2] == (429, False)
     assert d.assinaturas[sub["id"]]["value"] == 50.0
@@ -485,7 +435,7 @@ def test_a3_2_corpo_nao_json_numa_escrita_e_ambiguo_e_o_efeito_aconteceu():
 def test_a3_2_erro_nao_json_com_texto_marcado_o_duplo_devolve_o_texto_cru():
     """Entrada do A4-5: o duplo entrega um 4xx/5xx HTML com texto marcado; hoje o cliente copia até 200 caracteres para `descricao`."""
     asaas, d = lado_duplo()
-    d.programar("GET", r"/payments/[^/]+", "http", status=502, corpo=b"<html>MARCA-DE-TESTE-123</html>")
+    d.programar("GET", r"/payments/[^/]+", "http", vezes=3, status=502, corpo=b"<html>MARCA-DE-TESTE-123</html>")
     status, codigo, ambiguo = erro_de(lambda: asaas.obter_cobranca("pay_1"))
     assert (status, codigo, ambiguo) == (502, "http_502", False)
 
@@ -494,8 +444,9 @@ def test_a3_2_campo_faltando_e_tipo_errado_chegam_ao_cliente_como_o_duplo_progra
     asaas, d = lado_duplo()
     d.programar("POST", "/customers", "campo_faltando", campo="id")
     d.programar("POST", "/customers", "tipo_errado", campo="id", valor=12345)
-    sem_id = asaas.criar_cliente(name="Um", cpfCnpj="52998224725")
-    id_numero = asaas.criar_cliente(name="Dois", cpfCnpj="11222333000181")
+    # Resposta BRUTA do duplo (o cliente do C4 já recusa estas respostas: ver test_asaas_cliente_c4.py)
+    sem_id = asaas.http.post(f"{asaas.base_url}/customers", json={"name": "Um", "cpfCnpj": "52998224725"}, headers=asaas.headers).json()
+    id_numero = asaas.http.post(f"{asaas.base_url}/customers", json={"name": "Dois", "cpfCnpj": "11222333000181"}, headers=asaas.headers).json()
     assert "id" not in sem_id and id_numero["id"] == 12345 and len(d.clientes) == 2  # efeito feito, resposta adulterada
     d.programar("GET", r"/subscriptions/[^/]+/payments", "campo_faltando", campo="data")
     d.programar("GET", r"/subscriptions/[^/]+/payments", "tipo_errado", campo="data", valor="nao-e-lista")
@@ -505,8 +456,6 @@ def test_a3_2_campo_faltando_e_tipo_errado_chegam_ao_cliente_como_o_duplo_progra
     assert asaas.http.get(f"{asaas.base_url}/subscriptions/{sub['id']}/payments", headers=asaas.headers).json()["data"] == "nao-e-lista"
 
 
-@pytest.mark.xfail(strict=False, reason="C4 (A4-4): o cliente de hoje devolve a lista sem `data` como KeyError e o id numérico como se fosse texto; "
-                                         "o C4 valida tipos e levanta AsaasError (leitura = certa, escrita = ambígua)")
 def test_a3_2_cliente_classifica_resposta_fora_do_formato_como_asaas_error():
     asaas, d = lado_duplo()
     sub = assinar_pelo_duplo(d, asaas)

@@ -2,7 +2,9 @@
 dos webhooks da simulação para a rota /webhooks/asaas da própria API."""
 from __future__ import annotations
 
+import ipaddress
 import os
+import socket
 
 # Os testes rodam contra a simulação do Asaas, que fica desligada por padrão (item 17).
 os.environ.setdefault("ASAAS_SIM_ENABLED", "true")
@@ -26,6 +28,71 @@ def pytest_configure(config):
     """Marcadores do PLAN-009 / B5 (rodar separado: `-m corridas` ou `-m desempenho`)."""
     config.addinivalue_line("markers", "corridas: corridas com processos de verdade (spawn) sobre um SQLite compartilhado")
     config.addinivalue_line("markers", "desempenho: medicao de desempenho, nao bloqueante")
+
+
+HOSTS_PERMITIDOS = {"localhost", "127.0.0.1", "::1", "testserver"}
+
+
+class RedeBloqueada(AssertionError):
+    """Um teste tentou falar com fora de loopback. É AssertionError para não ser engolida como erro de conexão."""
+
+
+class Guarda:
+    def __init__(self) -> None:
+        self.tentativas: list[str] = []
+        self.esperadas = False
+
+
+def _host_local(host: object) -> bool:
+    if host in (None, "") or str(host).lower() in HOSTS_PERMITIDOS:
+        return True
+    try:
+        return ipaddress.ip_address(str(host).strip("[]")).is_loopback
+    except ValueError:
+        return False
+
+
+@pytest.fixture(autouse=True)
+def guarda_de_rede(monkeypatch):
+    """PLAN-015 C4, guarda de rede GLOBAL: DNS de nome que não seja local e `connect` para IP que não seja loopback levantam
+    RedeBloqueada em qualquer teste. No fim, qualquer tentativa registrada derruba o teste, mesmo que o código tenha engolido a
+    exceção (`g.esperadas = True` só nos testes que provam a própria guarda). Vale só no processo do pytest (os processos de corrida
+    filhos não carregam o conftest)."""
+    g = Guarda()
+    getaddrinfo_original = socket.getaddrinfo
+    connect_original, connect_ex_original = socket.socket.connect, socket.socket.connect_ex
+
+    def getaddrinfo(host, *a, **k):
+        if not _host_local(host):
+            g.tentativas.append(f"dns:{host}")
+            raise RedeBloqueada(f"consulta DNS externa bloqueada: {host!r}")
+        return getaddrinfo_original(host, *a, **k)
+
+    def checar(endereco):
+        if isinstance(endereco, tuple) and endereco and not _host_local(endereco[0]):
+            g.tentativas.append(f"connect:{endereco[0]}")
+            raise RedeBloqueada(f"conexão externa bloqueada: {endereco[0]!r}")
+
+    def connect(self, endereco):
+        checar(endereco)
+        return connect_original(self, endereco)
+
+    def connect_ex(self, endereco):
+        checar(endereco)
+        return connect_ex_original(self, endereco)
+
+    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+    monkeypatch.setattr(socket.socket, "connect", connect)
+    monkeypatch.setattr(socket.socket, "connect_ex", connect_ex)
+    yield g
+    if not g.esperadas:
+        assert not g.tentativas, f"teste abriu conexão externa: {g.tentativas}"
+
+
+@pytest.fixture(autouse=True)
+def sem_espera_nas_novas_tentativas(monkeypatch):
+    """PLAN-015 C4: o cliente do Asaas repete GET com espera de 0,5 s e 1,5 s; nos testes ninguém espera de verdade."""
+    monkeypatch.setattr("app.asaas.client._dormir", lambda segundos: None)
 
 
 @pytest.fixture

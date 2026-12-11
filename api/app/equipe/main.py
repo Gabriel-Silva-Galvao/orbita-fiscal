@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app import migracoes
-from app.asaas.client import AsaasClient
+from app.asaas.client import AsaasClient, criar_cliente_asaas
 from app.config import get_settings, problemas_da_equipe
 from app.db import Banco
 from app.equipe.rotas import instalar_rotas
@@ -36,7 +36,7 @@ def create_equipe_app(banco: Banco | None = None, asaas: AsaasClient | None = No
     # Sem /docs nem /openapi.json, nem no desenvolvimento: o mapa das rotas da equipe não fica exposto.
     app = FastAPI(title="API da equipe da Órbita", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.banco = banco or Banco(s.database_path)
-    app.state.asaas = asaas or AsaasClient(s.asaas_base_url, s.asaas_api_key)  # mesmo padrão da API do cliente (PLAN-010 F0-T4)
+    app.state.asaas = asaas or criar_cliente_asaas(s)  # PLAN-015 C4 (L-01): a mesma fábrica, que falha fechada com endereço fora da lista
     with app.state.banco.trava:
         migracoes.aplicar(app.state.banco.con)
     origens = [s.suporte_url, s.admin_url]
