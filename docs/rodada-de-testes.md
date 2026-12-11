@@ -479,6 +479,8 @@ assinatura, cartão de teste, Pix e boleto, estorno e webhooks, sem dinheiro de 
 **Teste.** Assinatura nas três formas pelo Sandbox, webhook chegando pelo túnel, acesso liberado, cancelamento e
 reembolso refletidos no painel do Asaas.
 
+**Situação em 11/12/2026 (fechamento do PLAN-015, C8): o sandbox ainda é do PLAN-016.** O PLAN-015 preparou tudo o que se faz sem rede: duplo de testes e bateria de contrato (C3), cliente e configuração blindados com a lista de endereços (só a simulação local ou `https://api-sandbox.asaas.com/v3`; produção recusada até o PLAN-021, C4), webhook à prova de falha (C6) e a consulta de reserva sem túnel (C7, a Q-07 recomendada: as duas vias). **Nada foi provado contra o Asaas real.** O que o dono precisa fazer antes (conta do sandbox, chave só no `api/.env`, `ASAAS_BASE_URL` explícito, `ASAAS_WEBHOOK_TOKEN` com 32 caracteres ou mais, decisão do túnel, decisões pendentes) e o que o PLAN-016 vai provar estão em `docs/asaas-sandbox-preparacao.md`; o inventário e as perguntas Q-S01 a Q-S21 em `docs/asaas-verificacao.md`.
+
 ### 30. FAQ: bug no clique do "+" e animação suave — Executado e testado (26/11/2026)
 
 **Feito.** `src/components/Faq.astro` refeito: estado próprio aplicado no clique (`data-estado` e `aria-expanded`),
@@ -905,6 +907,8 @@ o segundo pedido), conferência de "já é assinante" dentro da reserva e client
 commit `81e7a5c`), com testes de pedidos em paralelo e de reserva abandonada. Ainda faltam, do plano em
 `docs/ciberseguranca.md` seção 4.1: trocar o `INSERT OR REPLACE`, a consulta pela `externalReference` como rede de
 segurança e os testes de assinatura anterior encerrada e de erro do Asaas no meio. O resto do item 37 espera o Sandbox.
+
+**Situação em 11/12/2026 (PLAN-015 C5 a C7): assinar sem assinatura órfã, feito com o duplo e a simulação.** Falta só o que o Asaas real prova. Feito: intenção de assinatura gravada antes de chamar o Asaas (migração 15, `cobranca_intencoes`), `externalReference` `orbita:v1:<usuário>:<intenção>`, assinatura achada por esse código adotada em vez de duplicada, assinatura viva que não é nossa dá 409, `INSERT OR REPLACE` trocado por `INSERT` e `UPDATE` explícitos, assinatura anterior cancelada no Asaas antes da nova e erro no meio liberando a reserva (`api/tests/test_assinar_item37.py`, corrida em `api/tests/test_corridas_plan015.py`, evidência `audit/evidence/pytest/20261211-141037-plan015-assinar-suite`); webhook repetido, fora de ordem e antes da linha local (QA-046 corrigida, C6, `…-150500-plan015-webhook-suite`); conferência de assinaturas pendentes ou perdidas pela consulta de reserva e pela rotina `reconciliar_assinaturas` (C7). **Continua para o PLAN-016:** idempotência de escrita e filtros de `GET /subscriptions` no Asaas real, troca de plano e de forma ao mesmo tempo, reenvio do webhook depois de 500 e o relatório para o Admin (item 52). Fichas: ARES-QA-128 e as demais de ARES-QA-123 a ARES-QA-139.
 
 ### 38. Página própria dos planos — Executado e testado (26/11/2026)
 
