@@ -64,6 +64,13 @@ def criar_router(store: Store) -> APIRouter:
         with store.trava:
             return store.criar_assinatura(dados)
 
+    @v3.get("/subscriptions")
+    def listar_assinaturas(
+        externalReference: str | None = Query(None), customer: str | None = Query(None), status: str | None = Query(None),
+        offset: int = Query(0, ge=0), limit: int = Query(10, ge=1, le=100),
+    ):
+        return lista(store.listar_assinaturas(externalReference, customer, status), offset, limit)
+
     @v3.get("/subscriptions/{sid}")
     def obter_assinatura(sid: str):
         return store.assinatura(sid)

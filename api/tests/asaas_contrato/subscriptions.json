@@ -1,0 +1,27 @@
+{
+  "_nota": "Formato documentado da API v3 do Asaas (POST/GET/PUT/DELETE /subscriptions), não gravado do Asaas real; dados fictícios. Conferir no sandbox (PLAN-016).",
+  "objeto": {
+    "object": "subscription",
+    "id": "sub_000000000001",
+    "dateCreated": "2026-12-10",
+    "customer": "cus_000000000001",
+    "paymentLink": null,
+    "billingType": "PIX",
+    "cycle": "MONTHLY",
+    "value": 50.0,
+    "nextDueDate": "2026-12-30",
+    "endDate": null,
+    "description": "Assinatura ficticia",
+    "status": "ACTIVE",
+    "discount": null,
+    "fine": null,
+    "interest": null,
+    "deleted": false,
+    "maxPayments": null,
+    "externalReference": null
+  },
+  "apagada": {
+    "deleted": true,
+    "id": "sub_000000000001"
+  }
+}

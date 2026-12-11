@@ -1,0 +1,11 @@
+{
+  "_nota": "Formato documentado da API v3 do Asaas (envelope de listas: object, hasMore, totalCount, limit, offset, data), não gravado do Asaas real; dados fictícios. Conferir no sandbox (PLAN-016).",
+  "objeto": {
+    "object": "list",
+    "hasMore": false,
+    "totalCount": 0,
+    "limit": 10,
+    "offset": 0,
+    "data": []
+  }
+}

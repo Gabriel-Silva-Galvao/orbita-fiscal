@@ -1,0 +1,10 @@
+{
+  "_nota": "Formato documentado da API v3 do Asaas (POST /payments/{id}/refund devolve a cobrança com `refunds`), não gravado do Asaas real; dados fictícios. Status do estorno e eventos a conferir no sandbox (PLAN-016, Q-S10).",
+  "estorno": {
+    "dateCreated": "2026-12-10 10:00:00",
+    "status": "DONE",
+    "value": 50.0,
+    "description": "Reembolso ficticio",
+    "transactionReceiptUrl": null
+  }
+}

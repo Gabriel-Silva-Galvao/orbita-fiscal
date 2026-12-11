@@ -1,0 +1,8 @@
+{
+  "_nota": "Formato documentado da API v3 do Asaas (GET /payments/{id}/pixQrCode), não gravado do Asaas real; dados fictícios (BR Code sem recebedor). Conferir no sandbox (PLAN-016).",
+  "objeto": {
+    "encodedImage": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+    "payload": "00020126360014br.gov.bcb.pix0114ficticio-duplo5204000053039865802BR5909FICTICIO65011SAO PAULO62070503***6304ABCD",
+    "expirationDate": "2026-12-30 23:59:59"
+  }
+}

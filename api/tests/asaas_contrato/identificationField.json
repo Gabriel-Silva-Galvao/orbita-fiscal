@@ -1,0 +1,8 @@
+{
+  "_nota": "Formato documentado da API v3 do Asaas (GET /payments/{id}/identificationField), não gravado do Asaas real; dados fictícios (números sem valor bancário). Conferir no sandbox (PLAN-016).",
+  "objeto": {
+    "identificationField": "00190000090100000000610000000012100000000005000",
+    "nossoNumero": "10000000",
+    "barCode": "00191000000000500000000010000000000000000100"
+  }
+}

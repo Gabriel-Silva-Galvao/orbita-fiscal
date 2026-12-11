@@ -42,7 +42,7 @@ trabalhar aqui e em que ponto o projeto está. **Mantenha-o atualizado** (seçã
   em produção, em banco com usuário real e na segunda vez. Migração atual: **14** (`login_id` e bilhetes de troca de área, PLAN-014 C8; volta manual em `docs/admin.md` §10.2; a 13, índices da auditoria, em §10.1).
 - **Conta de teste:** `fetch` em `/auth/cadastro` e `/auth/codigo` (o `codigo_dev` vem na resposta no
   desenvolvimento); `POST /billing/assinatura` com Pix e `POST /billing/assinatura/simular-pagamento`.
-- **Testes da API** (**2731** em 10/12/2026, no C1 do PLAN-015 (ARES-SEC-051): 2729 passaram, 1 pulado (QA-098) e 1 xfail (QA-061); evidência
+- **Testes da API** (**2770** em 10/12/2026, no C3 do PLAN-015 (duplo e contrato do Asaas): 2766 passaram, 2 pulados (QA-098 e o marcador `sandbox`, reservado ao PLAN-016) e 2 xfail (QA-061 e o A4-4, que o C4 resolve); evidência `audit/evidence/pytest/20261210-182649-plan015-contrato-suite`; antes, **2731** em 10/12/2026, no C1 do PLAN-015 (ARES-SEC-051): 2729 passaram, 1 pulado (QA-098) e 1 xfail (QA-061); evidência
   `audit/evidence/pytest/20261210-172142-plan015-sec051-suite`; corridas **90** em `…/20261210-172922-plan015-sec051-corridas`; antes, **2708** em 10/12/2026, no TV do PLAN-014: 2706 passaram, 1 pulado (QA-098) e 1 xfail (QA-061); evidência
   `audit/evidence/pytest/20261210-121330-plan014-tv-suite`; corridas **87** em `…/20261210-122141-plan014-tv-corridas`; no C8 do PLAN-014, 2708 em
   `…/20261210-003707-plan014-d12api-suite3` e corridas 87; no C6, 2647 em

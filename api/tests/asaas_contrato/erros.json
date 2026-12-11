@@ -1,0 +1,13 @@
+{
+  "_nota": "Formato documentado da API v3 do Asaas ({errors:[{code, description}]}), não gravado do Asaas real; dados fictícios. Os códigos de 429 e 5xx abaixo são INVENTADOS para o duplo (o Asaas real pode usar outros); os demais seguem o que a simulação usa. Conferir no sandbox (PLAN-016, Q-S13).",
+  "sem_chave": {"errors": [{"code": "access_token_not_found", "description": "O cabeçalho de autenticação 'access_token' é obrigatório."}]},
+  "chave_mal_formada": {"errors": [{"code": "invalid_access_token_format", "description": "O valor do cabeçalho 'access_token' não tem o formato de uma chave do Asaas."}]},
+  "chave_errada": {"errors": [{"code": "invalid_access_token", "description": "A chave de API fornecida é inválida."}]},
+  "cpf_invalido": {"errors": [{"code": "invalid_cpfCnpj", "description": "O CPF ou CNPJ informado é inválido."}]},
+  "cliente_invalido": {"errors": [{"code": "invalid_customer", "description": "Cliente inexistente ou removido."}]},
+  "cartao_recusado": {"errors": [{"code": "invalid_creditCard", "description": "Transação não autorizada. Verifique os dados do cartão de crédito e tente novamente."}]},
+  "acao_invalida": {"errors": [{"code": "invalid_action", "description": "Ação não permitida para o estado atual."}]},
+  "nao_encontrado": {"errors": [{"code": "not_found", "description": "Registro não encontrado."}]},
+  "limite_429": {"errors": [{"code": "too_many_requests", "description": "Limite de requisições atingido."}]},
+  "erro_interno": {"errors": [{"code": "internal_error", "description": "Erro interno do servidor."}]}
+}

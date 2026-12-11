@@ -1,0 +1,16 @@
+{
+  "_nota": "Formato documentado da API v3 do Asaas (POST/GET/PUT /customers), não gravado do Asaas real; dados fictícios. Conferir no sandbox (PLAN-016).",
+  "objeto": {
+    "object": "customer",
+    "id": "cus_000000000001",
+    "dateCreated": "2026-12-10",
+    "name": "Cliente Ficticio",
+    "email": "ficticio@exemplo.com.br",
+    "mobilePhone": null,
+    "cpfCnpj": "52998224725",
+    "personType": "FISICA",
+    "externalReference": null,
+    "notificationDisabled": false,
+    "deleted": false
+  }
+}

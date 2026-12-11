@@ -386,6 +386,17 @@ class Store:
             raise SimError(404, "not_found", "Assinatura não encontrada.")
         return sub
 
+    def listar_assinaturas(self, external_reference: str | None = None, customer: str | None = None, status: str | None = None) -> list[dict]:
+        """`GET /subscriptions` (PLAN-015 C3): filtros por `externalReference`, `customer` e `status`, combinados com E; as apagadas
+        não aparecem. Os filtros existem na API documentada; combinação e comportamento exatos: conferir no sandbox (PLAN-016)."""
+        return [
+            s for s in self.assinaturas.values()
+            if not s["deleted"]
+            and (external_reference is None or s["externalReference"] == external_reference)
+            and (customer is None or s["customer"] == customer)
+            and (status is None or s["status"] == status)
+        ]
+
     def atualizar_assinatura(self, sid: str, corpo: dict) -> dict:
         sub = self.assinatura(sid)
         if "billingType" in corpo and corpo["billingType"] not in BILLING_TYPES:

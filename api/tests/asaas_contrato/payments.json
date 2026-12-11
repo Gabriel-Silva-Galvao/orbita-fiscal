@@ -1,0 +1,41 @@
+{
+  "_nota": "Formato documentado da API v3 do Asaas (GET /payments, /subscriptions/{id}/payments), não gravado do Asaas real; dados fictícios. Conferir no sandbox (PLAN-016).",
+  "objeto": {
+    "object": "payment",
+    "id": "pay_000000000001",
+    "dateCreated": "2026-12-10",
+    "customer": "cus_000000000001",
+    "subscription": "sub_000000000001",
+    "installment": null,
+    "paymentLink": null,
+    "value": 50.0,
+    "netValue": 50.0,
+    "originalValue": null,
+    "interestValue": null,
+    "description": "Assinatura ficticia",
+    "billingType": "PIX",
+    "creditCard": null,
+    "canBePaidAfterDueDate": true,
+    "pixTransaction": null,
+    "status": "PENDING",
+    "dueDate": "2026-12-30",
+    "originalDueDate": "2026-12-30",
+    "paymentDate": null,
+    "clientPaymentDate": null,
+    "invoiceUrl": "https://sandbox.asaas.invalid/i/000000000001",
+    "invoiceNumber": "00000001",
+    "externalReference": null,
+    "deleted": false,
+    "anticipated": false,
+    "anticipable": false,
+    "bankSlipUrl": null,
+    "transactionReceiptUrl": null,
+    "nossoNumero": null,
+    "refunds": null
+  },
+  "cartao": {
+    "creditCardNumber": "4444",
+    "creditCardBrand": "VISA",
+    "creditCardToken": "tok_00000000000000aa"
+  }
+}
