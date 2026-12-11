@@ -77,18 +77,19 @@ def ja_pagou(banco: Banco, usuario_id: str) -> bool:
     return bool(banco.um("SELECT 1 FROM assinaturas_anteriores WHERE usuario_id = ? AND primeira_paga_em IS NOT NULL LIMIT 1", usuario_id))
 
 
-def marcar_email(banco: Banco, email: str, agora: float | None = None) -> bool:
+def marcar_email(banco: Banco, email: str, agora: float | None = None, con=None) -> bool:
     """ARES-SEC-045: guarda a marca HMAC do e-mail de quem JÁ PAGOU, para que a exclusão da conta (que apaga o `usuario_id`)
     não devolva o Demo a quem o plano pago impede de usá-lo (DN-12). Upsert: a guarda só aumenta (`MAX`). Sem chave
     antiabuso forte não grava e não falha (a exclusão e o pagamento nunca dependem dela). Sem log: nem o e-mail, nem a marca."""
     if len(get_settings().antiabuso_chave) < ANTIABUSO_CHAVE_MIN:
         return False
     agora = time.time() if agora is None else agora
-    banco.executar(
-        "INSERT INTO demo_marcas (chave, criada_em, guardar_ate) VALUES (?, ?, ?)"
-        " ON CONFLICT(chave) DO UPDATE SET guardar_ate = MAX(guardar_ate, excluded.guardar_ate)",
-        _marca(email), agora, agora + DEMO_MARCA_GUARDA,
-    )
+    sql = ("INSERT INTO demo_marcas (chave, criada_em, guardar_ate) VALUES (?, ?, ?)"
+           " ON CONFLICT(chave) DO UPDATE SET guardar_ate = MAX(guardar_ate, excluded.guardar_ate)")
+    if con is not None:  # PLAN-015 C6: dentro da transação de quem chama (mudar_status); `executar` a confirmaria
+        con.execute(sql, (_marca(email), agora, agora + DEMO_MARCA_GUARDA))
+    else:
+        banco.executar(sql, _marca(email), agora, agora + DEMO_MARCA_GUARDA)
     return True
 
 

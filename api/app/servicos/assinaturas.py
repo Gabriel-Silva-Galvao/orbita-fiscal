@@ -197,24 +197,31 @@ def nota(banco: Banco, usuario_id: str) -> dict | None:
 
 # ---------- Mudanças ----------
 def mudar_status(banco: Banco, subscription_id: str, novo: str, pago_em: str | None = None, ator: Ator | None = None) -> None:
-    """Efeito de um evento do Asaas (ator = sistema). Cancelado e reembolsado não voltam por evento atrasado."""
-    a = banco.um("SELECT usuario_id, status_acesso, primeira_paga_em FROM assinaturas WHERE subscription_id = ?", subscription_id)
-    if not a or a["status_acesso"] in TRAVADOS:
-        return
-    banco.executar(
-        "UPDATE assinaturas SET status_acesso = ?, primeira_paga_em = COALESCE(primeira_paga_em, ?), atualizado_em = datetime('now') WHERE subscription_id = ?",
-        novo, pago_em, subscription_id,
-    )
-    if pago_em and not a["primeira_paga_em"]:
-        # ARES-SEC-045: a primeira cobrança paga marca o e-mail ATUAL da conta (pagou com A, trocou para B, excluiu, recriou
-        # com A). Import local: demo importa assinaturas. Sem chave antiabuso forte não grava e não falha.
-        from app.servicos import demo
+    """Efeito de um evento do Asaas (ator = sistema). Cancelado e reembolsado não voltam por evento atrasado.
+    PLAN-015 C6: leitura, mudança, marca do e-mail (SEC-045) e histórico numa transação só: ou tudo, ou nada (o webhook reaplica)."""
+    with transacao(banco) as con:
+        a = con.execute("SELECT usuario_id, status_acesso, primeira_paga_em FROM assinaturas WHERE subscription_id = ?", (subscription_id,)).fetchone()
+        if not a or a["status_acesso"] in TRAVADOS:
+            return
+        con.execute(
+            "UPDATE assinaturas SET status_acesso = ?, primeira_paga_em = COALESCE(primeira_paga_em, ?), atualizado_em = datetime('now') WHERE subscription_id = ?",
+            (novo, pago_em, subscription_id),
+        )
+        if pago_em and not a["primeira_paga_em"]:
+            # ARES-SEC-045: a primeira cobrança paga marca o e-mail ATUAL da conta (pagou com A, trocou para B, excluiu, recriou
+            # com A). Import local: demo importa assinaturas. Sem chave antiabuso forte não grava e não falha.
+            from app.servicos import demo
 
-        u = banco.um("SELECT email FROM usuarios WHERE id = ?", a["usuario_id"])
-        if u:
-            demo.marcar_email(banco, u["email"])
-    if a["status_acesso"] != novo:
-        registrar(banco, ator or Ator.sistema("asaas"), a["usuario_id"], "situacao_da_assinatura", {"de": a["status_acesso"], "para": novo})
+            u = con.execute("SELECT email FROM usuarios WHERE id = ?", (a["usuario_id"],)).fetchone()
+            if u:
+                demo.marcar_email(banco, u["email"], con=con)
+        if a["status_acesso"] != novo:
+            ator = ator or Ator.sistema("asaas")
+            con.execute(
+                "INSERT INTO historico_conta (usuario_id, ator_tipo, ator_id, acao, detalhe) VALUES (?,?,?,?,?)",
+                (a["usuario_id"], ator.tipo, ator.id, "situacao_da_assinatura",
+                 json.dumps({"de": a["status_acesso"], "para": novo}, ensure_ascii=False)),
+            )
 
 
 def _cancelar_anterior_ainda_ativa(banco: Banco, asaas: AsaasClient, usuario_id: str) -> None:
@@ -370,11 +377,12 @@ def assinar(
         if adotada:
             _gravar_nova(banco, usuario_id, adotada["id"], sub, plano, forma, final_cartao)
         registrar(banco, ator, usuario_id, "assinou", {"plano": plano, "forma": forma})
-        # O webhook é quem libera. Se o pagamento já veio confirmado na resposta (cartão), aplica a mesma regra
-        # na hora, de forma idempotente: o evento que chegar depois não muda nada.
-        for cob in asaas.cobrancas_da_assinatura(sub["id"]):
-            if cob["status"] in ("CONFIRMED", "RECEIVED"):
-                mudar_status(banco, sub["id"], "ativo", cob.get("paymentDate"))
+        # O webhook é quem libera. Se o pagamento já veio confirmado (cartão), aplica a mesma regra na hora (D-D, `situacao_asaas`), de forma
+        # idempotente: o evento que chegar depois não muda nada. Depois, aplica os eventos que chegaram ANTES de a linha local existir (A5-6).
+        from app.servicos import situacao_asaas, webhook_asaas
+
+        situacao_asaas.atualizar(banco, asaas, sub["id"])
+        webhook_asaas.reaplicar_da_assinatura(banco, asaas, sub["id"])
         return resumo(banco, asaas, usuario_id)
 
 

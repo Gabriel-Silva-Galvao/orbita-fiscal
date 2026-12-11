@@ -23,12 +23,13 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.concurrency import run_in_threadpool
 
 from app.asaas.client import AsaasClient
 from app.auth import usuario_logado
 from app.config import get_settings
 from app.db import Banco
-from app.servicos import acesso_plugin, assinaturas as servico
+from app.servicos import acesso_plugin, assinaturas as servico, webhook_asaas
 from app.servicos import demo as demo_servico
 from app.servicos.assinaturas import (  # noqa: F401  (reexportados para quem importava de app.billing)
     FORMA_DE,
@@ -232,13 +233,13 @@ def criar_router() -> APIRouter:
             asaas_access_token.encode("utf-8", "surrogateescape"), get_settings().asaas_webhook_token.encode("utf-8")
         ):
             raise HTTPException(401, detail={"codigo": "token_invalido", "mensagem": "Token do webhook inválido."})
-        evento, payment, subscription = await _ler_evento(request)
-        eid, nome = evento["id"], evento["event"]
-        # Só depois de validar o formato: um evento recusado não pode "queimar" o id (o reenvio do evento certo
-        # seria tratado como duplicado). Grava antes de processar: o mesmo evento de novo responde 200 sem repetir nada.
-        if banco.executar("INSERT OR IGNORE INTO eventos_webhook (id, evento) VALUES (?, ?)", eid, nome) == 0:
-            return {"ok": True, "duplicado": True}
-        servico.aplicar_evento(banco, nome, payment, subscription)
-        return {"ok": True, "evento": nome, "processado_em": datetime.now().isoformat(timespec="seconds")}
+        evento, _payment, _subscription = await _ler_evento(request)
+        # Só depois de validar o formato: um evento recusado não pode "queimar" o id. O efeito (id gravado como `pendente`, leitura do Asaas,
+        # situação) mora em `webhook_asaas.receber` (PLAN-015 C6, QA-046): o corpo só dispara a leitura.
+        try:
+            resposta = await run_in_threadpool(webhook_asaas.receber, banco, request.app.state.asaas, evento)
+        except webhook_asaas.FalhaAoAplicar:
+            raise HTTPException(500, detail={"codigo": "falha_ao_aplicar", "mensagem": "Não foi possível aplicar o evento agora. Reenvie."}) from None
+        return {**resposta, "processado_em": datetime.now().isoformat(timespec="seconds")} if not resposta.get("duplicado") else resposta
 
     return router

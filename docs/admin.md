@@ -313,6 +313,13 @@ reautenticação nem motivo (são leituras). Suporte e Financeiro, e o Admin no 
   volta (manual, com as APIs paradas e cópia do banco):** em `api/`, `python -m app.migracoes --reverter-ate 14`, que apaga a tabela e a
   linha da versão 15.
 
+### 10.4 Migração 16: eventos do webhook (PLAN-015 C6, 11/12/2026)
+
+- `eventos_webhook` ganha `situacao` (aplicado, pendente, falhou, ignorado), `subscription_id`, `tentativas` e `atualizado_em`, mais o índice
+  `eventos_webhook_pendentes`; o corpo do evento não é guardado. **Caminho de volta (manual, com as APIs paradas e cópia do banco):** em
+  `api/`, `python -m app.migracoes --reverter-ate 15`, que apaga o índice, as colunas (exige SQLite 3.35 ou mais) e a linha da versão 16.
+  A rotina `reaplicar_eventos_webhook` (a cada 5 minutos) refaz os eventos pendentes ou que falharam, até 5 tentativas.
+
 ## 11. Ainda em aberto
 
 - O domínio definitivo (os nomes `admin.` e `suporte.` dependem dele).

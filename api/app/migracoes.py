@@ -267,11 +267,33 @@ MIGRACOES: list[tuple[int, str, Passo]] = [
         " estado TEXT NOT NULL CHECK (estado IN ('em_curso','concluida','sem_efeito','incerta')),"
         " plano TEXT NOT NULL, forma TEXT NOT NULL, subscription_id TEXT, criada_em REAL NOT NULL, atualizada_em REAL NOT NULL);"
         "CREATE INDEX cobranca_intencoes_usuario ON cobranca_intencoes (usuario_id, estado)"),
+    # PLAN-015 C6 (QA-046): o evento do webhook ganha situação (aplicado/pendente/falhou/ignorado), a assinatura a que se refere, tentativas e a hora
+    # da última tentativa. Linhas antigas ficam `aplicado` (o que eram). O corpo do evento NÃO é guardado (tem dado do pagador). Caminho de volta
+    # (manual, API parada e cópia do banco; está em REVERSOES[16]): DROP INDEX eventos_webhook_pendentes; DROP COLUMN das 4 colunas (SQLite >= 3.35;
+    # antes, ficam inofensivas); DELETE FROM migracoes WHERE versao = 16 (`python -m app.migracoes --reverter-ate 15` faz tudo).
+    (16, "Eventos do webhook com situação e reaplicação (PLAN-015)",
+        "ALTER TABLE eventos_webhook ADD COLUMN situacao TEXT NOT NULL DEFAULT 'aplicado'"
+        " CHECK (situacao IN ('aplicado','pendente','falhou','ignorado'));"
+        "ALTER TABLE eventos_webhook ADD COLUMN subscription_id TEXT;"
+        "ALTER TABLE eventos_webhook ADD COLUMN tentativas INTEGER NOT NULL DEFAULT 0;"
+        "ALTER TABLE eventos_webhook ADD COLUMN atualizado_em REAL;"
+        "CREATE INDEX eventos_webhook_pendentes ON eventos_webhook (situacao, subscription_id)"),
 ]
 
-# Reversão manual (nunca roda na subida nem pela API). Só existe para as migrações do PLAN-009, PLAN-010, PLAN-012, PLAN-014 e PLAN-015 (9 a 15); as anteriores não
+_V16_COLUNAS = ("situacao", "subscription_id", "tentativas", "atualizado_em")
+
+
+def _reverter_16(con: sqlite3.Connection) -> None:
+    """Desfaz a 16. SQLite < 3.35 não tem DROP COLUMN: as 4 colunas (com padrão) ficam, inofensivas, e a 16 pode ser reaplicada."""
+    con.execute("DROP INDEX eventos_webhook_pendentes")
+    if sqlite3.sqlite_version_info >= (3, 35, 0):
+        for coluna in _V16_COLUNAS:
+            con.execute(f"ALTER TABLE eventos_webhook DROP COLUMN {coluna}")
+
+# Reversão manual (nunca roda na subida nem pela API). Só existe para as migrações do PLAN-009, PLAN-010, PLAN-012, PLAN-014 e PLAN-015 (9 a 16); as anteriores não
 # têm reversão e `reverter` recusa descer abaixo da 8. Os índices caem junto com as tabelas.
 REVERSOES: dict[int, Union[str, Callable[[sqlite3.Connection], None]]] = {
+    16: _reverter_16,
     15: "DROP TABLE cobranca_intencoes",
     14: "DROP TABLE equipe_trocas_area; DROP INDEX equipe_sessoes_login; ALTER TABLE equipe_sessoes DROP COLUMN login_id",
     13: "DROP INDEX auditoria_acao; DROP INDEX auditoria_quando",

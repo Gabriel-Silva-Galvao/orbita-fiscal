@@ -101,3 +101,93 @@ def test_plan015_c5c_duas_abas_assinando_com_o_duplo_lento_uma_assinatura_no_asa
     assert len([s for s in duplo.assinaturas.values() if not s["deleted"]]) == 1
     assert [i["estado"] for i in banco.todos("SELECT estado FROM cobranca_intencoes WHERE usuario_id = 'u1'")] == ["concluida"]
     assert banco.um("SELECT * FROM operacoes_cobranca WHERE usuario_id = 'u1'") is None
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# PLAN-015 C6: webhook. O mesmo evento em paralelo (dois `Banco` do MESMO arquivo) e o webhook junto com `assinar`.
+# ---------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("rodada", [1, 2, 3])
+def test_c6_o_mesmo_evento_em_paralelo_tem_um_efeito_e_nenhum_erro(tmp_path, rodada):
+    from datetime import date
+
+    from app import migracoes
+    from app.servicos import assinaturas as servico
+    from app.servicos import webhook_asaas
+    from app.servicos.base import Ator
+    from tests.duplo_asaas import DuploAsaas
+
+    caminho = str(tmp_path / "c6a.db")
+    banco_a = Banco(caminho)
+    migracoes.aplicar(banco_a.con)
+    banco_b = Banco(caminho)
+    duplo = DuploAsaas()
+    asaas = duplo.cliente()
+    sid = servico.assinar(banco_a, asaas, Ator.cliente("u1"), "u1", "u1@exemplo.com", nome="Fulana de Teste", cpf_cnpj="52998224725",
+                          plano="bronze", forma="pix")["assinatura_id"]
+    [cob] = [p for p in duplo.cobrancas.values() if p["subscription"] == sid]
+    cob.update(status="RECEIVED", paymentDate=date.today().isoformat())
+    evento = {"id": "evt_corrida", "event": "PAYMENT_RECEIVED", "payment": {"subscription": sid}}
+    barreira = threading.Barrier(6, timeout=30)
+
+    def envia(i):
+        barreira.wait()
+        return webhook_asaas.receber(banco_a if i % 2 else banco_b, asaas, evento)
+
+    with ThreadPoolExecutor(6) as ex:
+        respostas = [f.result() for f in [ex.submit(envia, i) for i in range(6)]]  # nenhuma exceção (nenhum 500, nenhum "database is locked")
+    assert all(r["ok"] for r in respostas)
+    assert banco_a.um("SELECT status_acesso FROM assinaturas WHERE usuario_id = 'u1'")["status_acesso"] == "ativo"
+    assert banco_a.um("SELECT situacao FROM eventos_webhook WHERE id = 'evt_corrida'")["situacao"] == "aplicado"
+    assert banco_a.um("SELECT COUNT(*) AS n FROM historico_conta WHERE acao = 'situacao_da_assinatura' AND detalhe LIKE '%\"ativo\"%'")["n"] == 1
+
+
+@pytest.mark.parametrize("rodada", [1, 2, 3])
+def test_c6_webhook_junto_com_assinar_nunca_perde_o_evento(tmp_path, rodada):
+    from datetime import date
+
+    import httpx
+
+    from app import migracoes
+    from app.asaas.client import AsaasClient
+    from app.servicos import assinaturas as servico
+    from app.servicos import webhook_asaas
+    from app.servicos.base import Ator
+    from tests.duplo_asaas import BASE_URL_DUPLO, DuploAsaas
+
+    duplo = DuploAsaas()
+
+    def lento(request: httpx.Request) -> httpx.Response:
+        resposta = duplo.transporte.handle_request(request)
+        if request.method == "POST" and request.url.path.endswith("/subscriptions"):
+            time.sleep(0.4)  # a assinatura já existe no Asaas e ainda não foi gravada aqui: a janela da corrida
+        return resposta
+
+    asaas = AsaasClient(BASE_URL_DUPLO, duplo.chave, http=httpx.Client(transport=httpx.MockTransport(lento)))
+    caminho = str(tmp_path / "c6b.db")
+    banco = Banco(caminho)
+    migracoes.aplicar(banco.con)
+    outro = Banco(caminho)
+    resultados: list = []
+
+    def assina():
+        servico.assinar(banco, asaas, Ator.cliente("u1"), "u1", "u1@exemplo.com", nome="Fulana de Teste", cpf_cnpj="52998224725",
+                        plano="bronze", forma="pix")
+
+    def webhooks():
+        prazo = time.time() + 20
+        while not duplo.assinaturas and time.time() < prazo:
+            time.sleep(0.01)
+        sid = next(iter(duplo.assinaturas))
+        [cob] = [p for p in duplo.cobrancas.values() if p["subscription"] == sid]
+        cob.update(status="RECEIVED", paymentDate=date.today().isoformat())
+        for i in range(4):
+            resultados.append(webhook_asaas.receber(outro, duplo.cliente(), {"id": f"evt_c6b_{i}", "event": "PAYMENT_RECEIVED", "payment": {"subscription": sid}}))
+            time.sleep(0.15)
+
+    with ThreadPoolExecutor(2) as ex:
+        fs = [ex.submit(assina), ex.submit(webhooks)]
+        for f in fs:
+            f.result()  # nenhum 500
+    assert len(resultados) == 4
+    assert banco.um("SELECT status_acesso FROM assinaturas WHERE usuario_id = 'u1'")["status_acesso"] == "ativo"
+    assert banco.todos("SELECT id FROM eventos_webhook WHERE situacao <> 'aplicado'") == []  # nenhum ficou pendente: `assinar` reaplicou os que vieram antes

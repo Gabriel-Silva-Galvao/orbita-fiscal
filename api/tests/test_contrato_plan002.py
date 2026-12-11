@@ -346,6 +346,11 @@ def test_webhook_id_recusado_por_formato_nao_e_queimado(api, ruim):
     r2 = _wh(http, certo)
     assert r2.status_code == 200 and "duplicado" not in r2.json(), r2.text
     assert banco.um("SELECT COUNT(*) AS n FROM eventos_webhook WHERE id = 'evt-reenvio'")["n"] == 1
+    # PLAN-015 C6: assinatura desconhecida (corrida com `assinar`) fica `pendente` e é reaplicável: o reenvio NÃO é `duplicado`; vira `aplicado`
+    # (e aí `duplicado`) quando a assinatura passa a existir e o evento é reaplicado.
+    assert banco.um("SELECT situacao FROM eventos_webhook WHERE id = 'evt-reenvio'")["situacao"] == "pendente"
+    assert _wh(http, certo).json().get("pendente") is True
+    banco.executar("UPDATE eventos_webhook SET situacao = 'aplicado' WHERE id = 'evt-reenvio'")
     assert _wh(http, certo).json() == {"ok": True, "duplicado": True}
 
 

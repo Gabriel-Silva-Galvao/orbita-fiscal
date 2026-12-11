@@ -72,6 +72,9 @@ def _dias_depois_do_prazo(banco, pedido_id: int) -> date:
 
 
 def _evento(http, nome: str, sid: str):
+    from tests.test_reembolso_historico import _estornar_no_asaas  # PLAN-015 C6 (Q-02 b): o reembolso tem de existir no Asaas
+
+    _estornar_no_asaas(http, nome, sid)
     return http.post(
         "/webhooks/asaas",
         json={"id": f"evt_reinc_{next(_ids)}", "event": nome, "payment": {"subscription": sid, "paymentDate": "2026-11-30"}},

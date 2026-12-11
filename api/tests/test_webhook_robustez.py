@@ -133,6 +133,10 @@ def test_evento_valido_continua_liberando_o_acesso_e_repetido_e_duplicado(api):
     entrar(http, banco)
     dados = assinar(http, "pix").json()
     sid = dados["assinatura_id"]
+    # PLAN-015 C6 (Q-02 b): o pagamento tem de estar confirmado NO ASAAS; a simulação não entrega o webhook, o evento é só o postado aqui.
+    store.enviar = lambda *a: 200
+    r0 = http.post(f"/asaas-sim/v3/sandbox/payment/{dados['cobrancas'][0]['id']}/confirm", headers={"access_token": get_settings().asaas_api_key})
+    assert r0.status_code == 200, r0.text
     corpo = {"id": "evt_ok", "event": "PAYMENT_RECEIVED", "payment": {"subscription": sid, "paymentDate": "2026-11-30"}}
     r = _post(http, corpo)
     assert r.status_code == 200 and r.json()["evento"] == "PAYMENT_RECEIVED"

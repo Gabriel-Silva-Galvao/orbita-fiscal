@@ -26,6 +26,8 @@ ONLINE_JANELA = 5 * 60  # quem teve atividade nos últimos 5 minutos conta como 
 GUARDA_DIAS = 90  # contagens de online e e-mails enviados
 GUARDA_AUDITORIA_ANOS = 5
 IDEMPOTENCIA_GUARDA_DIAS = 30  # PLAN-012 §4: maior que qualquer repetição (diálogo, sessão de 8 h, reconciliação)
+EVENTOS_WEBHOOK_GUARDA_DIAS = 90  # PLAN-015 C6: eventos `aplicado`/`ignorado` (pendentes e falhos ficam até resolverem)
+TETO_TENTATIVAS_WEBHOOK = 5  # PLAN-015 C6: o mesmo teto de `webhook_asaas`
 TRAVA_SEGUNDOS = 10 * 60  # se uma execução morrer, a trava vence sozinha
 
 
@@ -52,6 +54,10 @@ def limpeza(banco: Banco, agora: float) -> dict:
         ),
         # PLAN-009 §5.3: conexões liberadas e credenciais mortas há mais de 90 dias, desconexões fora da janela e marcas do Demo
         # com a guarda vencida (24 meses).
+        "eventos_webhook": banco.executar(  # PLAN-015 C6
+            "DELETE FROM eventos_webhook WHERE situacao IN ('aplicado', 'ignorado') AND recebido_em < datetime(?, 'unixepoch')",
+            agora - EVENTOS_WEBHOOK_GUARDA_DIAS * 86400,
+        ),
         "plugin": acesso_plugin.limpar(banco, agora),
         "demo_marcas": demo.limpar_marcas(banco, agora),
         "demos": demo.limpar_demos(banco, agora),  # ARES-QA-040: Demo de conta excluída, guarda de 24 meses
@@ -104,12 +110,23 @@ def reconciliar_reembolsos(banco: Banco, agora: float, asaas=None) -> dict:
     return decisao_reembolso.reconciliar_pendentes(banco, asaas, agora)
 
 
+def reaplicar_eventos_webhook(banco: Banco, agora: float, asaas=None) -> dict:
+    """PLAN-015 C6 (QA-046): reaplica os eventos do webhook `pendente`/`falhou` (leitura do Asaas que falhou, evento antes da assinatura, exceção
+    no efeito), com teto de tentativas. Só lê o Asaas e grava a situação lida; nunca cria, cancela nem estorna."""
+    if asaas is None:
+        return {"sem_asaas": True}
+    from app.servicos import webhook_asaas
+
+    return webhook_asaas.reaplicar_pendentes(banco, asaas)
+
+
 # nome -> (intervalo em segundos, função)
 ROTINAS: dict[str, tuple[int, Callable[..., dict]]] = {
     "emails": (60, lambda b, agora, asaas=None: emails.enviar_pendentes(b, agora=agora)),
     "online": (5 * 60, lambda b, agora, asaas=None: contar_online(b, agora)),
     "reembolsos": (3600, reembolsos_vencidos),
     "reconciliar_reembolsos": (120, reconciliar_reembolsos),  # PLAN-012 C6 (> 61 s: não muda o ritmo das outras nos testes de agendamento)
+    "reaplicar_eventos_webhook": (300, reaplicar_eventos_webhook),  # PLAN-015 C6 (> 61 s: não muda o ritmo das outras nos testes de agendamento)
     "demos": (3600, lambda b, agora, asaas=None: demos(b, agora)),
     "aparelhos_parados": (24 * 3600, lambda b, agora, asaas=None: aparelhos_parados(b, agora)),
     "limpeza": (24 * 3600, lambda b, agora, asaas=None: limpeza(b, agora)),

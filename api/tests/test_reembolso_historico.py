@@ -23,7 +23,22 @@ FIN = Ator("equipe", "e1", papel="financeiro", motivo="conferido")
 _ids = itertools.count(1)
 
 
+def _estornar_no_asaas(http, nome: str, sid: str) -> None:
+    """PLAN-015 C6 (Q-02 b): o corpo do evento só dispara a leitura; o reembolso tem de existir NO ASAAS (na simulação) para mudar o acesso."""
+    if nome != "PAYMENT_REFUNDED":
+        return
+    asaas = http.app.state.asaas
+    try:
+        cobrancas = asaas.cobrancas_da_assinatura(sid)
+    except Exception:  # assinatura que não existe no Asaas: o evento fica sem efeito
+        return
+    for cob in cobrancas:
+        if cob["status"] in ("CONFIRMED", "RECEIVED"):
+            asaas.estornar(cob["id"])
+
+
 def _evento(http, nome: str, sid: str):
+    _estornar_no_asaas(http, nome, sid)
     return http.post(
         "/webhooks/asaas",
         json={"id": f"evt_hist_{next(_ids)}", "event": nome, "payment": {"subscription": sid, "paymentDate": "2026-11-30"}},
